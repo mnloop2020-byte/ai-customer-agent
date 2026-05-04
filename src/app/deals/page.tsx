@@ -2,8 +2,7 @@
 // ✅ استبدل الملف الموجود بهذا الملف كاملاً
 // ✅ لم يتغير أي منطق أو بيانات — فقط الواجهة
 
-import { CircleDollarSign, HandCoins, LayoutKanban, TrendingUp } from "lucide-react";
-import { AppShell }          from "@/components/app-shell";
+import { CircleDollarSign, HandCoins, Kanban, TrendingUp } from "lucide-react";import { AppShell }          from "@/components/app-shell";
 import { DealStatusActions } from "@/components/deal-status-actions";
 import { PageHeader }        from "@/components/page-header";
 import { getCurrentUser }    from "@/lib/auth/session";
@@ -40,7 +39,7 @@ export default async function DealsPage() {
         title="Pipeline الصفقات"
         actions={
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <LayoutKanban size={14} style={{ color: "var(--text-3)" }} />
+            <Kanban size={14} style={{ color: "var(--text-3)" }} />
             <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 500 }}>عرض Kanban</span>
           </div>
         }
