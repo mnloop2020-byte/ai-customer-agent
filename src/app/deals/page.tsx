@@ -23,8 +23,7 @@ export default async function DealsPage() {
   const data = user ? await getDealsData(user.companyId) : null;
 
   // Group deals by status
-  const grouped: Record<string, typeof data.deals> = {};
-  for (const stage of STAGES) grouped[stage.key] = [];
+const grouped: Record<string, NonNullable<typeof data>["deals"]> = {};  for (const stage of STAGES) grouped[stage.key] = [];
   if (data) {
     for (const deal of data.deals) {
       if (grouped[deal.status]) grouped[deal.status].push(deal);
@@ -138,7 +137,7 @@ export default async function DealsPage() {
                       display: "flex", alignItems: "center", justifyContent: "center",
                       opacity: 0.5,
                     }}>
-                      <LayoutKanban size={14} color="var(--text-3)" />
+                      <Kanban size={14} color="var(--text-3)" />
                     </div>
                     لا توجد صفقات
                   </div>
