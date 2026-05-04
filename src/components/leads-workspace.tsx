@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Search, SlidersHorizontal, UserPlus } from "lucide-react";
-import { StatusBadge } from "@/components/status-badge";
+import { Plus, Search, SlidersHorizontal, UserPlus, ChevronDown, ChevronUp, Flame, Thermometer, Snowflake, HelpCircle, XCircle } from "lucide-react";
 import { channelLabel, uiLabel } from "@/lib/ui-labels";
 
 type LeadRow = {
@@ -29,200 +28,436 @@ type LeadRow = {
 
 const statuses: Array<"Hot" | "Warm" | "Cold" | "Unqualified" | "Lost"> = ["Hot", "Warm", "Cold", "Unqualified", "Lost"];
 
+const STATUS_CONFIG = {
+  Hot:         { bg: "#fef2f2", color: "#b91c1c", border: "#fecaca", label: "ساخن",      icon: Flame },
+  Warm:        { bg: "#fffbeb", color: "#b45309", border: "#fde68a", label: "دافئ",      icon: Thermometer },
+  Cold:        { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe", label: "بارد",      icon: Snowflake },
+  Unqualified: { bg: "#f8fafc", color: "#475569", border: "#e2e8f0", label: "غير مؤهل", icon: HelpCircle },
+  Lost:        { bg: "#fafafa", color: "#71717a", border: "#e4e4e7", label: "خسارة",    icon: XCircle },
+};
+
 export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadRow[]; services: string[] }) {
   const [leads, setLeads] = useState(initialLeads);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"All" | LeadRow["status"]>("All");
+  const [statusFilter, setStatusFilter] = useState<"All" | LeadRow["status"]>("All");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [service, setService] = useState(services[0] ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const filteredLeads = useMemo(() => {
+  const filtered = useMemo(() => {
     return leads.filter((lead) => {
-      const searchable = [lead.name, lead.company ?? "", lead.service, lead.intent, lead.next].join(" ").toLowerCase();
-      return searchable.includes(query.toLowerCase()) && (status === "All" || lead.status === status);
+      const searchable = [lead.name, lead.company ?? "", lead.service, lead.intent].join(" ").toLowerCase();
+      return searchable.includes(query.toLowerCase()) && (statusFilter === "All" || lead.status === statusFilter);
     });
-  }, [leads, query, status]);
+  }, [leads, query, statusFilter]);
+
+  // Stats
+  const stats = useMemo(() => ({
+    total: leads.length,
+    hot: leads.filter((l) => l.status === "Hot").length,
+    warm: leads.filter((l) => l.status === "Warm").length,
+    cold: leads.filter((l) => l.status === "Cold").length,
+  }), [leads]);
 
   async function createLead() {
     if (!name.trim() || saving) return;
-
-    setSaving(true);
-    setError("");
-    setSuccess("");
-
+    setSaving(true); setError(""); setSuccess("");
     try {
-      const response = await fetch("/api/leads", {
+      const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ fullName: name, serviceName: service }),
       });
-
-      if (!response.ok) throw new Error("Failed to create lead");
-
-      const data = await response.json();
-      setLeads((current) => [
-        {
-          id: data.lead.id,
-          name: data.lead.fullName ?? name,
-          company: undefined,
-          channel: "WEB_CHAT",
-          intent: data.lead.intent ?? "Manual Lead",
-          score: data.lead.score ?? 20,
-          status: "Cold",
-          service: service || "-",
-          budget: "غير محدد",
-          timeline: "غير محدد",
-          route: "QUALIFY",
-          qualification: "UNKNOWN",
-          stage: "NEW",
-          missing: "service, customer_type, timeline",
-          recommendedOffer: "-",
-          followUpKind: "-",
-          lostReason: "-",
-          reEngagement: "-",
-          next: "تأهيل إضافي",
-        },
-        ...current,
-      ]);
-      setName("");
-      setSuccess("تم إضافة العميل بنجاح");
-    } catch {
-      setError("تعذر إضافة العميل. حاول مرة أخرى.");
-    } finally {
-      setSaving(false);
-    }
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setLeads((cur) => [{
+        id: data.lead.id, name: data.lead.fullName ?? name, company: undefined,
+        channel: "WEB_CHAT", intent: data.lead.intent ?? "Manual Lead",
+        score: data.lead.score ?? 20, status: "Cold", service: service || "-",
+        budget: "غير محدد", timeline: "غير محدد", route: "QUALIFY",
+        qualification: "UNKNOWN", stage: "NEW",
+        missing: "service, customer_type, timeline",
+        recommendedOffer: "-", followUpKind: "-",
+        lostReason: "-", reEngagement: "-", next: "تأهيل إضافي",
+      }, ...cur]);
+      setName(""); setSuccess("تم إضافة العميل بنجاح");
+    } catch { setError("تعذر إضافة العميل. حاول مرة أخرى."); }
+    finally { setSaving(false); }
   }
 
   return (
-    <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_340px]">
-      <section className="app-card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="field-shell flex min-h-11 flex-1 items-center gap-2 rounded-md px-3">
-            <Search size={17} className="text-slate-500" aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="ابحث عن عميل أو خدمة"
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal size={17} className="text-slate-500" aria-hidden="true" />
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as "All" | LeadRow["status"])}
-              className="field-shell h-11 rounded-md px-3 text-sm outline-none"
-            >
-              <option value="All">كل الحالات</option>
-              {statuses.map((item) => (
-                <option key={item} value={item}>
-                  {uiLabel(item)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
 
-        {filteredLeads.length ? (
-          <div className="divide-y divide-slate-100">
-            {filteredLeads.map((lead) => (
-              <article key={lead.id} className="p-4 transition hover:bg-slate-50/70">
-                <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_110px_130px_1fr] md:items-center">
-                  <div>
-                    <div className="font-semibold text-slate-950">{lead.name}</div>
-                    <div className="mt-1 text-xs text-slate-500">{lead.company ?? channelLabel(lead.channel)}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium text-slate-900">{lead.service}</div>
-                    <div className="mt-1 text-xs text-slate-500">{uiLabel(lead.intent)}</div>
-                  </div>
-                  <Score value={lead.score} />
-                  <StatusBadge status={lead.status} />
-                  <div className="text-sm font-medium text-teal-700">{lead.next}</div>
+      {/* Stats row */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10 }}>
+        {[
+          { label: "إجمالي العملاء", value: stats.total, color: "var(--accent)", bg: "var(--accent-dim)" },
+          { label: "عملاء ساخنون", value: stats.hot, color: "#b91c1c", bg: "#fef2f2" },
+          { label: "عملاء دافئون", value: stats.warm, color: "#b45309", bg: "#fffbeb" },
+          { label: "عملاء باردون", value: stats.cold, color: "#1d4ed8", bg: "#eff6ff" },
+        ].map((s) => (
+          <div key={s.label} style={{
+            background: "var(--surface)", border: "1px solid var(--border)",
+            borderRadius: "var(--r-lg)", padding: "14px 16px",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+          }}>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 500, marginBottom: 6 }}>{s.label}</div>
+            <div style={{ fontSize: 28, fontWeight: 800, color: s.color, letterSpacing: "-0.04em", lineHeight: 1 }}>{s.value}</div>
+            <div style={{
+              marginTop: 8, height: 3, borderRadius: 4,
+              background: s.bg, overflow: "hidden",
+            }}>
+              <div style={{
+                height: "100%", background: s.color, borderRadius: 4,
+                width: stats.total ? `${(s.value / stats.total) * 100}%` : "0%",
+                transition: "width 400ms ease",
+              }} />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Main layout */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 12, alignItems: "start" }}>
+
+        {/* Table card */}
+        <div style={{
+          background: "var(--surface)", border: "1px solid var(--border)",
+          borderRadius: "var(--r-lg)", overflow: "hidden",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}>
+          {/* Toolbar */}
+          <div style={{
+            display: "flex", gap: 10, padding: "12px 14px",
+            borderBottom: "1px solid var(--border)", background: "var(--bg-3)",
+            flexWrap: "wrap", alignItems: "center",
+          }}>
+            {/* Search */}
+            <div style={{
+              flex: 1, minWidth: 180,
+              display: "flex", alignItems: "center", gap: 8,
+              background: "var(--surface)", border: "1.5px solid var(--border)",
+              borderRadius: 8, padding: "0 12px", height: 36,
+              transition: "border-color 140ms",
+            }}>
+              <Search size={14} style={{ color: "var(--text-3)", flexShrink: 0 }} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="ابحث عن عميل..."
+                style={{
+                  border: "none", outline: "none", background: "transparent",
+                  fontSize: 13, color: "var(--text-1)", flex: 1, fontFamily: "inherit",
+                }}
+              />
+            </div>
+
+            {/* Status filter pills */}
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+              {["All", ...statuses].map((s) => {
+                const active = statusFilter === s;
+                const cfg = s !== "All" ? STATUS_CONFIG[s as LeadRow["status"]] : null;
+                return (
+                  <button
+                    key={s}
+                    onClick={() => setStatusFilter(s as any)}
+                    style={{
+                      padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+                      border: `1px solid ${active ? (cfg?.border ?? "var(--accent)") : "var(--border)"}`,
+                      background: active ? (cfg?.bg ?? "var(--accent-dim)") : "transparent",
+                      color: active ? (cfg?.color ?? "var(--accent)") : "var(--text-3)",
+                      cursor: "pointer", fontFamily: "inherit",
+                      transition: "all 120ms",
+                    }}
+                  >
+                    {s === "All" ? "الكل" : cfg?.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Table header */}
+          {filtered.length > 0 && (
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
+              gap: 8, padding: "8px 16px",
+              background: "var(--bg-3)",
+              borderBottom: "1px solid var(--border)",
+            }}>
+              {["العميل", "الخدمة", "النقاط", "الحالة", "الإجراء التالي", ""].map((h) => (
+                <div key={h} style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase" }}>
+                  {h}
                 </div>
+              ))}
+            </div>
+          )}
 
-                <details className="mt-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2">
-                  <summary className="cursor-pointer text-sm font-medium text-slate-700">تفاصيل العميل</summary>
-                  <div className="mt-3 grid gap-2 text-sm text-slate-600 md:grid-cols-3">
-                    <Info label="القناة" value={channelLabel(lead.channel)} />
-                    <Info label="المرحلة" value={uiLabel(lead.stage)} />
-                    <Info label="التأهيل" value={uiLabel(lead.qualification)} />
-                    <Info label="الميزانية" value={lead.budget} />
-                    <Info label="الجاهزية" value={lead.timeline} />
-                    <Info label="العرض المناسب" value={lead.recommendedOffer} />
-                    <Info label="سبب الخسارة" value={lead.lostReason} />
-                    <Info label="المتابعة" value={lead.followUpKind} />
-                    <Info label="معلومات ناقصة" value={lead.missing} />
+          {/* Rows */}
+          {filtered.length ? (
+            <div>
+              {filtered.map((lead) => {
+                const cfg = STATUS_CONFIG[lead.status];
+                const expanded = expandedId === lead.id;
+                return (
+                  <div key={lead.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                    {/* Main row */}
+                    <div style={{
+                      display: "grid",
+                      gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
+                      gap: 8, padding: "12px 16px",
+                      alignItems: "center",
+                      background: expanded ? "var(--bg-3)" : "var(--surface)",
+                      transition: "background 120ms",
+                      cursor: "pointer",
+                    }}
+                      onClick={() => setExpandedId(expanded ? null : lead.id)}
+                    >
+                      {/* Name */}
+                      <div>
+                        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-1)" }}>{lead.name}</div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 1 }}>
+                          {lead.company ?? channelLabel(lead.channel)}
+                        </div>
+                      </div>
+
+                      {/* Service */}
+                      <div>
+                        <div style={{ fontSize: 13, color: "var(--text-2)", fontWeight: 500 }}>{lead.service}</div>
+                        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 1 }}>{uiLabel(lead.intent)}</div>
+                      </div>
+
+                      {/* Score */}
+                      <div>
+                        <ScoreBadge value={lead.score} />
+                      </div>
+
+                      {/* Status */}
+                      <div>
+                        <span style={{
+                          display: "inline-flex", alignItems: "center", gap: 5,
+                          padding: "3px 10px", borderRadius: 20,
+                          fontSize: 12, fontWeight: 700,
+                          background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
+                        }}>
+                          <cfg.icon size={11} />
+                          {cfg.label}
+                        </span>
+                      </div>
+
+                      {/* Next action */}
+                      <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>
+                        {lead.next}
+                      </div>
+
+                      {/* Expand */}
+                      <div style={{ display: "flex", justifyContent: "center" }}>
+                        {expanded
+                          ? <ChevronUp size={15} style={{ color: "var(--text-3)" }} />
+                          : <ChevronDown size={15} style={{ color: "var(--text-3)" }} />
+                        }
+                      </div>
+                    </div>
+
+                    {/* Expanded details */}
+                    {expanded && (
+                      <div style={{
+                        padding: "14px 16px 16px",
+                        background: "var(--bg-3)",
+                        borderTop: "1px solid var(--border)",
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, 1fr)",
+                        gap: 8,
+                      }}>
+                        {[
+                          { label: "القناة",         value: channelLabel(lead.channel) },
+                          { label: "المرحلة",        value: uiLabel(lead.stage) },
+                          { label: "التأهيل",        value: uiLabel(lead.qualification) },
+                          { label: "الميزانية",      value: lead.budget },
+                          { label: "الجاهزية",       value: lead.timeline },
+                          { label: "العرض المقترح",  value: lead.recommendedOffer },
+                          { label: "المتابعة",       value: lead.followUpKind },
+                          { label: "سبب الخسارة",    value: lead.lostReason },
+                          { label: "معلومات ناقصة",  value: lead.missing },
+                        ].map((info) => (
+                          <div key={info.label} style={{
+                            background: "var(--surface)", border: "1px solid var(--border)",
+                            borderRadius: 8, padding: "8px 12px",
+                          }}>
+                            <div style={{ fontSize: 10.5, color: "var(--text-3)", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                              {info.label}
+                            </div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-1)", marginTop: 3 }}>
+                              {info.value === "-" ? "غير محدد" : uiLabel(info.value)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </details>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
-            <UserPlus size={34} className="text-slate-400" aria-hidden="true" />
-            <h3 className="mt-3 font-semibold text-slate-950">لا يوجد عملاء بعد</h3>
-            <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">ابدأ بإضافة أول عميل أو جرّب محادثة الموقع ليتم إنشاء العميل تلقائيًا.</p>
-          </div>
-        )}
-      </section>
-
-      <aside className="app-card p-5">
-        <h3 className="font-semibold">إضافة عميل سريع</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-500">أضف العميل يدويًا عندما يأتيك من اتصال أو رسالة خارج الموقع.</p>
-
-        <div className="mt-4 space-y-3">
-          <label className="block">
-            <span className="text-sm font-medium">اسم العميل</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="field-shell mt-2 h-11 w-full rounded-md px-3 text-sm outline-none"
-              placeholder="مثال: محمد سالم"
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium">الخدمة</span>
-            <select
-              value={service}
-              onChange={(event) => setService(event.target.value)}
-              className="field-shell mt-2 h-11 w-full rounded-md px-3 text-sm outline-none"
-            >
-              {services.length ? services.map((item) => <option key={item}>{item}</option>) : <option value="">لا توجد خدمات</option>}
-            </select>
-          </label>
-          <button
-            onClick={createLead}
-            disabled={saving}
-            className="btn-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Plus size={17} aria-hidden="true" />
-            إضافة عميل
-          </button>
-          {success ? <p className="text-sm font-medium text-emerald-600">{success}</p> : null}
-          {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{
+              display: "flex", flexDirection: "column", alignItems: "center",
+              padding: "48px 24px", textAlign: "center",
+            }}>
+              <div style={{
+                width: 52, height: 52, borderRadius: 14,
+                background: "var(--accent-dim)",
+                display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 12,
+              }}>
+                <UserPlus size={22} style={{ color: "var(--accent)" }} />
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-1)", marginBottom: 5 }}>لا يوجد عملاء</div>
+              <div style={{ fontSize: 13, color: "var(--text-3)", maxWidth: 320, lineHeight: 1.6 }}>
+                ابدأ بإضافة أول عميل أو جرّب محادثة الموقع ليتم إنشاء العميل تلقائيًا.
+              </div>
+            </div>
+          )}
         </div>
-      </aside>
+
+        {/* Add lead sidebar */}
+        <div style={{
+          background: "var(--surface)", border: "1px solid var(--border)",
+          borderRadius: "var(--r-lg)", overflow: "hidden",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+        }}>
+          <div style={{
+            padding: "13px 16px", borderBottom: "1px solid var(--border)",
+            background: "var(--bg-3)",
+          }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)" }}>إضافة عميل سريع</div>
+            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>
+              أضف عميلاً من اتصال أو رسالة خارجية
+            </div>
+          </div>
+
+          <div style={{ padding: "16px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>اسم العميل</span>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") createLead(); }}
+                  placeholder="مثال: محمد سالم"
+                  style={{
+                    border: "1.5px solid var(--border)", borderRadius: 8,
+                    padding: "8px 12px", fontSize: 13,
+                    color: "var(--text-1)", background: "var(--surface)",
+                    outline: "none", fontFamily: "inherit",
+                    transition: "border-color 140ms",
+                  }}
+                  onFocus={(e) => { (e.target as HTMLElement).style.borderColor = "var(--accent)"; }}
+                  onBlur={(e) => { (e.target as HTMLElement).style.borderColor = "var(--border)"; }}
+                />
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>الخدمة</span>
+                <select
+                  value={service}
+                  onChange={(e) => setService(e.target.value)}
+                  style={{
+                    border: "1.5px solid var(--border)", borderRadius: 8,
+                    padding: "8px 12px", fontSize: 13,
+                    color: "var(--text-1)", background: "var(--surface)",
+                    outline: "none", fontFamily: "inherit",
+                    transition: "border-color 140ms",
+                  }}
+                >
+                  {services.length
+                    ? services.map((s) => <option key={s}>{s}</option>)
+                    : <option value="">لا توجد خدمات</option>
+                  }
+                </select>
+              </label>
+
+              <button
+                onClick={createLead}
+                disabled={saving || !name.trim()}
+                className="btn-primary"
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+                  height: 38, borderRadius: 8, fontSize: 13.5, fontWeight: 700,
+                  opacity: saving || !name.trim() ? 0.6 : 1,
+                  cursor: saving || !name.trim() ? "not-allowed" : "pointer",
+                }}
+              >
+                <Plus size={15} />
+                {saving ? "جاري الإضافة..." : "إضافة عميل"}
+              </button>
+
+              {success && (
+                <div style={{
+                  padding: "8px 12px", borderRadius: 8,
+                  background: "#f0fdf4", border: "1px solid #bbf7d0",
+                  fontSize: 12.5, color: "#15803d", fontWeight: 600,
+                }}>
+                  ✓ {success}
+                </div>
+              )}
+              {error && (
+                <div style={{
+                  padding: "8px 12px", borderRadius: 8,
+                  background: "#fef2f2", border: "1px solid #fecaca",
+                  fontSize: 12.5, color: "#b91c1c", fontWeight: 600,
+                }}>
+                  ✕ {error}
+                </div>
+              )}
+            </div>
+
+            {/* Quick stats */}
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-3)", marginBottom: 10, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                ملخص سريع
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                {statuses.map((s) => {
+                  const cfg = STATUS_CONFIG[s];
+                  const count = leads.filter((l) => l.status === s).length;
+                  return (
+                    <div key={s} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                        <cfg.icon size={12} style={{ color: cfg.color }} />
+                        <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>{cfg.label}</span>
+                      </div>
+                      <span style={{
+                        fontSize: 12, fontWeight: 700,
+                        padding: "1px 8px", borderRadius: 10,
+                        background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
+                      }}>{count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-function Score({ value }: { value: number }) {
+function ScoreBadge({ value }: { value: number }) {
+  const color = value >= 70 ? "#15803d" : value >= 40 ? "#b45309" : "#1d4ed8";
+  const bg    = value >= 70 ? "#f0fdf4"  : value >= 40 ? "#fffbeb"  : "#eff6ff";
+  const border= value >= 70 ? "#bbf7d0"  : value >= 40 ? "#fde68a"  : "#bfdbfe";
   return (
-    <span className="inline-flex w-fit min-w-12 justify-center rounded-md bg-teal-50 px-2 py-1 text-sm font-semibold text-teal-700">
+    <span style={{
+      display: "inline-block", minWidth: 40, textAlign: "center",
+      padding: "3px 10px", borderRadius: 20, fontSize: 12.5, fontWeight: 800,
+      background: bg, color, border: `1px solid ${border}`,
+      letterSpacing: "-0.02em",
+    }}>
       {value}
     </span>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-white px-3 py-2">
-      <div className="text-xs text-slate-400">{label}</div>
-      <div className="mt-1 font-medium text-slate-800">{value === "-" ? "غير محدد" : uiLabel(value)}</div>
-    </div>
   );
 }
