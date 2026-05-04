@@ -15,6 +15,7 @@
  */
 
 import { useState, useRef, useEffect } from "react";
+import type { CompanyProfile } from "@/domain/company";
 
 /* ══════════════════════════════════════════════
    Types
@@ -26,10 +27,29 @@ interface Message {
   time: string;
 }
 
+function getOrCreateVisitorSessionId(key: string) {
+  const existing = window.localStorage.getItem(key);
+  if (existing) return existing;
+
+  const id = crypto.randomUUID();
+  window.localStorage.setItem(key, id);
+  return id;
+}
+
+type ClientPublicPageProps = {
+  companySlug: string;
+  companyProfile: CompanyProfile;
+};
+
+type PublicChatReply = {
+  message: string;
+  conversationId: string;
+};
+
 /* ══════════════════════════════════════════════
    Main Page Component
 ══════════════════════════════════════════════ */
-export default function ClientPublicPage() {
+export default function ClientPublicPage({ companySlug, companyProfile }: ClientPublicPageProps) {
   const [chatOpen, setChatOpen] = useState(false);
 
   return (
@@ -312,7 +332,7 @@ export default function ClientPublicPage() {
       `}</style>
 
       {/* ── Navbar ── */}
-      <Navbar onChatOpen={() => { setChatOpen(true); setTimeout(() => scrollToChat(), 100); }} />
+      <Navbar companyName={companyProfile.name} onChatOpen={() => { setChatOpen(true); setTimeout(() => scrollToChat(), 100); }} />
 
       {/* ── Hero ── */}
       <HeroSection onChatOpen={() => setChatOpen(true)} />
@@ -324,16 +344,16 @@ export default function ClientPublicPage() {
       <SolutionSection />
 
       {/* ── Pricing ── */}
-      <PricingSection onChatOpen={() => setChatOpen(true)} />
+      <PricingSection services={companyProfile.services} onChatOpen={() => setChatOpen(true)} />
 
       {/* ── Chat CTA Banner ── */}
       <ChatCTASection onChatOpen={() => setChatOpen(true)} />
 
       {/* ── Footer ── */}
-      <Footer />
+      <Footer companyName={companyProfile.name} />
 
       {/* ── Floating Chat Widget ── */}
-      <FloatingChat open={chatOpen} onToggle={() => setChatOpen((v) => !v)} />
+      <FloatingChat companySlug={companySlug} companyName={companyProfile.name} open={chatOpen} onToggle={() => setChatOpen((v) => !v)} />
     </div>
   );
 }
@@ -341,7 +361,7 @@ export default function ClientPublicPage() {
 /* ══════════════════════════════════════════════
    Navbar
 ══════════════════════════════════════════════ */
-function Navbar({ onChatOpen }: { onChatOpen: () => void }) {
+function Navbar({ companyName, onChatOpen }: { companyName: string; onChatOpen: () => void }) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -351,7 +371,7 @@ function Navbar({ onChatOpen }: { onChatOpen: () => void }) {
   }, []);
 
   return (
-    <header style={{
+    <header aria-label={companyName} style={{
       position: "sticky",
       top: 0,
       zIndex: 100,
@@ -705,8 +725,8 @@ function SolutionSection() {
 /* ══════════════════════════════════════════════
    Pricing Section
 ══════════════════════════════════════════════ */
-function PricingSection({ onChatOpen }: { onChatOpen: () => void }) {
-  const plans = [
+function PricingSection({ services, onChatOpen }: { services: CompanyProfile["services"]; onChatOpen: () => void }) {
+  const fallbackPlans = [
     {
       name: "الأساسية",
       price: "299",
@@ -736,6 +756,20 @@ function PricingSection({ onChatOpen }: { onChatOpen: () => void }) {
       ],
     },
   ];
+  const plans = services.length
+    ? services.map((service, index) => ({
+        name: service.name,
+        price: service.price || "حسب الطلب",
+        period: "",
+        desc: service.description || "خدمة قابلة للتخصيص حسب احتياج العميل.",
+        featured: index === 0,
+        features: [
+          "مرتبطة بإعدادات لوحة التحكم",
+          "تظهر للعميل مباشرة عند تحديث الخدمة",
+          "يعتمد الرد عليها من نفس قاعدة المعرفة",
+        ],
+      }))
+    : fallbackPlans;
 
   return (
     <section id="pricing" style={{ padding: "72px 24px", maxWidth: 900, margin: "0 auto" }}>
@@ -866,9 +900,9 @@ function ChatCTASection({ onChatOpen }: { onChatOpen: () => void }) {
 /* ══════════════════════════════════════════════
    Footer
 ══════════════════════════════════════════════ */
-function Footer() {
+function Footer({ companyName }: { companyName: string }) {
   return (
-    <footer style={{
+    <footer aria-label={companyName} style={{
       background: "var(--text-1)",
       color: "rgba(255,255,255,0.5)",
       textAlign: "center",
@@ -896,7 +930,7 @@ function Footer() {
 /* ══════════════════════════════════════════════
    Floating Chat Widget
 ══════════════════════════════════════════════ */
-function FloatingChat({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function FloatingChat({ companySlug, companyName, open, onToggle }: { companySlug: string; companyName: string; open: boolean; onToggle: () => void }) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "1",
@@ -907,11 +941,24 @@ function FloatingChat({ open, onToggle }: { open: boolean; onToggle: () => void 
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const storageKey = `ai-customer-agent:public-conversation:${companySlug}`;
+  const visitorKey = `ai-customer-agent:public-visitor:${companySlug}`;
 
   useEffect(() => {
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
+
+  useEffect(() => {
+    setConversationId(window.localStorage.getItem(storageKey));
+  }, [storageKey]);
+
+  useEffect(() => {
+    setMessages((prev) => prev[0]?.id === "1"
+      ? [{ ...prev[0], content: `مرحباً! أنا مساعد ${companyName} الذكي. كيف يمكنني مساعدتك اليوم؟` }, ...prev.slice(1)]
+      : prev);
+  }, [companyName]);
 
   const send = async (text?: string) => {
     const content = text ?? input.trim();
@@ -922,11 +969,34 @@ function FloatingChat({ open, onToggle }: { open: boolean; onToggle: () => void 
     setMessages((prev) => [...prev, userMsg]);
     setLoading(true);
 
-    // Simulate AI response (replace with real API call)
-    await new Promise((r) => setTimeout(r, 1200));
-    const reply = getAutoReply(content);
-    setMessages((prev) => [...prev, { id: Date.now().toString() + "r", role: "assistant", content: reply.text, time: now() }]);
-    setLoading(false);
+    try {
+      const visitorSessionId = getOrCreateVisitorSessionId(visitorKey);
+      const res = await fetch(`/api/public/chat/${companySlug}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          body: content,
+          visitorSessionId,
+          conversationId: conversationId ?? undefined,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed to send message");
+
+      const data = (await res.json()) as { reply: PublicChatReply };
+      setConversationId(data.reply.conversationId);
+      window.localStorage.setItem(storageKey, data.reply.conversationId);
+      setMessages((prev) => [...prev, { id: Date.now().toString() + "r", role: "assistant", content: data.reply.message, time: now() }]);
+    } catch {
+      setMessages((prev) => [...prev, {
+        id: Date.now().toString() + "r",
+        role: "assistant",
+        content: "تعذر إرسال الرسالة الآن. جرّب مرة أخرى بعد لحظات.",
+        time: now(),
+      }]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

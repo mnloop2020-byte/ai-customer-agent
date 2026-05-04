@@ -8,10 +8,11 @@ type WidgetPageProps = {
 
 export default async function WidgetPage({ params }: WidgetPageProps) {
   const { companySlug } = await params;
+
   try {
-    await getCompanyProfileBySlug(companySlug);
+    const companyProfile = await getCompanyProfileBySlug(companySlug);
+    return <ClientPublicPage companySlug={companySlug} companyProfile={companyProfile} />;
   } catch {
     notFound();
   }
-  return <ClientPublicPage />;
 }
