@@ -20,8 +20,8 @@ export default async function KnowledgePage() {
     : [];
 
   const totalChunks  = documents.reduce((t, d) => t + d._count.chunks, 0);
-  const readyCount   = documents.filter((d) => d.status === "READY").length;
-  const pendingCount = documents.filter((d) => d.status !== "READY").length;
+  const readyCount   = documents.filter((d) => d.status === "CURRENT").length;
+  const pendingCount = documents.filter((d) => d.status !== "CURRENT").length;
 
   return (
     <AppShell>
