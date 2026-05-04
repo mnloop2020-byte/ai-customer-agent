@@ -161,26 +161,12 @@ function DealCard({ deal, stageColor }: {
   stageColor: string;
 }) {
   return (
-    <div style={{
-      background: "var(--surface)",
-      border: "1px solid var(--border)",
-      borderRadius: 8,
+    <div className="deal-card" style={{
       padding: "12px 14px",
       display: "flex",
       flexDirection: "column",
       gap: 8,
-      boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-      transition: "box-shadow 140ms, border-color 140ms",
-      cursor: "default",
     }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--border-strong)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.boxShadow = "0 1px 3px rgba(0,0,0,0.04)";
-        (e.currentTarget as HTMLElement).style.borderColor = "var(--border)";
-      }}
     >
       {/* Deal title */}
       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.4 }}>
