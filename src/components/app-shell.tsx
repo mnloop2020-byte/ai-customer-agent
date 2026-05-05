@@ -26,8 +26,8 @@ const SIDEBAR_MINI = 56;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false); // desktop sidebar
-  const [drawerOpen, setDrawerOpen] = useState(false); // mobile drawer
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
   useEffect(() => {
@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           )}
 
-          {/* Collapse toggle button */}
+          {/* Collapse toggle */}
           <button
             onClick={() => setCollapsed((v) => !v)}
             title={collapsed ? "توسيع القائمة" : "تصغير القائمة"}
@@ -120,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Status pill — only when expanded */}
+        {/* Status pill — desktop only, expanded only */}
         {!collapsed && (
           <div style={{ padding: "8px 14px 0" }}>
             <div style={{
@@ -208,7 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}>
           {collapsed ? (
             <div style={{ display: "flex", justifyContent: "center" }}>
-             <LogoutButton />
+              <LogoutButton />
             </div>
           ) : (
             <LogoutButton />
@@ -218,6 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ══════════════════════════════
           MOBILE TOP BAR
+          يظهر فقط على الشاشات الصغيرة (lg:hidden)
       ══════════════════════════════ */}
       <div
         className="lg:hidden"
@@ -231,16 +232,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           boxShadow: "0 1px 8px rgba(0,0,0,0.06)",
         }}
       >
+        {/* زر فتح الـ Drawer */}
         <button
-          onClick={() => setDrawerOpen(true)}
+          onClick={() => setDrawerOpen((v) => !v)}
           style={{
             width: 34, height: 34, borderRadius: 8, flexShrink: 0,
-            background: "var(--bg-3)", border: "1px solid var(--border)",
+            background: drawerOpen ? "var(--accent-dim)" : "var(--bg-3)",
+            border: `1px solid ${drawerOpen ? "var(--accent)" : "var(--border)"}`,
             display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer",
+            cursor: "pointer", transition: "all 130ms",
           }}
         >
-          <Menu size={17} style={{ color: "var(--text-2)" }} />
+          {drawerOpen
+            ? <X size={17} style={{ color: "var(--accent)" }} />
+            : <Menu size={17} style={{ color: "var(--text-2)" }} />
+          }
         </button>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -254,6 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--text-1)" }}>مساعد المبيعات</span>
         </div>
 
+        {/* Current page badge */}
         <div style={{ marginRight: "auto" }}>
           {(() => {
             const current = NAV_ITEMS.find((i) => i.href === pathname);
@@ -272,9 +279,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ══════════════════════════════
           MOBILE DRAWER
+          يفتح/يغلق بزر واحد فقط
       ══════════════════════════════ */}
       {drawerOpen && (
         <>
+          {/* Overlay */}
           <div
             onClick={() => setDrawerOpen(false)}
             style={{
@@ -284,6 +293,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               animation: "fadeInOverlay 200ms ease",
             }}
           />
+
+          {/* Drawer panel */}
           <div style={{
             position: "fixed", top: 0, right: 0, bottom: 0,
             width: 260, zIndex: 80,
@@ -293,6 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             boxShadow: "-4px 0 24px rgba(0,0,0,0.12)",
             animation: "slideInDrawer 220ms cubic-bezier(0.16,1,0.3,1)",
           }}>
+            {/* Drawer header */}
             <div style={{
               display: "flex", alignItems: "center", justifyContent: "space-between",
               padding: "14px 16px", borderBottom: "1px solid var(--border)",
@@ -324,6 +336,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
+            {/* Nav links */}
             <nav style={{ flex: 1, padding: "10px", overflowY: "auto" }}>
               <div style={{
                 fontSize: 10, fontWeight: 600, color: "var(--text-3)",
@@ -352,6 +365,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
+            {/* Drawer footer — status pill هنا فقط في الـ mobile */}
             <div style={{ padding: "12px 14px 16px", borderTop: "1px solid var(--border)" }}>
               <div style={{
                 display: "flex", alignItems: "center", gap: 6,
@@ -372,8 +386,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ══════════════════════════════
           MAIN CONTENT
+          paddingTop فقط على mobile (lg:pt-0 يلغيها على desktop)
       ══════════════════════════════ */}
-      <main style={{ flex: 1, minWidth: 0, paddingTop: 52 }} className="lg:pt-0">
+      <main
+        className="lg:pt-0"
+        style={{ flex: 1, minWidth: 0, paddingTop: 52 }}
+      >
         <div style={{ padding: "clamp(12px, 2vw, 22px)" }}>
           {children}
         </div>
