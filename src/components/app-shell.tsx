@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           DESKTOP SIDEBAR
       ══════════════════════════════ */}
       <aside
-        className="hidden lg:flex"
+        id="desktop-sidebar"
         style={{
           width: sidebarW,
           minWidth: sidebarW,
@@ -405,7 +405,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           from { transform: translateX(100%); opacity: 0.6; }
           to   { transform: translateX(0);    opacity: 1; }
         }
-        @media (max-width: 1023px) { aside { display: none !important; } }
+        #desktop-sidebar { display: none; }
+        @media (min-width: 1024px) { #desktop-sidebar { display: flex; } }
       `}</style>
     </div>
   );
