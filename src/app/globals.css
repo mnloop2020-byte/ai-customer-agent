@@ -448,13 +448,3 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   .anim-d6 { animation-delay: 0.18s; }
   .anim-d7 { animation-delay: 0.21s; }
 }
-
-/* ──────────────────────────────────
-   Desktop Sidebar Responsive (Tailwind v4)
-────────────────────────────────── */
-@media (max-width: 1023px) {
-  aside.desktop-sidebar { display: none !important; }
-}
-@media (min-width: 1024px) {
-  aside.desktop-sidebar { display: flex !important; }
-}
