@@ -6,38 +6,45 @@
 - Local:         http://localhost:3000
 - Network:       http://192.168.1.109:3000
 - Environments: .env
-✓ Ready in 493ms
+✓ Ready in 422ms
 Creating turbopack project { dir: 'D:\\AI agent for customer\\ai-customer-agent', testMode: true }
 
- GET /login 200 in 879ms (next.js: 140ms, proxy.ts: 4ms, application-code: 736ms)
- GET /login 200 in 76ms (next.js: 4ms, proxy.ts: 10ms, application-code: 61ms)
- POST /api/auth/login 401 in 592ms (next.js: 504ms, proxy.ts: 6ms, application-code: 81ms)
- POST /api/auth/login 401 in 51ms (next.js: 4ms, proxy.ts: 8ms, application-code: 40ms)
- POST /api/auth/login 401 in 47ms (next.js: 4ms, proxy.ts: 6ms, application-code: 38ms)
- POST /api/auth/login 401 in 47ms (next.js: 4ms, proxy.ts: 6ms, application-code: 37ms)
- GET /login 200 in 50ms (next.js: 4ms, proxy.ts: 4ms, application-code: 42ms)
- POST /api/auth/login 401 in 45ms (next.js: 2ms, proxy.ts: 6ms, application-code: 37ms)
- GET /login 200 in 89ms (next.js: 8ms, proxy.ts: 10ms, application-code: 71ms)
- POST /api/auth/login 401 in 60ms (next.js: 4ms, proxy.ts: 6ms, application-code: 51ms)
- POST /api/auth/login 401 in 91ms (next.js: 4ms, proxy.ts: 10ms, application-code: 78ms)
- POST /api/auth/login 401 in 52ms (next.js: 2ms, proxy.ts: 5ms, application-code: 45ms)
- POST /api/auth/login 429 in 14ms (next.js: 3ms, proxy.ts: 5ms, application-code: 6ms)
- GET /w/novatech 404 in 4.0s (next.js: 3.4s, proxy.ts: 269ms, application-code: 372ms)
- GET /w/mntechnique 200 in 265ms (next.js: 19ms, proxy.ts: 10ms, application-code: 237ms)
- GET /w/mntechnique 200 in 285ms (next.js: 10ms, proxy.ts: 12ms, application-code: 262ms)
- GET /w/mntechnique 200 in 653ms (next.js: 112ms, proxy.ts: 155ms, application-code: 386ms)
- GET /w/mntechnique 200 in 246ms (next.js: 60ms, proxy.ts: 19ms, application-code: 167ms)
- GET /w/mntechnique 200 in 242ms (next.js: 114ms, proxy.ts: 17ms, application-code: 111ms)
- GET /w/mntechnique 200 in 358ms (next.js: 88ms, proxy.ts: 18ms, application-code: 252ms)
- GET /w/mntechnique 200 in 365ms (next.js: 22ms, proxy.ts: 20ms, application-code: 323ms)
- GET /w/mntechnique 200 in 376ms (next.js: 83ms, proxy.ts: 61ms, application-code: 232ms)
- GET /w/mntechnique 200 in 119ms (next.js: 12ms, proxy.ts: 12ms, application-code: 95ms)
- GET /w/mntechnique 200 in 182ms (next.js: 8ms, proxy.ts: 7ms, application-code: 167ms)
- GET /w/mntechnique 200 in 226ms (next.js: 42ms, proxy.ts: 12ms, application-code: 171ms)
- GET /w/mntechnique 200 in 230ms (next.js: 80ms, proxy.ts: 56ms, application-code: 95ms)
-✓ Compiled in 248ms
- GET /w/mntechnique 200 in 339ms (next.js: 90ms, proxy.ts: 61ms, application-code: 188ms)
- GET /w/mntechnique 200 in 211ms (next.js: 24ms, proxy.ts: 20ms, application-code: 167ms)
- GET /w/mntechnique 200 in 180ms (next.js: 6ms, proxy.ts: 9ms, application-code: 166ms)
- GET /w/mntechnique 200 in 175ms (next.js: 16ms, proxy.ts: 10ms, application-code: 149ms)
- GET /w/mntechnique 200 in 205ms (next.js: 13ms, proxy.ts: 10ms, application-code: 182ms)
+ GET /w/mntechnique 200 in 1361ms (next.js: 614ms, proxy.ts: 157ms, application-code: 590ms)
+ GET /w/mntechnique 200 in 125ms (next.js: 23ms, proxy.ts: 9ms, application-code: 94ms)
+ GET /w/mntechnique 200 in 258ms (next.js: 24ms, proxy.ts: 17ms, application-code: 216ms)
+✓ Compiled in 94ms
+ GET /w/mntechnique 200 in 333ms (next.js: 89ms, proxy.ts: 36ms, application-code: 208ms)
+ GET /w/mntechnique 200 in 202ms (next.js: 8ms, proxy.ts: 8ms, application-code: 186ms)
+✓ Compiled in 68ms
+ GET /w/mntechnique 200 in 423ms (next.js: 185ms, proxy.ts: 68ms, application-code: 170ms)
+✓ Compiled in 69ms
+ GET /w/mntechnique 200 in 184ms (next.js: 70ms, proxy.ts: 31ms, application-code: 83ms)
+✓ Compiled in 73ms
+ GET /w/mntechnique 200 in 346ms (next.js: 92ms, proxy.ts: 34ms, application-code: 219ms)
+✓ Compiled in 57ms
+ GET /w/mntechnique 200 in 90ms (next.js: 5ms, proxy.ts: 11ms, application-code: 74ms)
+ GET /w/mntechnique 200 in 317ms (next.js: 68ms, proxy.ts: 32ms, application-code: 217ms)
+✓ Compiled in 51ms
+ GET /w/mntechnique 200 in 225ms (next.js: 66ms, proxy.ts: 33ms, application-code: 125ms)
+ GET /w/mntechnique 200 in 80ms (next.js: 6ms, proxy.ts: 27ms, application-code: 46ms)
+✓ Compiled in 68ms
+ GET /w/mntechnique 200 in 183ms (next.js: 77ms, proxy.ts: 27ms, application-code: 79ms)
+✓ Compiled in 52ms
+ GET /w/mntechnique 200 in 262ms (next.js: 87ms, proxy.ts: 41ms, application-code: 134ms)
+✓ Compiled in 61ms
+ GET /w/mntechnique 200 in 200ms (next.js: 78ms, proxy.ts: 38ms, application-code: 84ms)
+✓ Compiled in 97ms
+ GET /w/mntechnique 200 in 347ms (next.js: 83ms, proxy.ts: 39ms, application-code: 225ms)
+ GET /w/mntechnique 200 in 141ms (next.js: 12ms, proxy.ts: 8ms, application-code: 122ms)
+✓ Compiled in 53ms
+ GET /w/mntechnique 200 in 208ms (next.js: 80ms, proxy.ts: 30ms, application-code: 98ms)
+✓ Compiled in 49ms
+ GET /w/mntechnique 200 in 220ms (next.js: 105ms, proxy.ts: 29ms, application-code: 85ms)
+✓ Compiled in 49ms
+ GET /w/mntechnique 200 in 274ms (next.js: 103ms, proxy.ts: 35ms, application-code: 136ms)
+✓ Compiled in 63ms
+ GET /w/mntechnique 200 in 185ms (next.js: 74ms, proxy.ts: 41ms, application-code: 70ms)
+✓ Compiled in 52ms
+ GET /w/mntechnique 200 in 249ms (next.js: 69ms, proxy.ts: 35ms, application-code: 145ms)
+ GET /settings 200 in 8.6s (next.js: 2.3s, proxy.ts: 906ms, application-code: 5.5s)
+ GET /api/company/profile 200 in 2.2s (next.js: 2.1s, proxy.ts: 18ms, application-code: 162ms)

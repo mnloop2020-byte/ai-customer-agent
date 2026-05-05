@@ -30,8 +30,8 @@ interface Message {
 function getOrCreateVisitorSessionId(key: string) {
   const existing = window.localStorage.getItem(key);
   if (existing) return existing;
-
-  const id = crypto.randomUUID();
+  const id = crypto.randomUUID?.() 
+    ?? `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   window.localStorage.setItem(key, id);
   return id;
 }
