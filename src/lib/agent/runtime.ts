@@ -162,6 +162,14 @@ export async function runAgentTurn({ companyId, companyProfile, message }: RunAg
   return { conversation, lead, isReturning: !!rememberedName, rememberedName };
 }
 
+const ctx = await getOrCreateConversation({
+    companyId,
+    conversationId: message.conversationId,
+    visitorSessionId: message.visitorSessionId,
+    customerName: message.customerName,
+    customerEmail: message.customerEmail,
+  });
+
   // 2. Load history
   const history = await getConversationHistory(ctx.conversation.id, AGENT_CONTEXT_LIMIT);
 
