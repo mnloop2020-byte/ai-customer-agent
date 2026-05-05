@@ -432,8 +432,10 @@ include: { service: true, deals: { orderBy: { updatedAt: "desc" }, take: 1 } }, 
       }),
     ]);
 
-return { newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks, hotWarmCount };/* ── Helpers ── */
-function nextAction(status: string) {
+return { newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks, hotWarmCount };
+}
+
+/* ── Helpers ── */function nextAction(status: string) {
   if (status === "HOT")  return "جاهز لتواصل المبيعات";
   if (status === "WARM") return "يحتاج متابعة اليوم";
   if (status === "COLD") return "متابعة لاحقة";
