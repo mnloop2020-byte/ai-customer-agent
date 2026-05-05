@@ -209,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}>
           {collapsed ? (
             <div style={{ display: "flex", justifyContent: "center" }}>
-              <LogoutButton iconOnly />
+             <LogoutButton />
             </div>
           ) : (
             <LogoutButton />
