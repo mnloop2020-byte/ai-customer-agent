@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Search, SlidersHorizontal, UserPlus, ChevronDown, ChevronUp, Flame, Thermometer, Snowflake, HelpCircle, XCircle } from "lucide-react";
+import { Plus, Search, UserPlus, ChevronDown, ChevronUp, Flame, Thermometer, Snowflake, HelpCircle, XCircle, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { channelLabel, uiLabel } from "@/lib/ui-labels";
 
 type LeadRow = {
@@ -41,6 +41,7 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | LeadRow["status"]>("All");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [name, setName] = useState("");
   const [service, setService] = useState(services[0] ?? "");
   const [saving, setSaving] = useState(false);
@@ -54,10 +55,9 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
     });
   }, [leads, query, statusFilter]);
 
-  // Stats
   const stats = useMemo(() => ({
     total: leads.length,
-    hot: leads.filter((l) => l.status === "Hot").length,
+    hot:  leads.filter((l) => l.status === "Hot").length,
     warm: leads.filter((l) => l.status === "Warm").length,
     cold: leads.filter((l) => l.status === "Cold").length,
   }), [leads]);
@@ -95,9 +95,9 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10 }}>
         {[
           { label: "إجمالي العملاء", value: stats.total, color: "var(--accent)", bg: "var(--accent-dim)" },
-          { label: "عملاء ساخنون", value: stats.hot, color: "#b91c1c", bg: "#fef2f2" },
-          { label: "عملاء دافئون", value: stats.warm, color: "#b45309", bg: "#fffbeb" },
-          { label: "عملاء باردون", value: stats.cold, color: "#1d4ed8", bg: "#eff6ff" },
+          { label: "عملاء ساخنون",   value: stats.hot,   color: "#b91c1c",       bg: "#fef2f2" },
+          { label: "عملاء دافئون",   value: stats.warm,  color: "#b45309",       bg: "#fffbeb" },
+          { label: "عملاء باردون",   value: stats.cold,  color: "#1d4ed8",       bg: "#eff6ff" },
         ].map((s) => (
           <div key={s.label} style={{
             background: "var(--surface)", border: "1px solid var(--border)",
@@ -106,10 +106,7 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
           }}>
             <div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 500, marginBottom: 6 }}>{s.label}</div>
             <div style={{ fontSize: 28, fontWeight: 800, color: s.color, letterSpacing: "-0.04em", lineHeight: 1 }}>{s.value}</div>
-            <div style={{
-              marginTop: 8, height: 3, borderRadius: 4,
-              background: s.bg, overflow: "hidden",
-            }}>
+            <div style={{ marginTop: 8, height: 3, borderRadius: 4, background: s.bg, overflow: "hidden" }}>
               <div style={{
                 height: "100%", background: s.color, borderRadius: 4,
                 width: stats.total ? `${(s.value / stats.total) * 100}%` : "0%",
@@ -121,7 +118,11 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
       </div>
 
       {/* Main layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 12, alignItems: "start" }}>
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: sidebarOpen ? "1fr 280px" : "1fr",
+        gap: 12, alignItems: "start",
+      }}>
 
         {/* Table card */}
         <div style={{
@@ -131,19 +132,18 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
         }}>
           {/* Toolbar */}
           <div style={{
-            display: "flex", gap: 10, padding: "12px 14px",
+            display: "flex", gap: 8, padding: "10px 14px",
             borderBottom: "1px solid var(--border)", background: "var(--bg-3)",
             flexWrap: "wrap", alignItems: "center",
           }}>
             {/* Search */}
             <div style={{
-              flex: 1, minWidth: 180,
+              flex: 1, minWidth: 140,
               display: "flex", alignItems: "center", gap: 8,
               background: "var(--surface)", border: "1.5px solid var(--border)",
-              borderRadius: 8, padding: "0 12px", height: 36,
-              transition: "border-color 140ms",
+              borderRadius: 8, padding: "0 10px", height: 34,
             }}>
-              <Search size={14} style={{ color: "var(--text-3)", flexShrink: 0 }} />
+              <Search size={13} style={{ color: "var(--text-3)", flexShrink: 0 }} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -155,44 +155,54 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
               />
             </div>
 
-            {/* Status filter pills */}
-            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+            {/* Filter pills */}
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
               {["All", ...statuses].map((s) => {
                 const active = statusFilter === s;
                 const cfg = s !== "All" ? STATUS_CONFIG[s as LeadRow["status"]] : null;
                 return (
-                  <button
-                    key={s}
-                    onClick={() => setStatusFilter(s as any)}
-                    style={{
-                      padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600,
-                      border: `1px solid ${active ? (cfg?.border ?? "var(--accent)") : "var(--border)"}`,
-                      background: active ? (cfg?.bg ?? "var(--accent-dim)") : "transparent",
-                      color: active ? (cfg?.color ?? "var(--accent)") : "var(--text-3)",
-                      cursor: "pointer", fontFamily: "inherit",
-                      transition: "all 120ms",
-                    }}
-                  >
+                  <button key={s} onClick={() => setStatusFilter(s as any)} style={{
+                    padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+                    border: `1px solid ${active ? (cfg?.border ?? "var(--accent)") : "var(--border)"}`,
+                    background: active ? (cfg?.bg ?? "var(--accent-dim)") : "transparent",
+                    color: active ? (cfg?.color ?? "var(--accent)") : "var(--text-3)",
+                    cursor: "pointer", fontFamily: "inherit", transition: "all 120ms",
+                  }}>
                     {s === "All" ? "الكل" : cfg?.label}
                   </button>
                 );
               })}
             </div>
+
+            {/* Toggle sidebar */}
+            <button
+              onClick={() => setSidebarOpen((v) => !v)}
+              style={{
+                display: "flex", alignItems: "center", gap: 6,
+                padding: "5px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+                border: `1px solid ${sidebarOpen ? "var(--accent)" : "var(--border)"}`,
+                background: sidebarOpen ? "var(--accent-dim)" : "var(--surface)",
+                color: sidebarOpen ? "var(--accent)" : "var(--text-2)",
+                cursor: "pointer", fontFamily: "inherit", height: 34, flexShrink: 0,
+                transition: "all 130ms",
+              }}
+            >
+              {sidebarOpen
+                ? <><PanelRightClose size={14} /> إخفاء</>
+                : <><PanelRightOpen size={14} /><Plus size={12} /> إضافة عميل</>
+              }
+            </button>
           </div>
 
           {/* Table header */}
           {filtered.length > 0 && (
             <div style={{
-              display: "grid",
-              gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
+              display: "grid", gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
               gap: 8, padding: "8px 16px",
-              background: "var(--bg-3)",
-              borderBottom: "1px solid var(--border)",
+              background: "var(--bg-3)", borderBottom: "1px solid var(--border)",
             }}>
               {["العميل", "الخدمة", "النقاط", "الحالة", "الإجراء التالي", ""].map((h) => (
-                <div key={h} style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                  {h}
-                </div>
+                <div key={h} style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase" }}>{h}</div>
               ))}
             </div>
           )}
@@ -205,92 +215,59 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
                 const expanded = expandedId === lead.id;
                 return (
                   <div key={lead.id} style={{ borderBottom: "1px solid var(--border)" }}>
-                    {/* Main row */}
-                    <div style={{
-                      display: "grid",
-                      gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
-                      gap: 8, padding: "12px 16px",
-                      alignItems: "center",
-                      background: expanded ? "var(--bg-3)" : "var(--surface)",
-                      transition: "background 120ms",
-                      cursor: "pointer",
-                    }}
+                    <div
+                      style={{
+                        display: "grid", gridTemplateColumns: "1.4fr 1fr 80px 100px 1fr 36px",
+                        gap: 8, padding: "11px 16px", alignItems: "center",
+                        background: expanded ? "var(--bg-3)" : "var(--surface)",
+                        transition: "background 120ms", cursor: "pointer",
+                      }}
                       onClick={() => setExpandedId(expanded ? null : lead.id)}
                     >
-                      {/* Name */}
                       <div>
                         <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-1)" }}>{lead.name}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 1 }}>
-                          {lead.company ?? channelLabel(lead.channel)}
-                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 1 }}>{lead.company ?? channelLabel(lead.channel)}</div>
                       </div>
-
-                      {/* Service */}
                       <div>
                         <div style={{ fontSize: 13, color: "var(--text-2)", fontWeight: 500 }}>{lead.service}</div>
                         <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 1 }}>{uiLabel(lead.intent)}</div>
                       </div>
-
-                      {/* Score */}
-                      <div>
-                        <ScoreBadge value={lead.score} />
-                      </div>
-
-                      {/* Status */}
-                      <div>
-                        <span style={{
-                          display: "inline-flex", alignItems: "center", gap: 5,
-                          padding: "3px 10px", borderRadius: 20,
-                          fontSize: 12, fontWeight: 700,
-                          background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
-                        }}>
-                          <cfg.icon size={11} />
-                          {cfg.label}
-                        </span>
-                      </div>
-
-                      {/* Next action */}
-                      <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>
-                        {lead.next}
-                      </div>
-
-                      {/* Expand */}
+                      <ScoreBadge value={lead.score} />
+                      <span style={{
+                        display: "inline-flex", alignItems: "center", gap: 5,
+                        padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 700,
+                        background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
+                      }}>
+                        <cfg.icon size={11} />{cfg.label}
+                      </span>
+                      <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>{lead.next}</div>
                       <div style={{ display: "flex", justifyContent: "center" }}>
-                        {expanded
-                          ? <ChevronUp size={15} style={{ color: "var(--text-3)" }} />
-                          : <ChevronDown size={15} style={{ color: "var(--text-3)" }} />
-                        }
+                        {expanded ? <ChevronUp size={15} style={{ color: "var(--text-3)" }} /> : <ChevronDown size={15} style={{ color: "var(--text-3)" }} />}
                       </div>
                     </div>
 
-                    {/* Expanded details */}
                     {expanded && (
                       <div style={{
-                        padding: "14px 16px 16px",
-                        background: "var(--bg-3)",
+                        padding: "12px 16px 14px", background: "var(--bg-3)",
                         borderTop: "1px solid var(--border)",
-                        display: "grid",
-                        gridTemplateColumns: "repeat(3, 1fr)",
-                        gap: 8,
+                        display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8,
                       }}>
                         {[
-                          { label: "القناة",         value: channelLabel(lead.channel) },
-                          { label: "المرحلة",        value: uiLabel(lead.stage) },
-                          { label: "التأهيل",        value: uiLabel(lead.qualification) },
-                          { label: "الميزانية",      value: lead.budget },
-                          { label: "الجاهزية",       value: lead.timeline },
-                          { label: "العرض المقترح",  value: lead.recommendedOffer },
-                          { label: "المتابعة",       value: lead.followUpKind },
-                          { label: "سبب الخسارة",    value: lead.lostReason },
-                          { label: "معلومات ناقصة",  value: lead.missing },
+                          { label: "القناة",        value: channelLabel(lead.channel) },
+                          { label: "المرحلة",       value: uiLabel(lead.stage) },
+                          { label: "التأهيل",       value: uiLabel(lead.qualification) },
+                          { label: "الميزانية",     value: lead.budget },
+                          { label: "الجاهزية",      value: lead.timeline },
+                          { label: "العرض المقترح", value: lead.recommendedOffer },
+                          { label: "المتابعة",      value: lead.followUpKind },
+                          { label: "سبب الخسارة",   value: lead.lostReason },
+                          { label: "معلومات ناقصة", value: lead.missing },
                         ].map((info) => (
                           <div key={info.label} style={{
                             background: "var(--surface)", border: "1px solid var(--border)",
                             borderRadius: 8, padding: "8px 12px",
                           }}>
-                            <div style={{ fontSize: 10.5, color: "var(--text-3)", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                              {info.label}
-                            </div>
+                            <div style={{ fontSize: 10.5, color: "var(--text-3)", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>{info.label}</div>
                             <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-1)", marginTop: 3 }}>
                               {info.value === "-" ? "غير محدد" : uiLabel(info.value)}
                             </div>
@@ -303,159 +280,155 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
               })}
             </div>
           ) : (
-            <div style={{
-              display: "flex", flexDirection: "column", alignItems: "center",
-              padding: "48px 24px", textAlign: "center",
-            }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 24px", textAlign: "center" }}>
               <div style={{
-                width: 52, height: 52, borderRadius: 14,
-                background: "var(--accent-dim)",
+                width: 52, height: 52, borderRadius: 14, background: "var(--accent-dim)",
                 display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 12,
               }}>
                 <UserPlus size={22} style={{ color: "var(--accent)" }} />
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-1)", marginBottom: 5 }}>لا يوجد عملاء</div>
               <div style={{ fontSize: 13, color: "var(--text-3)", maxWidth: 320, lineHeight: 1.6 }}>
-                ابدأ بإضافة أول عميل أو جرّب محادثة الموقع ليتم إنشاء العميل تلقائيًا.
+                اضغط "إضافة عميل" في الأعلى أو جرّب محادثة الموقع.
               </div>
             </div>
           )}
         </div>
 
         {/* Add lead sidebar */}
-        <div style={{
-          background: "var(--surface)", border: "1px solid var(--border)",
-          borderRadius: "var(--r-lg)", overflow: "hidden",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-        }}>
+        {sidebarOpen && (
           <div style={{
-            padding: "13px 16px", borderBottom: "1px solid var(--border)",
-            background: "var(--bg-3)",
+            background: "var(--surface)", border: "1px solid var(--border)",
+            borderRadius: "var(--r-lg)", overflow: "hidden",
+            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+            animation: "fadeUp 0.18s ease both",
           }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)" }}>إضافة عميل سريع</div>
-            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>
-              أضف عميلاً من اتصال أو رسالة خارجية
-            </div>
-          </div>
-
-          <div style={{ padding: "16px" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>اسم العميل</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") createLead(); }}
-                  placeholder="مثال: محمد سالم"
-                  style={{
-                    border: "1.5px solid var(--border)", borderRadius: 8,
-                    padding: "8px 12px", fontSize: 13,
-                    color: "var(--text-1)", background: "var(--surface)",
-                    outline: "none", fontFamily: "inherit",
-                    transition: "border-color 140ms",
-                  }}
-                  onFocus={(e) => { (e.target as HTMLElement).style.borderColor = "var(--accent)"; }}
-                  onBlur={(e) => { (e.target as HTMLElement).style.borderColor = "var(--border)"; }}
-                />
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>الخدمة</span>
-                <select
-                  value={service}
-                  onChange={(e) => setService(e.target.value)}
-                  style={{
-                    border: "1.5px solid var(--border)", borderRadius: 8,
-                    padding: "8px 12px", fontSize: 13,
-                    color: "var(--text-1)", background: "var(--surface)",
-                    outline: "none", fontFamily: "inherit",
-                    transition: "border-color 140ms",
-                  }}
-                >
-                  {services.length
-                    ? services.map((s) => <option key={s}>{s}</option>)
-                    : <option value="">لا توجد خدمات</option>
-                  }
-                </select>
-              </label>
-
+            <div style={{
+              padding: "12px 14px", borderBottom: "1px solid var(--border)",
+              background: "var(--bg-3)",
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+            }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)" }}>إضافة عميل سريع</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 1 }}>من اتصال أو رسالة خارجية</div>
+              </div>
               <button
-                onClick={createLead}
-                disabled={saving || !name.trim()}
-                className="btn-primary"
+                onClick={() => setSidebarOpen(false)}
                 style={{
-                  display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-                  height: 38, borderRadius: 8, fontSize: 13.5, fontWeight: 700,
-                  opacity: saving || !name.trim() ? 0.6 : 1,
-                  cursor: saving || !name.trim() ? "not-allowed" : "pointer",
+                  width: 26, height: 26, borderRadius: 6,
+                  background: "var(--surface)", border: "1px solid var(--border)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer",
                 }}
               >
-                <Plus size={15} />
-                {saving ? "جاري الإضافة..." : "إضافة عميل"}
+                <XCircle size={13} style={{ color: "var(--text-3)" }} />
               </button>
-
-              {success && (
-                <div style={{
-                  padding: "8px 12px", borderRadius: 8,
-                  background: "#f0fdf4", border: "1px solid #bbf7d0",
-                  fontSize: 12.5, color: "#15803d", fontWeight: 600,
-                }}>
-                  ✓ {success}
-                </div>
-              )}
-              {error && (
-                <div style={{
-                  padding: "8px 12px", borderRadius: 8,
-                  background: "#fef2f2", border: "1px solid #fecaca",
-                  fontSize: 12.5, color: "#b91c1c", fontWeight: 600,
-                }}>
-                  ✕ {error}
-                </div>
-              )}
             </div>
 
-            {/* Quick stats */}
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-3)", marginBottom: 10, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                ملخص سريع
+            <div style={{ padding: "14px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>اسم العميل</span>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") createLead(); }}
+                    placeholder="مثال: محمد سالم"
+                    style={{
+                      border: "1.5px solid var(--border)", borderRadius: 8,
+                      padding: "8px 12px", fontSize: 13,
+                      color: "var(--text-1)", background: "var(--surface)",
+                      outline: "none", fontFamily: "inherit", transition: "border-color 140ms",
+                    }}
+                    onFocus={(e) => { (e.target as HTMLInputElement).style.borderColor = "var(--accent)"; }}
+                    onBlur={(e) => { (e.target as HTMLInputElement).style.borderColor = "var(--border)"; }}
+                  />
+                </label>
+
+                <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>الخدمة</span>
+                  <select
+                    value={service}
+                    onChange={(e) => setService(e.target.value)}
+                    style={{
+                      border: "1.5px solid var(--border)", borderRadius: 8,
+                      padding: "8px 12px", fontSize: 13,
+                      color: "var(--text-1)", background: "var(--surface)",
+                      outline: "none", fontFamily: "inherit",
+                    }}
+                  >
+                    {services.length ? services.map((s) => <option key={s}>{s}</option>) : <option value="">لا توجد خدمات</option>}
+                  </select>
+                </label>
+
+                <button
+                  onClick={createLead}
+                  disabled={saving || !name.trim()}
+                  className="btn-primary"
+                  style={{
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+                    height: 38, borderRadius: 8, fontSize: 13.5, fontWeight: 700,
+                    opacity: saving || !name.trim() ? 0.6 : 1,
+                    cursor: saving || !name.trim() ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <Plus size={15} />
+                  {saving ? "جاري الإضافة..." : "إضافة عميل"}
+                </button>
+
+                {success && (
+                  <div style={{ padding: "7px 12px", borderRadius: 8, background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: 12.5, color: "#15803d", fontWeight: 600 }}>
+                    ✓ {success}
+                  </div>
+                )}
+                {error && (
+                  <div style={{ padding: "7px 12px", borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", fontSize: 12.5, color: "#b91c1c", fontWeight: 600 }}>
+                    ✕ {error}
+                  </div>
+                )}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                {statuses.map((s) => {
-                  const cfg = STATUS_CONFIG[s];
-                  const count = leads.filter((l) => l.status === s).length;
-                  return (
-                    <div key={s} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                        <cfg.icon size={12} style={{ color: cfg.color }} />
-                        <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>{cfg.label}</span>
+
+              {/* Quick stats */}
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", marginBottom: 9, letterSpacing: "0.05em", textTransform: "uppercase" }}>
+                  ملخص سريع
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                  {statuses.map((s) => {
+                    const cfg = STATUS_CONFIG[s];
+                    const count = leads.filter((l) => l.status === s).length;
+                    return (
+                      <div key={s} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                          <cfg.icon size={12} style={{ color: cfg.color }} />
+                          <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>{cfg.label}</span>
+                        </div>
+                        <span style={{
+                          fontSize: 12, fontWeight: 700, padding: "1px 8px", borderRadius: 10,
+                          background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
+                        }}>{count}</span>
                       </div>
-                      <span style={{
-                        fontSize: 12, fontWeight: 700,
-                        padding: "1px 8px", borderRadius: 10,
-                        background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`,
-                      }}>{count}</span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
 
 function ScoreBadge({ value }: { value: number }) {
-  const color = value >= 70 ? "#15803d" : value >= 40 ? "#b45309" : "#1d4ed8";
-  const bg    = value >= 70 ? "#f0fdf4"  : value >= 40 ? "#fffbeb"  : "#eff6ff";
-  const border= value >= 70 ? "#bbf7d0"  : value >= 40 ? "#fde68a"  : "#bfdbfe";
+  const color  = value >= 70 ? "#15803d" : value >= 40 ? "#b45309" : "#1d4ed8";
+  const bg     = value >= 70 ? "#f0fdf4"  : value >= 40 ? "#fffbeb"  : "#eff6ff";
+  const border = value >= 70 ? "#bbf7d0"  : value >= 40 ? "#fde68a"  : "#bfdbfe";
   return (
     <span style={{
       display: "inline-block", minWidth: 40, textAlign: "center",
       padding: "3px 10px", borderRadius: 20, fontSize: 12.5, fontWeight: 800,
-      background: bg, color, border: `1px solid ${border}`,
-      letterSpacing: "-0.02em",
+      background: bg, color, border: `1px solid ${border}`, letterSpacing: "-0.02em",
     }}>
       {value}
     </span>
