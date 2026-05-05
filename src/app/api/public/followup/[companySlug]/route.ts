@@ -34,8 +34,9 @@ const RE_ENGAGE_MESSAGES = {
     `مرحباً ${name !== "زائر Web Chat" ? name : ""}! 😊 أردت فقط التحقق — هل تغيّر وضعكم منذ آخر تحدث؟ يسعدني مساعدتك إذا كنت لا تزال مهتماً.`,
 };
 
-export async function POST(request: Request, context: RouteContext) {
-  const user = await getCurrentUser();
+export async function POST(request: Request, { params }: { params: { companySlug: string } }) {
+  const { companySlug } = params;
+    const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { leadId } = await context.params;
