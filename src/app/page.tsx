@@ -411,7 +411,7 @@ async function getDashboardData(companyId: string) {
   const weekStart = new Date(now); weekStart.setDate(now.getDate() - 7);
   const dayEnd    = new Date(now); dayEnd.setHours(23, 59, 59, 999);
 
-const [newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, wonDealCount, lostCount, priorityLeads, todayTasks, hotWarmCount] =   await Promise.all([
+const [hotWarmCount, newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, wonDealCount, lostCount, priorityLeads, todayTasks] =  await Promise.all([
   prisma.lead.count({ where: { companyId, status: { in: ["HOT", "WARM"] } } }),
       prisma.lead.count({ where: { companyId, createdAt: { gte: weekStart } } }),
       prisma.deal.count({ where: { lead: { companyId }, status: "PROPOSAL_SENT" } }),
@@ -434,8 +434,8 @@ include: { service: true, deals: { orderBy: { updatedAt: "desc" }, take: 1 } }, 
 
 return { newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, wonDealCount, lostCount, priorityLeads, todayTasks, hotWarmCount };
 }
-
-/* ── Helpers ── */function nextAction(status: string) {
+/* ── Helpers ── */  
+function nextAction(status: string) {
   if (status === "HOT")  return "جاهز لتواصل المبيعات";
   if (status === "WARM") return "يحتاج متابعة اليوم";
   if (status === "COLD") return "متابعة لاحقة";
