@@ -395,7 +395,7 @@ function ListView({
                 <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>{lead.next}</div>
                 {/* زر إعادة الاستهداف */}
                 {lead.status === "Lost" && (
-                  <ReEngageTriggerButton onClick={(e) => { e.stopPropagation(); setReEngageTarget(lead); }} />
+                <ReEngageTriggerButton onClick={() => setReEngageTarget(lead)} />
                 )}
               </div>
 
@@ -591,7 +591,7 @@ function PipelineCard({ lead, cfg, setReEngageTarget }: { lead: LeadRow; cfg: ty
             {/* إضافة الزر داخل كرت الـ Pipeline للعملاء الخاسرين */}
             {lead.status === "Lost" && (
               <div style={{ marginTop: 4 }}>
-                <ReEngageTriggerButton onClick={(e) => { e.stopPropagation(); setReEngageTarget(lead); }} />
+              <ReEngageTriggerButton onClick={() => setReEngageTarget(lead)} />
               </div>
             )}
           </div>
