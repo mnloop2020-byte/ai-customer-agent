@@ -34,12 +34,11 @@ const RE_ENGAGE_MESSAGES = {
     `مرحباً ${name !== "زائر Web Chat" ? name : ""}! 😊 أردت فقط التحقق — هل تغيّر وضعكم منذ آخر تحدث؟ يسعدني مساعدتك إذا كنت لا تزال مهتماً.`,
 };
 
-export async function POST(request: Request, { params }: { params: { companySlug: string } }) {
-  const { companySlug } = params;
-    const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function POST(request: Request, { params }: { params: Promise<{ leadId: string }> }) {
+  const { leadId } = await params;
 
-  const { leadId } = await context.params;
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const payload = await readJsonBody(request);
   if (!payload)  return NextResponse.json({ error: "Invalid body" }, { status: 400 });
