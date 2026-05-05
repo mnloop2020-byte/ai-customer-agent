@@ -907,13 +907,22 @@ function GlobalStyles() {
       @keyframes badgePop  { from { transform: scale(0); } to { transform: scale(1); } }
       @keyframes msgPop    { from { opacity: 0; transform: scale(0.9) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
       @keyframes typingDot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-5px); opacity: 1; } }
+      
       /* ── Mobile ── */
-      @media (max-width: 640px) {
-        .nav-links { display: none; }
-        .chat-widget { bottom: 16px; left: 16px; }
-        .chat-panel { left: 10px; right: 10px; width: auto; bottom: 90px; height: min(580px, calc(100vh - 110px)); border-radius: 20px; }
-        .chat-fab { width: 56px; height: 56px; }
-      }
+    @media (max-width: 640px) {
+  .nav-links { display: none; }
+  .chat-widget { bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; }
+  .chat-fab { width: 56px; height: 56px; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); }
+  .chat-fab:hover { transform: translateX(-50%) scale(1.1); }
+  .chat-panel {
+    position: fixed;
+    left: 8px; right: 8px;
+    width: calc(100vw - 16px);
+    bottom: 84px;
+    height: calc(100vh - 110px);
+    border-radius: 20px;
+  }
+}
     `}</style>
   );
 }
