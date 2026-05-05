@@ -73,13 +73,13 @@ export default async function Home() {
           sub="هذا الأسبوع"
         />
         <KpiCard
-          title="عروض مرسلة"
-          value={String(data?.proposalCount ?? 0)}
-          icon={CheckCircle2}
-          color="#6366f1"
-          trend={data?.proposalCount ? "نشط" : "—"}
-          sub="قيد المتابعة"
-        />
+  title="عملاء نشطون"
+  value={String(data?.hotWarmCount ?? 0)}
+  icon={CheckCircle2}
+  color="#6366f1"
+  trend={data?.hotWarmCount ? "نشط" : "—"}
+  sub="ساخن + دافئ"
+/>
         <KpiCard
           title="صفقات مفتوحة"
           value={String(data?.openDealCount ?? 0)}
@@ -89,13 +89,13 @@ export default async function Home() {
           sub="في المسار"
         />
         <KpiCard
-          title="مواعيد مجدولة"
-          value={String(data?.upcomingFollowUpCount ?? 0)}
-          icon={CalendarCheck}
-          color="#10b981"
-          trend={data?.upcomingFollowUpCount ? "قادمة" : "—"}
-          sub="متابعات معلقة"
-        />
+  title="صفقات مُغلقة"
+  value={String(data?.wonDealCount ?? 0)}
+  icon={CalendarCheck}
+  color="#10b981"
+  trend={data?.wonDealCount ? `+${data.wonDealCount}` : "—"}
+  sub="صفقات مكتملة"
+/>
       </section>
 
       {/* ── Main Grid ── */}
@@ -169,6 +169,9 @@ export default async function Home() {
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
                     <TemperatureBadge status={lead.status} />
                     <span style={{ fontSize: 11, color: "var(--text-3)" }}>{nextAction(lead.status)}</span>
+                    {lead.status === "LOST" && lead.lostReason && (
+  <span style={{ fontSize: 10, color: "#dc2626", opacity: 0.7 }}>{lead.lostReason}</span>
+)}
                   </div>
                 </article>
               ))}
@@ -408,16 +411,17 @@ async function getDashboardData(companyId: string) {
   const weekStart = new Date(now); weekStart.setDate(now.getDate() - 7);
   const dayEnd    = new Date(now); dayEnd.setHours(23, 59, 59, 999);
 
-  const [newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks] =
-    await Promise.all([
+const [newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks, hotWarmCount] =   await Promise.all([
+  prisma.lead.count({ where: { companyId, status: { in: ["HOT", "WARM"] } } }),
       prisma.lead.count({ where: { companyId, createdAt: { gte: weekStart } } }),
       prisma.deal.count({ where: { lead: { companyId }, status: "PROPOSAL_SENT" } }),
       prisma.deal.count({ where: { lead: { companyId }, status: { in: ["OPEN","PROPOSAL_SENT","NEGOTIATION"] } } }),
       prisma.followUp.count({ where: { companyId, status: "SCHEDULED", dueAt: { gte: now } } }),
+      prisma.deal.count({ where: { lead: { companyId }, status: "WON" } }),
+prisma.lead.count({ where: { companyId, status: "LOST" } }),
       prisma.lead.findMany({
         where: { companyId },
-        include: { service: true },
-        orderBy: [{ score: "desc" }, { updatedAt: "desc" }],
+include: { service: true, deals: { orderBy: { updatedAt: "desc" }, take: 1 } },        orderBy: [{ score: "desc" }, { updatedAt: "desc" }],
         take: 6,
       }),
       prisma.followUp.findMany({
@@ -428,10 +432,7 @@ async function getDashboardData(companyId: string) {
       }),
     ]);
 
-  return { newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks };
-}
-
-/* ── Helpers ── */
+return { newLeadCount, proposalCount, openDealCount, upcomingFollowUpCount, priorityLeads, todayTasks, hotWarmCount };/* ── Helpers ── */
 function nextAction(status: string) {
   if (status === "HOT")  return "جاهز لتواصل المبيعات";
   if (status === "WARM") return "يحتاج متابعة اليوم";
