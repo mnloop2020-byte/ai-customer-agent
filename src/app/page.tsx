@@ -130,17 +130,15 @@ export default async function Home() {
               {data.priorityLeads.map((lead) => (
                 <article
                   key={lead.id}
+                  className="dashboard-activity-row"
                   style={{
                     display: "grid",
                     gridTemplateColumns: "1fr auto",
                     gap: 12, padding: "12px 18px",
                     borderBottom: "1px solid var(--border)",
                     alignItems: "center",
-                    transition: "background 120ms",
                     cursor: "default",
                   }}
-                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "var(--bg-1)"; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = ""; }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                     {/* Avatar */}
@@ -325,24 +323,11 @@ function KpiCard({ title, value, icon: Icon, color, trend, sub }: {
 
 function StartStep({ icon: Icon, title, href }: { icon: React.ElementType; title: string; href: string }) {
   return (
-    <Link href={href} style={{
+    <Link href={href} className="start-step-link" style={{
       display: "block",
       background: "#fff", border: "1px solid #bfdbfe",
       borderRadius: 10, padding: "12px 14px",
-      transition: "border-color 130ms, box-shadow 130ms, transform 130ms",
       textDecoration: "none",
-    }}
-    onMouseEnter={e => {
-      const el = e.currentTarget as HTMLElement;
-      el.style.borderColor = "var(--accent)";
-      el.style.boxShadow = "0 4px 12px rgba(37,99,235,0.1)";
-      el.style.transform = "translateY(-2px)";
-    }}
-    onMouseLeave={e => {
-      const el = e.currentTarget as HTMLElement;
-      el.style.borderColor = "#bfdbfe";
-      el.style.boxShadow = "none";
-      el.style.transform = "translateY(0)";
     }}
     >
       <Icon size={16} style={{ color: "var(--accent)" }} />
