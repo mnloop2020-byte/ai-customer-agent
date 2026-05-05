@@ -10,8 +10,9 @@ export async function POST(
   const { companySlug } = await params;
 
   try {
-    const profile = await getCompanyProfileBySlug(companySlug);
-    const payload = await readJsonBody(request);
+const profile = await getCompanyProfileBySlug(companySlug);
+const company = await prisma.company.findUnique({ where: { slug: companySlug } });
+if (!company) return NextResponse.json({ error: "Company not found" }, { status: 404 });    const payload = await readJsonBody(request);
     if (!payload) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
 
     const { visitorSessionId, message } = payload as {
@@ -25,8 +26,7 @@ export async function POST(
 
     // البحث عن المحادثة الحالية
     const conversation = await prisma.conversation.findFirst({
-      where: { companyId: profile.id, visitorSessionId },
-      orderBy: { updatedAt: "desc" },
+where: { companyId: company.id, visitorSessionId },      orderBy: { updatedAt: "desc" },
     });
 
     if (!conversation) {
