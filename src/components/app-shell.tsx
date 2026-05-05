@@ -2,198 +2,383 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, useEffect } from "react";
 import {
   Bot, CalendarCheck, Database,
   Gauge, HandCoins, Inbox,
-  Settings2, Users,
+  Settings2, Users, Menu, X,
 } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 
 const NAV_ITEMS = [
-  { label: "الرئيسية",   href: "/",          icon: Gauge },
-  { label: "المحادثات",  href: "/inbox",      icon: Inbox },
-  { label: "العملاء",    href: "/leads",      icon: Users },
-  { label: "الصفقات",    href: "/deals",      icon: HandCoins },
-  { label: "المواعيد",   href: "/bookings",   icon: CalendarCheck },
-  { label: "المعرفة",    href: "/knowledge",  icon: Database },
-  { label: "الإعدادات",  href: "/settings",   icon: Settings2 },
+  { label: "الرئيسية",  href: "/",         icon: Gauge },
+  { label: "المحادثات", href: "/inbox",     icon: Inbox },
+  { label: "العملاء",   href: "/leads",     icon: Users },
+  { label: "الصفقات",   href: "/deals",     icon: HandCoins },
+  { label: "المواعيد",  href: "/bookings",  icon: CalendarCheck },
+  { label: "المعرفة",   href: "/knowledge", icon: Database },
+  { label: "الإعدادات", href: "/settings",  icon: Settings2 },
 ];
-
-const SB: React.CSSProperties = {
-  width: "var(--sidebar-w)",
-  minWidth: "var(--sidebar-w)",
-  background: "#fff",
-  borderLeft: "1px solid var(--border)",
-  position: "sticky",
-  top: 0,
-  height: "100vh",
-  overflowY: "auto",
-  display: "flex",
-  flexDirection: "column",
-};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Close drawer on route change
+  useEffect(() => { setDrawerOpen(false); }, [pathname]);
+
+  // Lock body scroll when drawer open
+  useEffect(() => {
+    document.body.style.overflow = drawerOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [drawerOpen]);
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "var(--bg)" }}>
 
-      {/* ── Desktop sidebar ── */}
-      <aside style={SB} className="hidden lg:flex">
-
-        {/* Brand */}
-        <div style={{ padding: "18px 16px 14px", borderBottom: "1px solid var(--border)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{
-              width: 34, height: 34, borderRadius: 9, flexShrink: 0,
-              background: "var(--accent)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: "0 2px 8px var(--accent-glow)",
-            }}>
-              <Bot size={16} color="#fff" strokeWidth={2.4} />
-            </span>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>
-                مساعد المبيعات
-              </div>
-              <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 1 }}>
-                حوّل المحادثات إلى صفقات
-              </div>
-            </div>
-          </div>
-
-          {/* Status pill */}
-          <div style={{
-            display: "flex", alignItems: "center", gap: 6,
-            marginTop: 10, padding: "5px 10px",
-            background: "#f0fdf4",
-            border: "1px solid #bbf7d0",
-            borderRadius: 6,
-          }}>
-            <span style={{
-              width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
-              background: "#22c55e",
-              animation: "pulse-ring 2.5s infinite",
-            }} />
-            <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 500 }}>
-              جاهز لاستقبال العملاء
-            </span>
-          </div>
-        </div>
-
-        {/* Nav */}
-        <nav style={{ flex: 1, padding: "10px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
-          <div style={{
-            fontSize: 10, fontWeight: 600, color: "var(--text-3)",
-            letterSpacing: "0.08em", textTransform: "uppercase",
-            padding: "0 8px", marginBottom: 4, marginTop: 4,
-          }}>
-            القائمة الرئيسية
-          </div>
-
-          {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                style={{
-                  display: "flex", alignItems: "center", gap: 9,
-                  padding: "8px 10px", borderRadius: 7,
-                  color: active ? "var(--accent)" : "var(--text-2)",
-                  background: active ? "var(--accent-dim)" : "transparent",
-                  fontSize: 13.5, fontWeight: active ? 600 : 400,
-                  textDecoration: "none",
-                  transition: "background 130ms, color 130ms",
-                  position: "relative",
-                }}
-                onMouseEnter={(e) => {
-                  if (!active) (e.currentTarget as HTMLElement).style.background = "var(--bg-3)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!active) (e.currentTarget as HTMLElement).style.background = "transparent";
-                }}
-              >
-                {/* active indicator */}
-                {active && (
-                  <span style={{
-                    position: "absolute", right: 0, top: "50%",
-                    transform: "translateY(-50%)",
-                    width: 3, height: "60%", minHeight: 16,
-                    background: "var(--accent)",
-                    borderRadius: "2px 0 0 2px",
-                  }} />
-                )}
-                <item.icon
-                  size={15}
-                  strokeWidth={active ? 2.3 : 1.8}
-                  style={{ flexShrink: 0, color: active ? "var(--accent)" : "var(--text-3)" }}
-                />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Logout */}
-        <div style={{ padding: "12px 10px 16px", borderTop: "1px solid var(--border)" }}>
-          <LogoutButton />
-        </div>
+      {/* ══════════════════════════════
+          DESKTOP SIDEBAR (≥1024px)
+      ══════════════════════════════ */}
+      <aside
+        className="hidden lg:flex"
+        style={{
+          width: "var(--sidebar-w)",
+          minWidth: "var(--sidebar-w)",
+          background: "#fff",
+          borderLeft: "1px solid var(--border)",
+          position: "sticky",
+          top: 0,
+          height: "100vh",
+          overflowY: "auto",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        <SidebarContent pathname={pathname} />
       </aside>
 
-      {/* ── Mobile top bar ── */}
+      {/* ══════════════════════════════
+          MOBILE TOP BAR (<1024px)
+      ══════════════════════════════ */}
       <div
         className="lg:hidden"
         style={{
-          position: "fixed", top: 0, right: 0, left: 0, zIndex: 50,
-          display: "flex", alignItems: "center", gap: 8, padding: "8px 12px",
-          background: "rgba(255,255,255,0.95)",
-          backdropFilter: "blur(12px)",
+          position: "fixed", top: 0, right: 0, left: 0, zIndex: 60,
+          display: "flex", alignItems: "center", gap: 10,
+          padding: "0 14px", height: 52,
+          background: "rgba(255,255,255,0.97)",
+          backdropFilter: "blur(14px)",
           borderBottom: "1px solid var(--border)",
           boxShadow: "0 1px 8px rgba(0,0,0,0.06)",
         }}
       >
-        <span style={{
-          width: 28, height: 28, borderRadius: 7, background: "var(--accent)",
-          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-        }}>
-          <Bot size={14} color="#fff" />
-        </span>
-        <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)" }}>مساعد المبيعات</span>
-        <div style={{
-          display: "flex", overflowX: "auto", gap: 3,
-          marginRight: "auto", scrollbarWidth: "none",
-        }}>
-          {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link key={item.href} href={item.href} style={{
-                display: "flex", alignItems: "center", gap: 4,
-                padding: "4px 8px", borderRadius: 6,
-                whiteSpace: "nowrap", fontSize: 11.5, flexShrink: 0,
-                color: active ? "var(--accent)" : "var(--text-3)",
-                background: active ? "var(--accent-dim)" : "transparent",
-                fontWeight: active ? 600 : 400,
+        {/* Hamburger */}
+        <button
+          onClick={() => setDrawerOpen(true)}
+          style={{
+            width: 34, height: 34, borderRadius: 8, flexShrink: 0,
+            background: "var(--bg-3)", border: "1px solid var(--border)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            cursor: "pointer",
+          }}
+          aria-label="فتح القائمة"
+        >
+          <Menu size={17} style={{ color: "var(--text-2)" }} />
+        </button>
+
+        {/* Logo */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{
+            width: 28, height: 28, borderRadius: 7, background: "var(--accent)",
+            display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+            boxShadow: "0 2px 8px var(--accent-glow)",
+          }}>
+            <Bot size={13} color="#fff" />
+          </span>
+          <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--text-1)" }}>
+            مساعد المبيعات
+          </span>
+        </div>
+
+        {/* Active page label */}
+        <div style={{ marginRight: "auto" }}>
+          {(() => {
+            const current = NAV_ITEMS.find((i) => i.href === pathname);
+            return current ? (
+              <span style={{
+                fontSize: 12, fontWeight: 600, color: "var(--accent)",
+                background: "var(--accent-dim)", border: "1px solid #bfdbfe",
+                padding: "3px 10px", borderRadius: 20,
               }}>
-                <item.icon size={12} />
-                {item.label}
-              </Link>
-            );
-          })}
+                {current.label}
+              </span>
+            ) : null;
+          })()}
         </div>
       </div>
 
-      {/* ── Main content ── */}
+      {/* ══════════════════════════════
+          MOBILE DRAWER OVERLAY
+      ══════════════════════════════ */}
+      {drawerOpen && (
+        <>
+          {/* Backdrop */}
+          <div
+            onClick={() => setDrawerOpen(false)}
+            style={{
+              position: "fixed", inset: 0, zIndex: 70,
+              background: "rgba(0,0,0,0.45)",
+              backdropFilter: "blur(2px)",
+              animation: "fadeInOverlay 200ms ease",
+            }}
+          />
+
+          {/* Drawer panel */}
+          <div
+            style={{
+              position: "fixed", top: 0, right: 0, bottom: 0,
+              width: 260, zIndex: 80,
+              background: "#fff",
+              borderLeft: "1px solid var(--border)",
+              display: "flex", flexDirection: "column",
+              boxShadow: "-4px 0 24px rgba(0,0,0,0.12)",
+              animation: "slideInDrawer 220ms cubic-bezier(0.16,1,0.3,1)",
+            }}
+          >
+            {/* Drawer header */}
+            <div style={{
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "14px 16px",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--bg-3)",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <span style={{
+                  width: 32, height: 32, borderRadius: 8, background: "var(--accent)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  boxShadow: "0 2px 8px var(--accent-glow)",
+                }}>
+                  <Bot size={15} color="#fff" />
+                </span>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.2 }}>
+                    مساعد المبيعات
+                  </div>
+                  <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>
+                    حوّل المحادثات إلى صفقات
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setDrawerOpen(false)}
+                style={{
+                  width: 30, height: 30, borderRadius: 7,
+                  background: "var(--surface)", border: "1px solid var(--border)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  cursor: "pointer",
+                }}
+                aria-label="إغلاق القائمة"
+              >
+                <X size={15} style={{ color: "var(--text-3)" }} />
+              </button>
+            </div>
+
+            {/* Drawer nav */}
+            <nav style={{ flex: 1, padding: "10px 10px", overflowY: "auto" }}>
+              <div style={{
+                fontSize: 10, fontWeight: 600, color: "var(--text-3)",
+                letterSpacing: "0.08em", textTransform: "uppercase",
+                padding: "0 8px", marginBottom: 6, marginTop: 4,
+              }}>
+                القائمة الرئيسية
+              </div>
+              {NAV_ITEMS.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 10,
+                      padding: "10px 12px", borderRadius: 8, marginBottom: 2,
+                      color: active ? "var(--accent)" : "var(--text-2)",
+                      background: active ? "var(--accent-dim)" : "transparent",
+                      fontSize: 14, fontWeight: active ? 600 : 400,
+                      textDecoration: "none",
+                      borderRight: active ? "3px solid var(--accent)" : "3px solid transparent",
+                      transition: "background 130ms",
+                    }}
+                  >
+                    <item.icon
+                      size={17}
+                      strokeWidth={active ? 2.3 : 1.8}
+                      style={{ flexShrink: 0, color: active ? "var(--accent)" : "var(--text-3)" }}
+                    />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Status + Logout */}
+            <div style={{ padding: "12px 14px 16px", borderTop: "1px solid var(--border)" }}>
+              <div style={{
+                display: "flex", alignItems: "center", gap: 6,
+                padding: "6px 10px", borderRadius: 7,
+                background: "#f0fdf4", border: "1px solid #bbf7d0",
+                marginBottom: 10,
+              }}>
+                <span style={{
+                  width: 6, height: 6, borderRadius: "50%",
+                  background: "#22c55e", flexShrink: 0,
+                  animation: "pulse-ring 2.5s infinite",
+                }} />
+                <span style={{ fontSize: 11.5, color: "#16a34a", fontWeight: 500 }}>
+                  جاهز لاستقبال العملاء
+                </span>
+              </div>
+              <LogoutButton />
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ══════════════════════════════
+          MAIN CONTENT
+      ══════════════════════════════ */}
       <main
-        className="pt-14 lg:pt-0"
         style={{
           flex: 1, minWidth: 0,
-          padding: "clamp(14px, 2vw, 22px)",
-          paddingTop: "clamp(14px, 2vw, 22px)",
+          paddingTop: 52, // mobile top bar height
         }}
+        className="lg:pt-0"
       >
-        {children}
+        <div style={{ padding: "clamp(12px, 2vw, 22px)" }}>
+          {children}
+        </div>
       </main>
+
+      {/* ══════════════════════════════
+          ANIMATIONS
+      ══════════════════════════════ */}
+      <style>{`
+        @keyframes fadeInOverlay {
+          from { opacity: 0; }
+          to   { opacity: 1; }
+        }
+        @keyframes slideInDrawer {
+          from { transform: translateX(100%); opacity: 0.6; }
+          to   { transform: translateX(0);    opacity: 1; }
+        }
+        @media (max-width: 1023px) {
+          .lg\\:hidden { display: flex !important; }
+          .hidden.lg\\:flex { display: none !important; }
+        }
+      `}</style>
     </div>
+  );
+}
+
+/* ══════════════════════════════
+   Shared sidebar content
+══════════════════════════════ */
+function SidebarContent({ pathname }: { pathname: string }) {
+  return (
+    <>
+      {/* Brand */}
+      <div style={{ padding: "18px 16px 14px", borderBottom: "1px solid var(--border)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{
+            width: 34, height: 34, borderRadius: 9, flexShrink: 0,
+            background: "var(--accent)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 2px 8px var(--accent-glow)",
+          }}>
+            <Bot size={16} color="#fff" strokeWidth={2.4} />
+          </span>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-1)", lineHeight: 1.3 }}>
+              مساعد المبيعات
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 1 }}>
+              حوّل المحادثات إلى صفقات
+            </div>
+          </div>
+        </div>
+
+        {/* Status pill */}
+        <div style={{
+          display: "flex", alignItems: "center", gap: 6,
+          marginTop: 10, padding: "5px 10px",
+          background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 6,
+        }}>
+          <span style={{
+            width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
+            background: "#22c55e", animation: "pulse-ring 2.5s infinite",
+          }} />
+          <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 500 }}>
+            جاهز لاستقبال العملاء
+          </span>
+        </div>
+      </div>
+
+      {/* Nav */}
+      <nav style={{ flex: 1, padding: "10px", display: "flex", flexDirection: "column", gap: 2 }}>
+        <div style={{
+          fontSize: 10, fontWeight: 600, color: "var(--text-3)",
+          letterSpacing: "0.08em", textTransform: "uppercase",
+          padding: "0 8px", marginBottom: 4, marginTop: 4,
+        }}>
+          القائمة الرئيسية
+        </div>
+
+        {NAV_ITEMS.map((item) => {
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              style={{
+                display: "flex", alignItems: "center", gap: 9,
+                padding: "8px 10px", borderRadius: 7,
+                color: active ? "var(--accent)" : "var(--text-2)",
+                background: active ? "var(--accent-dim)" : "transparent",
+                fontSize: 13.5, fontWeight: active ? 600 : 400,
+                textDecoration: "none",
+                transition: "background 130ms, color 130ms",
+                position: "relative",
+              }}
+              onMouseEnter={(e) => {
+                if (!active) (e.currentTarget as HTMLElement).style.background = "var(--bg-3)";
+              }}
+              onMouseLeave={(e) => {
+                if (!active) (e.currentTarget as HTMLElement).style.background = "transparent";
+              }}
+            >
+              {active && (
+                <span style={{
+                  position: "absolute", right: 0, top: "50%",
+                  transform: "translateY(-50%)",
+                  width: 3, height: "60%", minHeight: 16,
+                  background: "var(--accent)",
+                  borderRadius: "2px 0 0 2px",
+                }} />
+              )}
+              <item.icon
+                size={15}
+                strokeWidth={active ? 2.3 : 1.8}
+                style={{ flexShrink: 0, color: active ? "var(--accent)" : "var(--text-3)" }}
+              />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Logout */}
+      <div style={{ padding: "12px 10px 16px", borderTop: "1px solid var(--border)" }}>
+        <LogoutButton />
+      </div>
+    </>
   );
 }
