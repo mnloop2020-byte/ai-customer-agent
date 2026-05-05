@@ -48,3 +48,4 @@ Creating turbopack project { dir: 'D:\\AI agent for customer\\ai-customer-agent'
  GET /w/mntechnique 200 in 249ms (next.js: 69ms, proxy.ts: 35ms, application-code: 145ms)
  GET /settings 200 in 8.6s (next.js: 2.3s, proxy.ts: 906ms, application-code: 5.5s)
  GET /api/company/profile 200 in 2.2s (next.js: 2.1s, proxy.ts: 18ms, application-code: 162ms)
+[?25h

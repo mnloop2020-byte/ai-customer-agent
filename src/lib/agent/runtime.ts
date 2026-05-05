@@ -137,13 +137,68 @@ export async function runAgentTurn({ companyId, companyProfile, message }: RunAg
     intent, missingFields, hasObjection, objectionType, ctaButtons,
   });
 
+const servicesText = companyProfile.services
+  .map(
+    (service) =>
+      `- ${service.name}: ${service.price}\n  الوصف: ${service.description}`,
+  )
+  .join("\n");
+
+const knowledgeChunks = await prisma.knowledgeChunk.findMany({
+  where: {
+    companyId,
+  },
+  take: 8,
+  orderBy: {
+    createdAt: "desc",
+  },
+});
+
+const knowledgeText = knowledgeChunks
+  .map((chunk: { content: string }) => `- ${chunk.content.trim()}`)
+  .join("\n");
+
+const fullSystemPrompt = `
+${systemPrompt}
+
+===== معلومات الشركة =====
+اسم الشركة: ${companyProfile.name}
+المجال: ${companyProfile.industry}
+الوصف: ${companyProfile.description}
+الموقع: ${companyProfile.location}
+ساعات العمل: ${companyProfile.workingHours}
+
+===== أسلوب الرد =====
+${companyProfile.tone}
+
+===== الأوامر الإلزامية =====
+${companyProfile.executionRules}
+
+===== قاعدة المعرفة =====
+${knowledgeText || "لا توجد معرفة إضافية محفوظة."}
+===== قواعد التصعيد لمندوب =====
+${companyProfile.handoffRule}
+
+===== الخدمات والأسعار =====
+${servicesText}
+
+التعليمات النهائية:
+- يمنع نسخ أي نص من قاعدة المعرفة حرفيًا.
+- يجب إعادة صياغة المعلومات بأسلوب مختلف في كل مرة.
+- استخدم الأمثلة كمرجع فقط وليس كنص جاهز.
+- يجب استخدام معلومات الشركة والخدمات والأسعار أعلاه فقط.
+- يجب الاعتماد على قاعدة المعرفة أعلاه في الإجابة عند توفر معلومات مرتبطة بسؤال العميل.
+- يجب الالتزام بالأوامر الإلزامية.
+- لا تخترع أسعار أو خدمات غير موجودة.
+- الرد باللغة العربية فقط.
+- يجب عدم استخدام أي اسم شركة غير الاسم المذكور أعلاه.
+`;
   // 10. Call LLM
-  const messages = buildMessages(systemPrompt, history, message.body, ctx.lead);
-  const reply    = await callLLM(messages, companyProfile);
+const messages = buildMessages(fullSystemPrompt, history, message.body, ctx.lead);
+const reply = await callLLM(messages, companyProfile);
 
-  // 11. Save AI reply
-  await saveMessage({ conversationId: ctx.conversation.id, sender: "AI", body: reply });
-
+// 11. Save AI reply
+await saveMessage({ conversationId: ctx.conversation.id, sender: "AI", body: reply });
   // 12. Update lead
   const newStatus = scoring.temperature === "Hot" ? "HOT"
     : scoring.temperature === "Warm" ? "WARM"
@@ -530,6 +585,9 @@ ${knowledge}`;
     companyInfo,
   ].join("\n");
 }
+
+
+
 
 /* ─── Messages builder ─── */
 function buildMessages(

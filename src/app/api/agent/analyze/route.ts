@@ -35,12 +35,17 @@ export async function POST(request: Request) {
     currentStage: parsed.data.leadSnapshot?.buyingStage,
     agentMemory: parsed.data.leadSnapshot?.agentMemory,
   });
+  
   const decision = analyzeIncomingMessage({ ...parsed.data, companyProfile, semanticIntent });
+ console.log("DEBUG COMPANY PROFILE:", companyProfile);
+console.log("DEBUG USER COMPANY ID:", user.companyId);
+console.log("DEBUG MESSAGE:", parsed.data.body);
   const generated = await generateAgentReply({
-    customerMessage: parsed.data.body,
-    companyProfile,
-    decision,
-  });
+  customerMessage: parsed.data.body,
+  conversationHistory: parsed.data.conversationHistory,
+  companyProfile,
+  decision,
+});
 
   return NextResponse.json({
     decision: {

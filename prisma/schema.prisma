@@ -124,7 +124,7 @@ enum KnowledgeDocumentStatus {
   ARCHIVED
   DRAFT
 }
-
+// model lead these the name of the schculed
 model Company {
   id           String   @id @default(cuid())
   name         String

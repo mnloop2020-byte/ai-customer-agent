@@ -53,6 +53,12 @@ export async function POST(request: Request) {
   }
 
   const companyProfile = await getCompanyProfile(user.companyId);
+
+console.log("CHAT DEBUG USER COMPANY ID:", user.companyId);
+console.log("CHAT DEBUG COMPANY PROFILE:", companyProfile);
+console.log("CHAT DEBUG MESSAGE:", parsed.data);
+
+try {
   const reply = await runAgentTurn({
     companyId: user.companyId,
     companyProfile,
@@ -60,4 +66,11 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ reply });
+  } catch (error) {
+    console.error("CHAT MESSAGE ERROR:", error);
+    return NextResponse.json(
+      { error: "Chat message failed" },
+      { status: 500 },
+    );
+  }
 }
