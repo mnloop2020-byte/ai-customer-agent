@@ -1,1159 +1,968 @@
 "use client";
 
-/**
- * صفحة العميل العامة — /w/[companySlug]
- *
- * استبدل هذا الملف بـ:
- *   src/app/w/[companySlug]/page.tsx
- *
- * يمكنك إبقاء المنطق الحالي (getCompanyProfileBySlug, notFound)
- * وتغيير فقط هيكل الـ JSX بهذا الملف.
- *
- * ملاحظة: هذا ملف client component مستقل للعرض.
- * في مشروعك الفعلي احتفظ بـ `use server` في الـ wrapper
- * وأرسل profile كـ props لهذا المكون.
- */
-
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import type { CompanyProfile } from "@/domain/company";
 
-/* ══════════════════════════════════════════════
-   Types
-══════════════════════════════════════════════ */
+/* ══ Types ══ */
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   time: string;
+  cta?: string[];
 }
+
+type PublicChatReply = { message: string; conversationId: string };
+type ClientPublicPageProps = { companySlug: string; companyProfile: CompanyProfile };
 
 function getOrCreateVisitorSessionId(key: string) {
-  const existing = window.localStorage.getItem(key);
-  if (existing) return existing;
-  const id = crypto.randomUUID?.() 
-    ?? `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  window.localStorage.setItem(key, id);
+  const e = typeof window !== "undefined" && window.localStorage.getItem(key);
+  if (e) return e;
+  const id = crypto.randomUUID?.() ?? `visitor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  if (typeof window !== "undefined") window.localStorage.setItem(key, id);
   return id;
 }
+function nowTime() {
+  return new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+}
 
-type ClientPublicPageProps = {
-  companySlug: string;
-  companyProfile: CompanyProfile;
-};
-
-type PublicChatReply = {
-  message: string;
-  conversationId: string;
-};
-
-/* ══════════════════════════════════════════════
-   Main Page Component
-══════════════════════════════════════════════ */
+/* ══ Main ══ */
 export default function ClientPublicPage({ companySlug, companyProfile }: ClientPublicPageProps) {
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatMounted, setChatMounted] = useState(false);
+
+  const openChat = useCallback(() => {
+    setChatMounted(true);
+    setTimeout(() => setChatOpen(true), 10);
+  }, []);
+
+  const toggleChat = useCallback(() => {
+    if (!chatMounted) { setChatMounted(true); setTimeout(() => setChatOpen(true), 10); return; }
+    setChatOpen(v => !v);
+  }, [chatMounted]);
+
+  // derive quick replies from real services
+  const quickReplies = [
+    companyProfile.services[0] ? `ما سعر ${companyProfile.services[0].name}؟` : "كم الأسعار؟",
+    "كيف يعمل المساعد؟",
+    "أريد البدء الآن",
+  ];
 
   return (
-    <div style={{ fontFamily: "'Tajawal', 'Inter', system-ui, sans-serif", direction: "rtl" }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800;900&display=swap');
+    <div dir="rtl" style={{ fontFamily: "'Cairo', 'Tajawal', system-ui, sans-serif" }}>
+      <GlobalStyles />
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        :root {
-          --accent: #2563eb;
-          --accent-mid: #1d4ed8;
-          --accent-dim: #eff6ff;
-          --accent-glow: rgba(37,99,235,0.15);
-          --text-1: #0d1117;
-          --text-2: #3d4451;
-          --text-3: #7c8494;
-          --border: #e4e7ed;
-          --surface: #ffffff;
-          --bg: #f0f2f5;
-          --hot: #ef4444;
-          --warm: #f59e0b;
-          --success: #10b981;
-        }
-
-        html { scroll-behavior: smooth; }
-
-        body {
-          background: var(--bg);
-          color: var(--text-2);
-          font-size: 15px;
-          line-height: 1.7;
-          overflow-x: hidden;
-        }
-
-        .btn-primary {
-          background: var(--accent);
-          color: #fff;
-          border: none;
-          border-radius: 10px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: background 140ms, transform 100ms, box-shadow 140ms;
-          font-family: inherit;
-        }
-        .btn-primary:hover {
-          background: var(--accent-mid);
-          transform: translateY(-2px);
-          box-shadow: 0 8px 24px var(--accent-glow);
-        }
-        .btn-primary:active { transform: translateY(0); }
-
-        .btn-outline {
-          background: transparent;
-          color: var(--accent);
-          border: 2px solid var(--accent);
-          border-radius: 10px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: background 140ms, transform 100ms;
-          font-family: inherit;
-        }
-        .btn-outline:hover {
-          background: var(--accent-dim);
-          transform: translateY(-2px);
-        }
-
-        @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-
-        @keyframes floatBadge {
-          0%, 100% { transform: translateY(0); }
-          50%       { transform: translateY(-6px); }
-        }
-
-        @keyframes pulse-dot {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50%       { opacity: 0.4; transform: scale(0.75); }
-        }
-
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(30px) scale(0.97); }
-          to   { opacity: 1; transform: translateY(0) scale(1); }
-        }
-
-        @keyframes typingDot {
-          0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-          30%            { transform: translateY(-5px); opacity: 1; }
-        }
-
-        .hero-animate { animation: fadeUp 0.6s cubic-bezier(0.16,1,0.3,1) both; }
-        .d1 { animation-delay: 0.05s; }
-        .d2 { animation-delay: 0.12s; }
-        .d3 { animation-delay: 0.19s; }
-        .d4 { animation-delay: 0.26s; }
-        .d5 { animation-delay: 0.33s; }
-
-        .section-card {
-          background: var(--surface);
-          border: 1px solid var(--border);
-          border-radius: 16px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.03);
-        }
-
-        .plan-card {
-          background: var(--surface);
-          border: 1.5px solid var(--border);
-          border-radius: 16px;
-          padding: 28px 24px;
-          transition: border-color 160ms, box-shadow 160ms, transform 160ms;
-          position: relative;
-          overflow: hidden;
-        }
-        .plan-card:hover {
-          border-color: var(--accent);
-          box-shadow: 0 8px 32px var(--accent-glow);
-          transform: translateY(-4px);
-        }
-        .plan-card.featured {
-          border-color: var(--accent);
-          box-shadow: 0 4px 24px var(--accent-glow);
-        }
-
-        .problem-item {
-          display: flex;
-          align-items: flex-start;
-          gap: 14px;
-          padding: 16px 20px;
-          border-radius: 12px;
-          background: #fff8f8;
-          border: 1px solid #fecaca;
-          transition: border-color 140ms;
-        }
-        .problem-item:hover { border-color: #f87171; }
-
-        .solution-item {
-          display: flex;
-          align-items: flex-start;
-          gap: 14px;
-          padding: 16px 20px;
-          border-radius: 12px;
-          background: #f0fdf4;
-          border: 1px solid #bbf7d0;
-          transition: border-color 140ms;
-        }
-        .solution-item:hover { border-color: #4ade80; }
-
-        /* Chat widget */
-        .chat-widget {
-          position: fixed;
-          bottom: 24px;
-          left: 24px;
-          z-index: 999;
-        }
-
-        .chat-bubble-btn {
-          width: 56px;
-          height: 56px;
-          border-radius: 50%;
-          background: var(--accent);
-          border: none;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 4px 20px var(--accent-glow), 0 2px 8px rgba(0,0,0,0.12);
-          transition: transform 160ms, box-shadow 160ms;
-          font-family: inherit;
-        }
-        .chat-bubble-btn:hover {
-          transform: scale(1.08);
-          box-shadow: 0 8px 28px var(--accent-glow);
-        }
-
-        .chat-panel {
-          position: fixed;
-          bottom: 90px;
-          left: 24px;
-          width: 360px;
-          height: 540px;
-          background: var(--surface);
-          border-radius: 18px;
-          border: 1px solid var(--border);
-          box-shadow: 0 16px 48px rgba(0,0,0,0.14), 0 4px 16px rgba(0,0,0,0.06);
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-          animation: slideUp 0.25s cubic-bezier(0.16,1,0.3,1);
-          z-index: 998;
-        }
-
-        .chat-messages {
-          flex: 1;
-          overflow-y: auto;
-          padding: 16px;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          scrollbar-width: thin;
-          scrollbar-color: var(--border) transparent;
-        }
-
-        .msg-assistant {
-          background: var(--bg);
-          border: 1px solid var(--border);
-          border-radius: 14px 14px 14px 4px;
-          padding: 10px 14px;
-          font-size: 13.5px;
-          color: var(--text-1);
-          max-width: 85%;
-          align-self: flex-start;
-          line-height: 1.55;
-        }
-
-        .msg-user {
-          background: var(--accent);
-          color: #fff;
-          border-radius: 14px 14px 4px 14px;
-          padding: 10px 14px;
-          font-size: 13.5px;
-          max-width: 85%;
-          align-self: flex-end;
-          line-height: 1.55;
-        }
-
-        .cta-btns {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          margin-top: 6px;
-        }
-        .cta-btn {
-          background: var(--accent-dim);
-          color: var(--accent);
-          border: 1px solid #bfdbfe;
-          border-radius: 20px;
-          padding: 4px 12px;
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-          font-family: inherit;
-          transition: background 120ms;
-        }
-        .cta-btn:hover { background: #dbeafe; }
-
-        .typing-indicator {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          padding: 10px 14px;
-          background: var(--bg);
-          border: 1px solid var(--border);
-          border-radius: 14px 14px 14px 4px;
-          align-self: flex-start;
-          width: fit-content;
-        }
-        .typing-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: var(--text-3);
-          animation: typingDot 1.2s ease infinite;
-        }
-        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
-        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
-
-        @media (max-width: 768px) {
-          .chat-panel {
-            left: 12px;
-            right: 12px;
-            width: auto;
-            bottom: 80px;
-            height: 70vh;
-            max-height: 520px;
-          }
-          .chat-widget { bottom: 16px; left: 16px; }
-        }
-      `}</style>
-
-      {/* ── Navbar ── */}
-      <Navbar companyName={companyProfile.name} onChatOpen={() => { setChatOpen(true); setTimeout(() => scrollToChat(), 100); }} />
-
-      {/* ── Hero ── */}
-      <HeroSection onChatOpen={() => setChatOpen(true)} />
-
-      {/* ── Problems ── */}
+      <Navbar companyName={companyProfile.name} onChatOpen={openChat} />
+      <HeroSection companyProfile={companyProfile} onChatOpen={openChat} />
       <ProblemSection />
+      <SolutionSection companyProfile={companyProfile} />
+      <PricingSection services={companyProfile.services} onChatOpen={openChat} />
+      <CtaBanner onChatOpen={openChat} companyName={companyProfile.name} />
+      <Footer companyProfile={companyProfile} />
 
-      {/* ── Solution ── */}
-      <SolutionSection />
-
-      {/* ── Pricing ── */}
-      <PricingSection services={companyProfile.services} onChatOpen={() => setChatOpen(true)} />
-
-      {/* ── Chat CTA Banner ── */}
-      <ChatCTASection onChatOpen={() => setChatOpen(true)} />
-
-      {/* ── Footer ── */}
-      <Footer companyName={companyProfile.name} />
-
-      {/* ── Floating Chat Widget ── */}
-      <FloatingChat companySlug={companySlug} companyName={companyProfile.name} open={chatOpen} onToggle={() => setChatOpen((v) => !v)} />
+      {/* Floating chat */}
+      <div className="chat-widget">
+        {chatMounted && (
+          <ChatPanel
+            open={chatOpen}
+            onClose={() => setChatOpen(false)}
+            companySlug={companySlug}
+            companyName={companyProfile.name}
+            quickReplies={quickReplies}
+          />
+        )}
+        <button
+          className={`chat-fab ${chatOpen ? "fab-open" : ""}`}
+          onClick={toggleChat}
+          aria-label="افتح المحادثة"
+        >
+          <span className="fab-icon-chat">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+          <span className="fab-icon-close">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </span>
+          {!chatOpen && <span className="fab-badge">1</span>}
+          {!chatOpen && <span className="fab-ring" />}
+        </button>
+      </div>
     </div>
   );
 }
 
-/* ══════════════════════════════════════════════
-   Navbar
-══════════════════════════════════════════════ */
-function Navbar({ companyName, onChatOpen }: { companyName: string; onChatOpen: () => void }) {
-  const [scrolled, setScrolled] = useState(false);
+/* ══ Chat Panel ══ */
+function ChatPanel({ open, onClose, companySlug, companyName, quickReplies }: {
+  open: boolean; onClose: () => void;
+  companySlug: string; companyName: string; quickReplies: string[];
+}) {
+  const [messages, setMessages] = useState<Message[]>([{
+    id: "welcome",
+    role: "assistant",
+    content: `مرحباً! 👋 أنا مساعد ${companyName}. كيف يمكنني مساعدتك اليوم؟`,
+    time: nowTime(),
+    cta: quickReplies,
+  }]);
+  const [input, setInput]           = useState("");
+  const [loading, setLoading]       = useState(false);
+  const [convId, setConvId]         = useState<string | null>(null);
+  const [ctaUsed, setCtaUsed]       = useState(false);
+  const bottomRef  = useRef<HTMLDivElement>(null);
+  const inputRef   = useRef<HTMLInputElement>(null);
+  const storageKey = `ai-chat:conv:${companySlug}`;
+  const visitorKey = `ai-chat:visitor:${companySlug}`;
 
   useEffect(() => {
-    const handler = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", handler);
-    return () => window.removeEventListener("scroll", handler);
-  }, []);
-
-  return (
-    <header aria-label={companyName} style={{
-      position: "sticky",
-      top: 0,
-      zIndex: 100,
-      background: scrolled ? "rgba(255,255,255,0.95)" : "transparent",
-      backdropFilter: scrolled ? "blur(16px)" : "none",
-      borderBottom: scrolled ? "1px solid var(--border)" : "1px solid transparent",
-      transition: "all 200ms",
-    }}>
-      <div style={{
-        maxWidth: 1140,
-        margin: "0 auto",
-        padding: "14px 24px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 16,
-      }}>
-        {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 10,
-            background: "var(--accent)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            boxShadow: "0 2px 10px var(--accent-glow)",
-          }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/>
-              <path d="M8 12h8M12 8v8"/>
-            </svg>
-          </div>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 800, color: "var(--text-1)", lineHeight: 1.2 }}>نوفا تك</div>
-            <div style={{ fontSize: 11, color: "var(--text-3)" }}>مساعد مبيعات ذكي</div>
-          </div>
-        </div>
-
-        {/* Nav links */}
-        <nav style={{ display: "flex", gap: 4, alignItems: "center" }} className="hidden-mobile">
-          {[
-            { label: "المشكلة", href: "#problem" },
-            { label: "الحل", href: "#solution" },
-            { label: "الباقات", href: "#pricing" },
-          ].map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              style={{
-                padding: "6px 14px",
-                borderRadius: 8,
-                fontSize: 13.5,
-                fontWeight: 500,
-                color: "var(--text-2)",
-                transition: "color 130ms, background 130ms",
-                textDecoration: "none",
-              }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--accent-dim)"; (e.currentTarget as HTMLElement).style.color = "var(--accent)"; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-2)"; }}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-
-        {/* CTA */}
-        <button
-          className="btn-primary"
-          onClick={onChatOpen}
-          style={{ padding: "8px 20px", fontSize: 13.5 }}
-        >
-          ابدأ المحادثة
-        </button>
-      </div>
-    </header>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Hero
-══════════════════════════════════════════════ */
-function HeroSection({ onChatOpen }: { onChatOpen: () => void }) {
-  return (
-    <section style={{
-      background: "linear-gradient(160deg, #f0f6ff 0%, #f0f2f5 50%, #f5f0ff 100%)",
-      padding: "80px 24px 90px",
-      textAlign: "center",
-      overflow: "hidden",
-      position: "relative",
-    }}>
-      {/* Background circles */}
-      <div style={{
-        position: "absolute", top: -80, right: -80,
-        width: 360, height: 360, borderRadius: "50%",
-        background: "radial-gradient(circle, rgba(37,99,235,0.07) 0%, transparent 70%)",
-        pointerEvents: "none",
-      }} />
-      <div style={{
-        position: "absolute", bottom: -60, left: -60,
-        width: 280, height: 280, borderRadius: "50%",
-        background: "radial-gradient(circle, rgba(99,102,241,0.06) 0%, transparent 70%)",
-        pointerEvents: "none",
-      }} />
-
-      <div style={{ maxWidth: 760, margin: "0 auto", position: "relative" }}>
-        {/* Badge */}
-        <div className="hero-animate d1" style={{
-          display: "inline-flex", alignItems: "center", gap: 7,
-          background: "#fff", border: "1px solid #bfdbfe",
-          borderRadius: 20, padding: "5px 14px",
-          fontSize: 12.5, fontWeight: 600, color: "var(--accent)",
-          marginBottom: 20,
-          animation: "floatBadge 4s ease-in-out infinite",
-          boxShadow: "0 2px 10px var(--accent-glow)",
-        }}>
-          <span style={{
-            width: 7, height: 7, borderRadius: "50%",
-            background: "var(--success)", flexShrink: 0,
-            animation: "pulse-dot 2s infinite",
-          }} />
-          يرد على عملائك الآن · 24/7
-        </div>
-
-        {/* H1 */}
-        <h1 className="hero-animate d2" style={{
-          fontSize: "clamp(30px, 5vw, 52px)",
-          fontWeight: 900,
-          color: "var(--text-1)",
-          lineHeight: 1.2,
-          letterSpacing: "-0.03em",
-          marginBottom: 18,
-        }}>
-          حوّل كل محادثة
-          <br />
-          <span style={{ color: "var(--accent)" }}>إلى فرصة بيع حقيقية</span>
-        </h1>
-
-        {/* Subtitle */}
-        <p className="hero-animate d3" style={{
-          fontSize: "clamp(15px, 2.2vw, 18px)",
-          color: "var(--text-3)",
-          maxWidth: 560,
-          margin: "0 auto 32px",
-          lineHeight: 1.75,
-        }}>
-          مساعد ذكي يرد على عملائك فور تواصلهم،
-          يفهم احتياجاتهم، ويرسل لك العملاء الجاهزين للشراء مباشرة.
-        </p>
-
-        {/* CTAs */}
-        <div className="hero-animate d4" style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-          <button
-            className="btn-primary"
-            onClick={onChatOpen}
-            style={{ padding: "13px 30px", fontSize: 15 }}
-          >
-            ابدأ المحادثة مجاناً ←
-          </button>
-          <a
-            href="#pricing"
-            className="btn-outline"
-            style={{ padding: "13px 30px", fontSize: 15, textDecoration: "none" }}
-          >
-            شاهد الباقات
-          </a>
-        </div>
-
-        {/* Trust badges */}
-        <div className="hero-animate d5" style={{
-          display: "flex", gap: 24, justifyContent: "center",
-          marginTop: 36, flexWrap: "wrap",
-        }}>
-          {[
-            { icon: "⚡", label: "رد فوري أقل من ثانية" },
-            { icon: "🎯", label: "دقة عالية في تأهيل العملاء" },
-            { icon: "🔒", label: "بيانات آمنة ومحمية" },
-          ].map((badge) => (
-            <div key={badge.label} style={{
-              display: "flex", alignItems: "center", gap: 7,
-              fontSize: 12.5, color: "var(--text-3)", fontWeight: 500,
-            }}>
-              <span style={{ fontSize: 14 }}>{badge.icon}</span>
-              {badge.label}
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Problem Section
-══════════════════════════════════════════════ */
-function ProblemSection() {
-  const problems = [
-    {
-      icon: "📩",
-      title: "رسائل بدون رد",
-      desc: "العملاء يرسلون ويختفون لأن الرد يأخذ وقتاً طويلاً وينتهي اهتمامهم قبل أن تتواصل.",
-    },
-    {
-      icon: "💸",
-      title: "فرص بيع ضائعة",
-      desc: "كل ساعة تأخير تعني احتمال ذهاب العميل للمنافس. الفرصة تضيع في الصمت.",
-    },
-    {
-      icon: "😓",
-      title: "ضغط على الفريق",
-      desc: "فريقك يكرر نفس الإجابات يومياً ووقته يُهدر بدلاً من التركيز على صفقات حقيقية.",
-    },
-    {
-      icon: "🌙",
-      title: "لا غطاء خارج أوقات العمل",
-      desc: "العميل الذي يتواصل ليلاً أو في العطلة يذهب بدون رد، وتخسر صفقة لم تعرف بها.",
-    },
-  ];
-
-  return (
-    <section id="problem" style={{ padding: "72px 24px", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ textAlign: "center", marginBottom: 48 }}>
-        <div style={{
-          display: "inline-block",
-          background: "#fef2f2", color: "#b91c1c",
-          border: "1px solid #fecaca",
-          borderRadius: 20, padding: "4px 14px",
-          fontSize: 12, fontWeight: 700, marginBottom: 14,
-          letterSpacing: "0.04em",
-        }}>
-          المشكلة الحالية
-        </div>
-        <h2 style={{
-          fontSize: "clamp(24px, 3.5vw, 36px)",
-          fontWeight: 800, color: "var(--text-1)",
-          letterSpacing: "-0.02em", marginBottom: 12,
-        }}>
-          لماذا تخسر عملاء كل يوم؟
-        </h2>
-        <p style={{ fontSize: 15, color: "var(--text-3)", maxWidth: 480, margin: "0 auto" }}>
-          معظم الشركات تفقد 60٪ من عملائها المحتملين بسبب التأخر في الرد.
-        </p>
-      </div>
-
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-        gap: 14,
-      }}>
-        {problems.map((p) => (
-          <div key={p.title} className="problem-item">
-            <div style={{
-              width: 38, height: 38, borderRadius: 10, flexShrink: 0,
-              background: "#fff", border: "1px solid #fecaca",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 18,
-            }}>
-              {p.icon}
-            </div>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#991b1b", marginBottom: 4 }}>{p.title}</div>
-              <div style={{ fontSize: 13, color: "#b91c1c", lineHeight: 1.55 }}>{p.desc}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Solution Section
-══════════════════════════════════════════════ */
-function SolutionSection() {
-  const solutions = [
-    {
-      icon: "🤖",
-      title: "يرد فوراً على كل عميل",
-      desc: "في أقل من ثانية، المساعد يرحب بالعميل، يفهم ما يريد، ويبدأ المحادثة الصحيحة.",
-    },
-    {
-      icon: "🎯",
-      title: "يؤهّل العملاء تلقائياً",
-      desc: "يسأل الأسئلة الصحيحة ويحدد من هو جاهز للشراء ومن يحتاج وقتاً، بدون تدخل منك.",
-    },
-    {
-      icon: "📊",
-      title: "يرسل لك العملاء الساخنين",
-      desc: "كل عميل مهتم يصل إليك مع ملخص كامل عن احتياجه وجاهزيته، وأنت تكمل الصفقة.",
-    },
-    {
-      icon: "🌐",
-      title: "يعمل طوال اليوم",
-      desc: "ليلاً أو نهاراً، في الإجازات، لا يتعب ولا يخطئ. كل عميل يجد من يرد عليه.",
-    },
-  ];
-
-  return (
-    <section id="solution" style={{
-      padding: "72px 24px",
-      background: "linear-gradient(160deg, #f0fdf4 0%, #f0f2f5 100%)",
-    }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-        <div style={{ textAlign: "center", marginBottom: 48 }}>
-          <div style={{
-            display: "inline-block",
-            background: "#f0fdf4", color: "#15803d",
-            border: "1px solid #bbf7d0",
-            borderRadius: 20, padding: "4px 14px",
-            fontSize: 12, fontWeight: 700, marginBottom: 14,
-            letterSpacing: "0.04em",
-          }}>
-            الحل
-          </div>
-          <h2 style={{
-            fontSize: "clamp(24px, 3.5vw, 36px)",
-            fontWeight: 800, color: "var(--text-1)",
-            letterSpacing: "-0.02em", marginBottom: 12,
-          }}>
-            مساعد يعمل بدلاً عنك على مدار الساعة
-          </h2>
-          <p style={{ fontSize: 15, color: "var(--text-3)", maxWidth: 480, margin: "0 auto" }}>
-            ركّز على إغلاق الصفقات، والمساعد يتولى الاستقبال والتأهيل لك.
-          </p>
-        </div>
-
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-          gap: 14,
-        }}>
-          {solutions.map((s) => (
-            <div key={s.title} className="solution-item">
-              <div style={{
-                width: 38, height: 38, borderRadius: 10, flexShrink: 0,
-                background: "#fff", border: "1px solid #bbf7d0",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 18,
-              }}>
-                {s.icon}
-              </div>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#14532d", marginBottom: 4 }}>{s.title}</div>
-                <div style={{ fontSize: 13, color: "#15803d", lineHeight: 1.55 }}>{s.desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Pricing Section
-══════════════════════════════════════════════ */
-function PricingSection({ services, onChatOpen }: { services: CompanyProfile["services"]; onChatOpen: () => void }) {
-  const fallbackPlans = [
-    {
-      name: "الأساسية",
-      price: "299",
-      period: "/ شهر",
-      desc: "مثالية للشركات الصغيرة التي تبدأ.",
-      featured: false,
-      features: [
-        "حتى 300 محادثة شهرياً",
-        "تأهيل تلقائي للعملاء",
-        "تقرير أسبوعي",
-        "دعم عبر البريد",
-      ],
-    },
-    {
-      name: "الاحترافية",
-      price: "699",
-      period: "/ شهر",
-      desc: "للشركات التي تريد نمواً حقيقياً وسريعاً.",
-      featured: true,
-      features: [
-        "محادثات غير محدودة",
-        "تأهيل متقدم + scoring",
-        "لوحة تحكم كاملة",
-        "تقارير يومية",
-        "دعم أولوية 24/7",
-        "تخصيص كامل للمساعد",
-      ],
-    },
-  ];
-  const plans = services.length
-    ? services.map((service, index) => ({
-        name: service.name,
-        price: service.price || "حسب الطلب",
-        period: "",
-        desc: service.description || "خدمة قابلة للتخصيص حسب احتياج العميل.",
-        featured: index === 0,
-        features: [
-          "مرتبطة بإعدادات لوحة التحكم",
-          "تظهر للعميل مباشرة عند تحديث الخدمة",
-          "يعتمد الرد عليها من نفس قاعدة المعرفة",
-        ],
-      }))
-    : fallbackPlans;
-
-  return (
-    <section id="pricing" style={{ padding: "72px 24px", maxWidth: 900, margin: "0 auto" }}>
-      <div style={{ textAlign: "center", marginBottom: 48 }}>
-        <div style={{
-          display: "inline-block",
-          background: "var(--accent-dim)", color: "var(--accent)",
-          border: "1px solid #bfdbfe",
-          borderRadius: 20, padding: "4px 14px",
-          fontSize: 12, fontWeight: 700, marginBottom: 14,
-        }}>
-          الباقات والأسعار
-        </div>
-        <h2 style={{
-          fontSize: "clamp(24px, 3.5vw, 36px)",
-          fontWeight: 800, color: "var(--text-1)",
-          letterSpacing: "-0.02em", marginBottom: 12,
-        }}>
-          اختر الباقة المناسبة
-        </h2>
-        <p style={{ fontSize: 15, color: "var(--text-3)" }}>
-          ابدأ اليوم وشاهد الفرق خلال أسبوع.
-        </p>
-      </div>
-
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-        gap: 20,
-        alignItems: "start",
-      }}>
-        {plans.map((plan) => (
-          <div key={plan.name} className={`plan-card ${plan.featured ? "featured" : ""}`}>
-            {plan.featured && (
-              <div style={{
-                position: "absolute", top: 0, left: 0, right: 0,
-                background: "var(--accent)",
-                color: "#fff", textAlign: "center",
-                fontSize: 12, fontWeight: 700, padding: "5px 0",
-                letterSpacing: "0.05em",
-              }}>
-                ⭐ الأكثر طلباً · موصى بها
-              </div>
-            )}
-
-            <div style={{ marginTop: plan.featured ? 28 : 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-3)", marginBottom: 6 }}>
-                {plan.name}
-              </div>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginBottom: 6 }}>
-                <span style={{ fontSize: 38, fontWeight: 900, color: "var(--text-1)", letterSpacing: "-0.04em" }}>
-                  {plan.price}
-                </span>
-                <span style={{ fontSize: 13, color: "var(--text-3)" }}>ر.س {plan.period}</span>
-              </div>
-              <p style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 20, lineHeight: 1.55 }}>
-                {plan.desc}
-              </p>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 24 }}>
-                {plan.features.map((f) => (
-                  <div key={f} style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13.5 }}>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={plan.featured ? "var(--accent)" : "var(--success)"} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                    <span style={{ color: "var(--text-2)" }}>{f}</span>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                className={plan.featured ? "btn-primary" : "btn-outline"}
-                onClick={onChatOpen}
-                style={{ width: "100%", padding: "11px 0", fontSize: 14 }}
-              >
-                {plan.featured ? "ابدأ الآن ←" : "اختر هذه الباقة"}
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Chat CTA Section
-══════════════════════════════════════════════ */
-function ChatCTASection({ onChatOpen }: { onChatOpen: () => void }) {
-  return (
-    <section style={{
-      background: "linear-gradient(135deg, #1e40af 0%, #2563eb 100%)",
-      padding: "64px 24px",
-      textAlign: "center",
-    }}>
-      <div style={{ maxWidth: 600, margin: "0 auto" }}>
-        <h2 style={{
-          fontSize: "clamp(22px, 3vw, 34px)",
-          fontWeight: 800, color: "#fff",
-          letterSpacing: "-0.02em", marginBottom: 14,
-        }}>
-          جرّب المساعد الآن مجاناً
-        </h2>
-        <p style={{ fontSize: 15, color: "rgba(255,255,255,0.75)", marginBottom: 28, lineHeight: 1.7 }}>
-          لا حاجة لتسجيل. افتح المحادثة وشاهد كيف يرد المساعد على عملائك.
-        </p>
-        <button
-          onClick={onChatOpen}
-          style={{
-            background: "#fff", color: "var(--accent)",
-            border: "none", borderRadius: 12,
-            padding: "14px 36px", fontSize: 15, fontWeight: 800,
-            cursor: "pointer",
-            boxShadow: "0 8px 28px rgba(0,0,0,0.15)",
-            transition: "transform 130ms, box-shadow 130ms",
-            fontFamily: "inherit",
-          }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 12px 36px rgba(0,0,0,0.2)"; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = "translateY(0)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 8px 28px rgba(0,0,0,0.15)"; }}
-        >
-          💬 ابدأ المحادثة الآن
-        </button>
-      </div>
-    </section>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Footer
-══════════════════════════════════════════════ */
-function Footer({ companyName }: { companyName: string }) {
-  return (
-    <footer aria-label={companyName} style={{
-      background: "var(--text-1)",
-      color: "rgba(255,255,255,0.5)",
-      textAlign: "center",
-      padding: "28px 24px",
-      fontSize: 13,
-    }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 8 }}>
-        <div style={{
-          width: 24, height: 24, borderRadius: 6,
-          background: "var(--accent)",
-          display: "flex", alignItems: "center", justifyContent: "center",
-        }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/>
-            <path d="M8 12h8M12 8v8"/>
-          </svg>
-        </div>
-        <span style={{ color: "#fff", fontWeight: 700 }}>نوفا تك</span>
-      </div>
-      <p>© {new Date().getFullYear()} نوفا تك — جميع الحقوق محفوظة</p>
-    </footer>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   Floating Chat Widget
-══════════════════════════════════════════════ */
-function FloatingChat({ companySlug, companyName, open, onToggle }: { companySlug: string; companyName: string; open: boolean; onToggle: () => void }) {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "1",
-      role: "assistant",
-      content: "مرحباً! 👋 أنا مساعد نوفا تك الذكي. كيف يمكنني مساعدتك اليوم؟",
-      time: now(),
-    },
-  ]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const storageKey = `ai-customer-agent:public-conversation:${companySlug}`;
-  const visitorKey = `ai-customer-agent:public-visitor:${companySlug}`;
-
-  useEffect(() => {
-    if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, open]);
-
-  useEffect(() => {
-    setConversationId(window.localStorage.getItem(storageKey));
+    if (typeof window !== "undefined") setConvId(window.localStorage.getItem(storageKey));
   }, [storageKey]);
 
   useEffect(() => {
-    setMessages((prev) => prev[0]?.id === "1"
-      ? [{ ...prev[0], content: `مرحباً! أنا مساعد ${companyName} الذكي. كيف يمكنني مساعدتك اليوم؟` }, ...prev.slice(1)]
-      : prev);
-  }, [companyName]);
+    if (open) {
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);
+      setTimeout(() => inputRef.current?.focus(), 300);
+    }
+  }, [open, messages]);
 
   const send = async (text?: string) => {
-    const content = text ?? input.trim();
-    if (!content || loading) return;
+    const body = (text ?? input).trim();
+    if (!body || loading) return;
     setInput("");
+    setCtaUsed(true);
 
-    const userMsg: Message = { id: Date.now().toString(), role: "user", content, time: now() };
-    setMessages((prev) => [...prev, userMsg]);
+    const userMsg: Message = { id: `u-${Date.now()}`, role: "user", content: body, time: nowTime() };
+    setMessages(p => [...p, userMsg]);
     setLoading(true);
 
     try {
-      const visitorSessionId = getOrCreateVisitorSessionId(visitorKey);
-      const res = await fetch(`/api/public/chat/${companySlug}`, {
+      const vsid = getOrCreateVisitorSessionId(visitorKey);
+      const res  = await fetch(`/api/public/chat/${companySlug}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          body: content,
-          visitorSessionId,
-          conversationId: conversationId ?? undefined,
-        }),
+        body: JSON.stringify({ body, visitorSessionId: vsid, conversationId: convId ?? undefined }),
       });
-
-      if (!res.ok) throw new Error("Failed to send message");
-
+      if (!res.ok) throw new Error();
       const data = (await res.json()) as { reply: PublicChatReply };
-      setConversationId(data.reply.conversationId);
-      window.localStorage.setItem(storageKey, data.reply.conversationId);
-      setMessages((prev) => [...prev, { id: Date.now().toString() + "r", role: "assistant", content: data.reply.message, time: now() }]);
+      setConvId(data.reply.conversationId);
+      if (typeof window !== "undefined") window.localStorage.setItem(storageKey, data.reply.conversationId);
+      setMessages(p => [...p, { id: `a-${Date.now()}`, role: "assistant", content: data.reply.message, time: nowTime() }]);
     } catch {
-      setMessages((prev) => [...prev, {
-        id: Date.now().toString() + "r",
-        role: "assistant",
-        content: "تعذر إرسال الرسالة الآن. جرّب مرة أخرى بعد لحظات.",
-        time: now(),
-      }]);
+      setMessages(p => [...p, { id: `e-${Date.now()}`, role: "assistant", content: "تعذر إرسال الرسالة. جرّب مرة أخرى.", time: nowTime() }]);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="chat-widget">
-      {/* Panel */}
-      {open && (
-        <div className="chat-panel">
-          {/* Header */}
-          <div style={{
-            padding: "14px 16px",
-            background: "var(--accent)",
-            display: "flex", alignItems: "center", gap: 10,
-          }}>
-            <div style={{
-              width: 34, height: 34, borderRadius: "50%",
-              background: "rgba(255,255,255,0.2)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-            }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/>
-                <path d="M8 12h8M12 8v8"/>
-              </svg>
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#fff" }}>مساعد نوفا تك</div>
-              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", display: "flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#4ade80", display: "inline-block" }} />
-                متاح الآن
-              </div>
-            </div>
-            <button
-              onClick={onToggle}
-              style={{
-                background: "rgba(255,255,255,0.15)", border: "none",
-                borderRadius: 8, padding: "4px 8px", cursor: "pointer",
-                color: "#fff", fontSize: 16, lineHeight: 1,
-                fontFamily: "inherit",
-              }}
-            >
-              ✕
-            </button>
-          </div>
+    <div className={`chat-panel ${open ? "panel-open" : "panel-closed"}`} role="dialog" aria-label="نافذة المحادثة">
 
-          {/* Messages */}
-          <div className="chat-messages">
-            {messages.map((msg) => (
-              <div key={msg.id} className={msg.role === "user" ? "msg-user" : "msg-assistant"}>
-                {msg.content}
-                {msg.role === "assistant" && msg.id === "1" && (
-                  <div className="cta-btns">
-                    {["أريد معرفة الأسعار", "كيف يعمل المساعد؟", "أريد تجربة مجانية"].map((cta) => (
-                      <button key={cta} className="cta-btn" onClick={() => send(cta)}>{cta}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {loading && (
-              <div className="typing-indicator">
-                <div className="typing-dot" />
-                <div className="typing-dot" />
-                <div className="typing-dot" />
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-
-          {/* Input */}
-          <div style={{
-            padding: "10px 12px",
-            borderTop: "1px solid var(--border)",
-            display: "flex", gap: 8, alignItems: "center",
-          }}>
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder="اكتب رسالتك..."
-              style={{
-                flex: 1, border: "1.5px solid var(--border)",
-                borderRadius: 10, padding: "8px 12px",
-                fontSize: 13.5, color: "var(--text-1)",
-                background: "var(--bg)", outline: "none",
-                fontFamily: "inherit",
-                transition: "border-color 140ms",
-              }}
-              onFocus={(e) => { (e.target as HTMLElement).style.borderColor = "var(--accent)"; }}
-              onBlur={(e) => { (e.target as HTMLElement).style.borderColor = "var(--border)"; }}
-            />
-            <button
-              onClick={() => send()}
-              disabled={!input.trim() || loading}
-              style={{
-                width: 38, height: 38, borderRadius: 10, flexShrink: 0,
-                background: input.trim() ? "var(--accent)" : "var(--border)",
-                border: "none", cursor: input.trim() ? "pointer" : "default",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                transition: "background 130ms",
-                fontFamily: "inherit",
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="22" y1="2" x2="11" y2="13"/>
-                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Bubble button */}
-      <button className="chat-bubble-btn" onClick={onToggle} aria-label="افتح المحادثة">
-        {open ? (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        ) : (
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      {/* ─ Header ─ */}
+      <div className="panel-header">
+        <div className="panel-avatar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
           </svg>
+        </div>
+        <div className="panel-header-info">
+          <span className="panel-name">مساعد {companyName}</span>
+          <span className="panel-status">
+            <span className="status-dot" />
+            متاح الآن · يرد فوراً
+          </span>
+        </div>
+        <button className="panel-close" onClick={onClose} aria-label="إغلاق">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      {/* ─ Messages ─ */}
+      <div className="panel-messages">
+        {messages.map((msg) => (
+          <div key={msg.id} className={`msg-row ${msg.role === "user" ? "msg-row-user" : "msg-row-ai"}`}>
+            {msg.role === "assistant" && (
+              <div className="msg-ai-avatar">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </div>
+            )}
+            <div className="msg-col">
+              <div className={`msg-bubble ${msg.role === "user" ? "bubble-user" : "bubble-ai"}`}>
+                {msg.content}
+                <span className="msg-time">{msg.time}</span>
+              </div>
+              {/* CTA buttons only on welcome or first AI message if not used yet */}
+              {msg.role === "assistant" && msg.cta && !ctaUsed && (
+                <div className="cta-row">
+                  {msg.cta.map(c => (
+                    <button key={c} className="cta-chip" onClick={() => send(c)}>{c}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div className="msg-row msg-row-ai">
+            <div className="msg-ai-avatar">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </div>
+            <div className="typing-bubble">
+              <span className="dot" /><span className="dot" /><span className="dot" />
+            </div>
+          </div>
         )}
-        {/* Unread dot */}
-        {!open && (
-          <span style={{
-            position: "absolute", top: 2, right: 2,
-            width: 14, height: 14, borderRadius: "50%",
-            background: "#ef4444", border: "2px solid #fff",
-            fontSize: 8, color: "#fff", fontWeight: 700,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>1</span>
-        )}
-      </button>
+        <div ref={bottomRef} />
+      </div>
+
+      {/* ─ Input ─ */}
+      <div className="panel-input-area">
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+          placeholder="اكتب رسالتك..."
+          className="panel-input"
+          disabled={loading}
+        />
+        <button
+          onClick={() => send()}
+          disabled={!input.trim() || loading}
+          className={`send-btn ${input.trim() && !loading ? "send-active" : ""}`}
+          aria-label="إرسال"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }
 
-/* ── Helpers ── */
-function now() {
-  return new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+/* ══ Navbar ══ */
+function Navbar({ companyName, onChatOpen }: { companyName: string; onChatOpen: () => void }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const h = () => setScrolled(window.scrollY > 30);
+    window.addEventListener("scroll", h, { passive: true });
+    return () => window.removeEventListener("scroll", h);
+  }, []);
+
+  return (
+    <header className={`navbar ${scrolled ? "navbar-scrolled" : ""}`}>
+      <div className="nav-inner">
+        <div className="nav-brand">
+          <div className="brand-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <div>
+            <div className="brand-name">{companyName}</div>
+            <div className="brand-tagline">مساعد مبيعات ذكي</div>
+          </div>
+        </div>
+        <nav className="nav-links">
+          {[["#problem","المشكلة"],["#solution","الحل"],["#pricing","الباقات"]].map(([href,label]) => (
+            <a key={href} href={href} className="nav-link">{label}</a>
+          ))}
+        </nav>
+        <button className="btn-nav" onClick={onChatOpen}>ابدأ المحادثة</button>
+      </div>
+    </header>
+  );
 }
 
-function scrollToChat() {
-  const el = document.querySelector(".chat-panel");
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+/* ══ Hero ══ */
+function HeroSection({ companyProfile, onChatOpen }: { companyProfile: CompanyProfile; onChatOpen: () => void }) {
+  return (
+    <section className="hero-section">
+      <div className="hero-blob hero-blob-1" />
+      <div className="hero-blob hero-blob-2" />
+      <div className="hero-content">
+        <div className="hero-badge">
+          <span className="live-dot" />
+          يرد على عملائك الآن · 24/7
+        </div>
+        <h1 className="hero-h1">
+          {companyProfile.industry
+            ? `مساعد ذكي لـ ${companyProfile.industry}`
+            : "حوّل كل محادثة"}
+          <br />
+          <span className="hero-accent">إلى فرصة بيع حقيقية</span>
+        </h1>
+        <p className="hero-sub">
+          {companyProfile.description ||
+            "مساعد ذكي يرد على عملائك فوراً، يفهم احتياجاتهم، ويرسل لك العملاء الجاهزين للشراء مباشرة."}
+        </p>
+        <div className="hero-actions">
+          <button className="btn-hero-primary" onClick={onChatOpen}>ابدأ المحادثة مجاناً ←</button>
+          <a href="#pricing" className="btn-hero-outline">شاهد الباقات</a>
+        </div>
+        <div className="hero-trust">
+          {[
+            { icon: "⚡", label: "رد فوري أقل من ثانية" },
+            { icon: "🎯", label: "تأهيل تلقائي للعملاء" },
+            { icon: "🔒", label: `${companyProfile.location || "خدمة موثوقة"}` },
+          ].map(b => (
+            <div key={b.label} className="trust-item">
+              <span>{b.icon}</span>
+              <span>{b.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
-function getAutoReply(text: string): { text: string } {
-  const t = text.toLowerCase();
-  if (t.includes("سعر") || t.includes("تكلفة") || t.includes("باقة") || t.includes("أسعار")) {
-    return { text: "لدينا باقتان: الأساسية بـ 299 ر.س شهرياً، والاحترافية بـ 699 ر.س وتشمل محادثات غير محدودة ودعم أولوية. أي باقة يناسبك أكثر؟" };
-  }
-  if (t.includes("كيف") || t.includes("يعمل") || t.includes("طريقة")) {
-    return { text: "المساعد يعمل بثلاث خطوات: أولاً يستقبل العميل ويفهم احتياجه، ثانياً يؤهله ويحدد جاهزيته للشراء، أخيراً يرسل لك ملخصاً كاملاً عن العميل الجاهز. كل هذا تلقائياً 24/7." };
-  }
-  if (t.includes("تجربة") || t.includes("مجاناً") || t.includes("مجانية")) {
-    return { text: "بالطبع! يمكنك تجربة المساعد الآن مجاناً بدون أي التزام. فقط أخبرني عن طبيعة عملك وسأريك كيف يمكن للمساعد أن يساعدك." };
-  }
-  return { text: "شكراً على تواصلك! يسعدني مساعدتك. هل يمكنك إخباري أكثر عن احتياجك حتى أقدم لك المعلومات المناسبة؟" };
+/* ══ Problem ══ */
+function ProblemSection() {
+  const items = [
+    { icon: "📩", title: "رسائل بدون رد", desc: "العملاء ينتظرون ويذهبون لأن الرد يتأخر." },
+    { icon: "💸", title: "فرص بيع ضائعة", desc: "كل ساعة تأخير تعني احتمال ذهاب العميل للمنافس." },
+    { icon: "😓", title: "ضغط على الفريق", desc: "وقت فريقك يُهدر في تكرار نفس الإجابات يومياً." },
+    { icon: "🌙", title: "لا غطاء خارج الدوام", desc: "العميل الليلي يذهب بدون رد — وصفقة لم تعرف بها." },
+  ];
+  return (
+    <section id="problem" className="section">
+      <div className="section-header">
+        <span className="section-badge badge-red">المشكلة الحالية</span>
+        <h2 className="section-title">لماذا تخسر عملاء كل يوم؟</h2>
+        <p className="section-sub">معظم الشركات تفقد 60٪ من عملائها المحتملين بسبب التأخر في الرد.</p>
+      </div>
+      <div className="grid-4">
+        {items.map(i => (
+          <div key={i.title} className="problem-card">
+            <div className="card-icon-red">{i.icon}</div>
+            <div className="card-title-red">{i.title}</div>
+            <div className="card-desc-red">{i.desc}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ══ Solution ══ */
+function SolutionSection({ companyProfile }: { companyProfile: CompanyProfile }) {
+  const items = [
+    { icon: "🤖", title: "يرد فوراً على كل عميل", desc: `في أقل من ثانية — ${companyProfile.workingHours ? `وحتى خارج ساعات ${companyProfile.workingHours}` : "على مدار الساعة 24/7"}.` },
+    { icon: "🎯", title: "يؤهّل العملاء تلقائياً", desc: "يسأل الأسئلة الصحيحة ويحدد من هو جاهز للشراء بدون تدخل منك." },
+    { icon: "📊", title: "يرسل لك العملاء الساخنين", desc: "كل عميل مهتم يصل إليك مع ملخص كامل عن احتياجه وجاهزيته." },
+    { icon: "🌐", title: "يعمل طوال اليوم", desc: "ليلاً أو نهاراً، في الإجازات — لا يتعب ولا يخطئ." },
+  ];
+  return (
+    <section id="solution" className="section section-green">
+      <div className="section-header">
+        <span className="section-badge badge-green">الحل</span>
+        <h2 className="section-title">مساعد يعمل بدلاً عنك على مدار الساعة</h2>
+        <p className="section-sub">ركّز على إغلاق الصفقات، والمساعد يتولى الاستقبال والتأهيل لك.</p>
+      </div>
+      <div className="grid-4">
+        {items.map(i => (
+          <div key={i.title} className="solution-card">
+            <div className="card-icon-green">{i.icon}</div>
+            <div className="card-title-green">{i.title}</div>
+            <div className="card-desc-green">{i.desc}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ══ Pricing ══ */
+function PricingSection({ services, onChatOpen }: { services: CompanyProfile["services"]; onChatOpen: () => void }) {
+  const plans = services.length
+    ? services.map((s, i) => ({ name: s.name, price: s.price, desc: s.description, featured: i === 1 || services.length === 1 }))
+    : [
+        { name: "الأساسية", price: "100$", desc: "مثالية للشركات الصغيرة التي تبدأ.", featured: false },
+        { name: "الاحترافية", price: "300$", desc: "للشركات التي تريد نمواً حقيقياً وسريعاً.", featured: true },
+      ];
+
+  return (
+    <section id="pricing" className="section">
+      <div className="section-header">
+        <span className="section-badge badge-blue">الباقات والأسعار</span>
+        <h2 className="section-title">اختر الباقة المناسبة</h2>
+        <p className="section-sub">ابدأ اليوم وشاهد الفرق خلال أسبوع.</p>
+      </div>
+      <div className="pricing-grid">
+        {plans.map(p => (
+          <div key={p.name} className={`pricing-card ${p.featured ? "pricing-featured" : ""}`}>
+            {p.featured && <div className="featured-tag">⭐ الأكثر طلباً</div>}
+            <div className="plan-name">{p.name}</div>
+            <div className="plan-price">{p.price}</div>
+            <p className="plan-desc">{p.desc}</p>
+            <button
+              className={p.featured ? "btn-plan-primary" : "btn-plan-outline"}
+              onClick={onChatOpen}
+            >
+              {p.featured ? "ابدأ الآن ←" : "اختر هذه الباقة"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ══ CTA Banner ══ */
+function CtaBanner({ onChatOpen, companyName }: { onChatOpen: () => void; companyName: string }) {
+  return (
+    <section className="cta-banner">
+      <h2 className="cta-title">جرّب مساعد {companyName} الآن مجاناً</h2>
+      <p className="cta-sub">لا حاجة لتسجيل. افتح المحادثة وشاهد كيف يرد المساعد على عملائك.</p>
+      <button className="btn-cta-white" onClick={onChatOpen}>💬 ابدأ المحادثة الآن</button>
+    </section>
+  );
+}
+
+/* ══ Footer ══ */
+function Footer({ companyProfile }: { companyProfile: CompanyProfile }) {
+  return (
+    <footer className="footer">
+      <div className="footer-brand">
+        <div className="footer-icon">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <span className="footer-name">{companyProfile.name}</span>
+      </div>
+      {companyProfile.location && <p className="footer-location">📍 {companyProfile.location}</p>}
+      {companyProfile.workingHours && <p className="footer-hours">🕐 {companyProfile.workingHours}</p>}
+      <p className="footer-copy">© {new Date().getFullYear()} {companyProfile.name} — جميع الحقوق محفوظة</p>
+    </footer>
+  );
+}
+
+/* ══ Global Styles ══ */
+function GlobalStyles() {
+  return (
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
+
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      :root {
+        --blue:        #2563eb;
+        --blue-dark:   #1d4ed8;
+        --blue-dim:    #eff6ff;
+        --blue-glow:   rgba(37,99,235,0.18);
+        --green:       #16a34a;
+        --green-dim:   #f0fdf4;
+        --red-dim:     #fff1f1;
+        --text-1:      #0d1117;
+        --text-2:      #3d4451;
+        --text-3:      #7c8494;
+        --border:      #e4e7ed;
+        --surface:     #ffffff;
+        --bg:          #f4f6fa;
+        --success:     #10b981;
+        --r:           14px;
+      }
+
+      html { scroll-behavior: smooth; }
+      body {
+        background: var(--bg);
+        color: var(--text-2);
+        font-family: 'Cairo', system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.7;
+        overflow-x: hidden;
+      }
+
+      /* ── Navbar ── */
+      .navbar {
+        position: sticky; top: 0; z-index: 100;
+        background: transparent;
+        transition: background 200ms, backdrop-filter 200ms, box-shadow 200ms;
+      }
+      .navbar-scrolled {
+        background: rgba(255,255,255,0.92);
+        backdrop-filter: blur(20px);
+        box-shadow: 0 1px 0 var(--border);
+      }
+      .nav-inner {
+        max-width: 1100px; margin: 0 auto;
+        padding: 12px 24px;
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      }
+      .nav-brand { display: flex; align-items: center; gap: 10px; }
+      .brand-icon {
+        width: 34px; height: 34px; border-radius: 9px;
+        background: var(--blue);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 2px 8px var(--blue-glow);
+        flex-shrink: 0;
+      }
+      .brand-name { font-size: 14px; font-weight: 800; color: var(--text-1); line-height: 1.2; }
+      .brand-tagline { font-size: 11px; color: var(--text-3); }
+      .nav-links { display: flex; gap: 2px; align-items: center; }
+      .nav-link {
+        padding: 6px 13px; border-radius: 8px;
+        font-size: 13.5px; font-weight: 500; color: var(--text-2);
+        text-decoration: none;
+        transition: color 130ms, background 130ms;
+      }
+      .nav-link:hover { color: var(--blue); background: var(--blue-dim); }
+      .btn-nav {
+        background: var(--blue); color: #fff;
+        border: none; border-radius: 9px;
+        padding: 8px 18px; font-size: 13.5px; font-weight: 700;
+        cursor: pointer; font-family: inherit;
+        transition: background 130ms, transform 100ms;
+      }
+      .btn-nav:hover { background: var(--blue-dark); transform: translateY(-1px); }
+
+      /* ── Hero ── */
+      .hero-section {
+        background: linear-gradient(155deg, #eef3ff 0%, #f4f6fa 45%, #edfaf5 100%);
+        padding: 88px 24px 96px;
+        text-align: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .hero-blob {
+        position: absolute; border-radius: 50%; pointer-events: none;
+        filter: blur(60px); opacity: 0.45;
+      }
+      .hero-blob-1 {
+        width: 400px; height: 400px;
+        top: -120px; right: -80px;
+        background: radial-gradient(circle, rgba(37,99,235,0.15) 0%, transparent 70%);
+      }
+      .hero-blob-2 {
+        width: 300px; height: 300px;
+        bottom: -80px; left: -60px;
+        background: radial-gradient(circle, rgba(16,185,129,0.12) 0%, transparent 70%);
+      }
+      .hero-content { max-width: 720px; margin: 0 auto; position: relative; }
+      .hero-badge {
+        display: inline-flex; align-items: center; gap: 7px;
+        background: #fff; border: 1px solid #bfdbfe;
+        border-radius: 20px; padding: 5px 14px;
+        font-size: 12.5px; font-weight: 600; color: var(--blue);
+        margin-bottom: 22px;
+        box-shadow: 0 2px 10px var(--blue-glow);
+        animation: floatBadge 4s ease-in-out infinite;
+      }
+      .live-dot {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: var(--success); flex-shrink: 0;
+        animation: pulseDot 2s ease-in-out infinite;
+      }
+      .hero-h1 {
+        font-size: clamp(28px, 5vw, 50px);
+        font-weight: 900; color: var(--text-1);
+        line-height: 1.2; letter-spacing: -0.03em;
+        margin-bottom: 18px;
+        animation: fadeUp 0.6s cubic-bezier(0.16,1,0.3,1) 0.1s both;
+      }
+      .hero-accent { color: var(--blue); }
+      .hero-sub {
+        font-size: clamp(14px, 2vw, 17px); color: var(--text-3);
+        max-width: 540px; margin: 0 auto 32px; line-height: 1.8;
+        animation: fadeUp 0.6s cubic-bezier(0.16,1,0.3,1) 0.18s both;
+      }
+      .hero-actions {
+        display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;
+        margin-bottom: 36px;
+        animation: fadeUp 0.6s cubic-bezier(0.16,1,0.3,1) 0.26s both;
+      }
+      .btn-hero-primary {
+        background: var(--blue); color: #fff;
+        border: none; border-radius: 12px;
+        padding: 14px 32px; font-size: 15px; font-weight: 700;
+        cursor: pointer; font-family: inherit;
+        box-shadow: 0 6px 20px var(--blue-glow);
+        transition: background 130ms, transform 100ms, box-shadow 130ms;
+      }
+      .btn-hero-primary:hover { background: var(--blue-dark); transform: translateY(-2px); box-shadow: 0 10px 28px var(--blue-glow); }
+      .btn-hero-outline {
+        background: transparent; color: var(--blue);
+        border: 2px solid var(--blue); border-radius: 12px;
+        padding: 14px 32px; font-size: 15px; font-weight: 700;
+        cursor: pointer; font-family: inherit; text-decoration: none;
+        display: inline-flex; align-items: center;
+        transition: background 130ms, transform 100ms;
+      }
+      .btn-hero-outline:hover { background: var(--blue-dim); transform: translateY(-2px); }
+      .hero-trust {
+        display: flex; gap: 24px; justify-content: center; flex-wrap: wrap;
+        animation: fadeUp 0.6s cubic-bezier(0.16,1,0.3,1) 0.34s both;
+      }
+      .trust-item {
+        display: flex; align-items: center; gap: 6px;
+        font-size: 12.5px; color: var(--text-3); font-weight: 500;
+      }
+
+      /* ── Sections ── */
+      .section { padding: 72px 24px; max-width: 1100px; margin: 0 auto; }
+      .section-green {
+        max-width: 100%;
+        background: linear-gradient(155deg, var(--green-dim) 0%, #f4f6fa 100%);
+        padding: 72px 24px;
+      }
+      .section-green > .section-header,
+      .section-green > .grid-4 { max-width: 1100px; margin-left: auto; margin-right: auto; }
+      .section-header { text-align: center; margin-bottom: 48px; }
+      .section-badge {
+        display: inline-block; border-radius: 20px;
+        padding: 4px 14px; font-size: 12px; font-weight: 700;
+        margin-bottom: 14px; letter-spacing: 0.04em;
+      }
+      .badge-red  { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+      .badge-green{ background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+      .badge-blue { background: var(--blue-dim); color: var(--blue); border: 1px solid #bfdbfe; }
+      .section-title {
+        font-size: clamp(22px, 3.5vw, 34px);
+        font-weight: 800; color: var(--text-1);
+        letter-spacing: -0.02em; margin-bottom: 12px;
+      }
+      .section-sub { font-size: 15px; color: var(--text-3); max-width: 480px; margin: 0 auto; }
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 14px;
+      }
+
+      /* ── Problem cards ── */
+      .problem-card {
+        background: #fff8f8; border: 1px solid #fecaca;
+        border-radius: 14px; padding: 18px;
+        transition: border-color 140ms, transform 140ms;
+      }
+      .problem-card:hover { border-color: #f87171; transform: translateY(-2px); }
+      .card-icon-red {
+        font-size: 22px; margin-bottom: 10px;
+      }
+      .card-title-red { font-size: 14px; font-weight: 700; color: #991b1b; margin-bottom: 5px; }
+      .card-desc-red  { font-size: 13px; color: #b91c1c; line-height: 1.55; }
+
+      /* ── Solution cards ── */
+      .solution-card {
+        background: #fff; border: 1px solid #bbf7d0;
+        border-radius: 14px; padding: 18px;
+        transition: border-color 140ms, transform 140ms;
+      }
+      .solution-card:hover { border-color: #4ade80; transform: translateY(-2px); }
+      .card-icon-green  { font-size: 22px; margin-bottom: 10px; }
+      .card-title-green { font-size: 14px; font-weight: 700; color: #14532d; margin-bottom: 5px; }
+      .card-desc-green  { font-size: 13px; color: #15803d; line-height: 1.55; }
+
+      /* ── Pricing ── */
+      .pricing-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 20px; max-width: 780px; margin: 0 auto;
+        align-items: start;
+      }
+      .pricing-card {
+        background: var(--surface); border: 1.5px solid var(--border);
+        border-radius: 18px; padding: 28px 24px;
+        position: relative; overflow: hidden;
+        transition: border-color 160ms, box-shadow 160ms, transform 160ms;
+      }
+      .pricing-card:hover { border-color: var(--blue); box-shadow: 0 8px 28px var(--blue-glow); transform: translateY(-4px); }
+      .pricing-featured { border-color: var(--blue); box-shadow: 0 4px 20px var(--blue-glow); }
+      .featured-tag {
+        position: absolute; top: 0; left: 0; right: 0;
+        background: var(--blue); color: #fff;
+        text-align: center; font-size: 12px; font-weight: 700;
+        padding: 5px; letter-spacing: 0.04em;
+      }
+      .plan-name  { font-size: 13px; font-weight: 700; color: var(--text-3); margin-bottom: 6px; margin-top: 24px; }
+      .plan-price { font-size: 38px; font-weight: 900; color: var(--text-1); letter-spacing: -0.04em; margin-bottom: 6px; }
+      .plan-desc  { font-size: 13px; color: var(--text-3); line-height: 1.55; margin-bottom: 22px; }
+      .btn-plan-primary {
+        width: 100%; background: var(--blue); color: #fff;
+        border: none; border-radius: 10px;
+        padding: 11px; font-size: 14px; font-weight: 700;
+        cursor: pointer; font-family: inherit;
+        transition: background 130ms;
+      }
+      .btn-plan-primary:hover { background: var(--blue-dark); }
+      .btn-plan-outline {
+        width: 100%; background: transparent; color: var(--blue);
+        border: 2px solid var(--blue); border-radius: 10px;
+        padding: 11px; font-size: 14px; font-weight: 700;
+        cursor: pointer; font-family: inherit;
+        transition: background 130ms;
+      }
+      .btn-plan-outline:hover { background: var(--blue-dim); }
+
+      /* ── CTA Banner ── */
+      .cta-banner {
+        background: linear-gradient(135deg, #1e3a8a 0%, var(--blue) 100%);
+        padding: 64px 24px; text-align: center;
+      }
+      .cta-title { font-size: clamp(22px, 3vw, 32px); font-weight: 800; color: #fff; letter-spacing: -0.02em; margin-bottom: 12px; }
+      .cta-sub   { font-size: 15px; color: rgba(255,255,255,0.72); margin-bottom: 28px; line-height: 1.7; }
+      .btn-cta-white {
+        background: #fff; color: var(--blue);
+        border: none; border-radius: 12px;
+        padding: 14px 36px; font-size: 15px; font-weight: 800;
+        cursor: pointer; font-family: inherit;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+        transition: transform 130ms, box-shadow 130ms;
+      }
+      .btn-cta-white:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0,0,0,0.2); }
+
+      /* ── Footer ── */
+      .footer {
+        background: var(--text-1); color: rgba(255,255,255,0.45);
+        text-align: center; padding: 32px 24px; font-size: 13px;
+      }
+      .footer-brand { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
+      .footer-icon {
+        width: 26px; height: 26px; border-radius: 7px;
+        background: var(--blue); display: flex; align-items: center; justify-content: center;
+      }
+      .footer-name { color: #fff; font-weight: 700; font-size: 14px; }
+      .footer-location, .footer-hours { margin-bottom: 4px; }
+      .footer-copy { margin-top: 10px; }
+
+      /* ══ CHAT WIDGET ══ */
+      .chat-widget { position: fixed; bottom: 24px; left: 24px; z-index: 9999; }
+
+      /* FAB Button */
+      .chat-fab {
+        width: 60px; height: 60px; border-radius: 50%;
+        background: var(--blue); color: #fff;
+        border: none; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 6px 24px var(--blue-glow), 0 2px 8px rgba(0,0,0,0.14);
+        transition: transform 220ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 220ms;
+        position: relative; font-family: inherit;
+        outline: none;
+      }
+      .chat-fab:hover { transform: scale(1.1); box-shadow: 0 10px 32px var(--blue-glow); }
+      .chat-fab:active { transform: scale(0.96); }
+
+      /* icon swap */
+      .fab-icon-chat, .fab-icon-close {
+        position: absolute; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        transition: opacity 200ms, transform 200ms;
+      }
+      .chat-fab .fab-icon-close { opacity: 0; transform: rotate(-90deg) scale(0.7); }
+      .chat-fab .fab-icon-chat  { opacity: 1; transform: rotate(0deg) scale(1); }
+      .chat-fab.fab-open .fab-icon-chat  { opacity: 0; transform: rotate(90deg) scale(0.7); }
+      .chat-fab.fab-open .fab-icon-close { opacity: 1; transform: rotate(0deg) scale(1); }
+
+      /* badge */
+      .fab-badge {
+        position: absolute; top: 1px; right: 1px;
+        width: 18px; height: 18px; border-radius: 50%;
+        background: #ef4444; border: 2px solid #fff;
+        font-size: 9px; color: #fff; font-weight: 700;
+        display: flex; align-items: center; justify-content: center;
+        animation: badgePop 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+      }
+      /* ring pulse */
+      .fab-ring {
+        position: absolute; inset: -4px;
+        border-radius: 50%;
+        border: 2px solid rgba(37,99,235,0.4);
+        animation: ringPulse 2.5s ease-in-out infinite;
+      }
+
+      /* ── Chat Panel ── */
+      .chat-panel {
+        position: fixed;
+        bottom: 96px; left: 24px;
+        width: min(420px, calc(100vw - 32px));
+        height: min(620px, calc(100vh - 120px));
+        background: #fff;
+        border-radius: 22px;
+        border: 1px solid var(--border);
+        box-shadow: 0 24px 64px rgba(0,0,0,0.16), 0 6px 20px rgba(0,0,0,0.08);
+        display: flex; flex-direction: column; overflow: hidden;
+        transform-origin: bottom left;
+        transition: opacity 280ms cubic-bezier(0.16,1,0.3,1),
+                    transform 280ms cubic-bezier(0.16,1,0.3,1);
+      }
+      .panel-open  { opacity: 1; transform: scale(1) translateY(0); pointer-events: all; }
+      .panel-closed{ opacity: 0; transform: scale(0.88) translateY(20px); pointer-events: none; }
+
+      /* Panel header */
+      .panel-header {
+        display: flex; align-items: center; gap: 11px;
+        padding: 14px 16px;
+        background: linear-gradient(135deg, #1e3a8a 0%, var(--blue) 100%);
+        flex-shrink: 0;
+      }
+      .panel-avatar {
+        width: 38px; height: 38px; border-radius: 50%;
+        background: rgba(255,255,255,0.2);
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0;
+      }
+      .panel-header-info { flex: 1; }
+      .panel-name  { display: block; font-size: 14px; font-weight: 700; color: #fff; }
+      .panel-status{
+        display: flex; align-items: center; gap: 5px;
+        font-size: 11px; color: rgba(255,255,255,0.72);
+      }
+      .status-dot {
+        width: 6px; height: 6px; border-radius: 50%;
+        background: #4ade80;
+        animation: pulseDot 2s ease-in-out infinite;
+        flex-shrink: 0;
+      }
+      .panel-close {
+        background: rgba(255,255,255,0.15); border: none;
+        border-radius: 8px; width: 30px; height: 30px;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; color: #fff;
+        transition: background 130ms; flex-shrink: 0;
+      }
+      .panel-close:hover { background: rgba(255,255,255,0.25); }
+
+      /* Messages area */
+      .panel-messages {
+        flex: 1; overflow-y: auto; padding: 16px 14px;
+        display: flex; flex-direction: column; gap: 12px;
+        background: #f8fafc;
+        scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+      }
+      .msg-row     { display: flex; gap: 8px; align-items: flex-end; }
+      .msg-row-ai  { justify-content: flex-start; }
+      .msg-row-user{ justify-content: flex-end; }
+      .msg-ai-avatar {
+        width: 28px; height: 28px; border-radius: 50%;
+        background: var(--blue); flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 2px 6px var(--blue-glow);
+      }
+      .msg-col { display: flex; flex-direction: column; gap: 6px; max-width: 78%; }
+      .msg-bubble {
+        padding: 10px 13px; font-size: 13.5px; line-height: 1.6;
+        position: relative;
+        animation: msgPop 0.25s cubic-bezier(0.34,1.56,0.64,1) both;
+      }
+      .bubble-ai {
+        background: #fff; border: 1px solid var(--border);
+        border-radius: 16px 16px 16px 4px;
+        color: var(--text-1);
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      }
+      .bubble-user {
+        background: linear-gradient(135deg, var(--blue) 0%, #1d4ed8 100%);
+        border-radius: 16px 16px 4px 16px;
+        color: #fff;
+        box-shadow: 0 4px 12px var(--blue-glow);
+      }
+      .msg-time {
+        display: block; font-size: 9.5px; margin-top: 4px; opacity: 0.55;
+      }
+
+      /* CTA chips */
+      .cta-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .cta-chip {
+        background: var(--blue-dim); color: var(--blue);
+        border: 1px solid #bfdbfe; border-radius: 20px;
+        padding: 4px 12px; font-size: 12px; font-weight: 600;
+        cursor: pointer; font-family: inherit;
+        transition: background 120ms, border-color 120ms;
+        white-space: nowrap;
+      }
+      .cta-chip:hover { background: #dbeafe; border-color: var(--blue); }
+
+      /* Typing */
+      .typing-bubble {
+        display: flex; align-items: center; gap: 4px;
+        padding: 11px 15px;
+        background: #fff; border: 1px solid var(--border);
+        border-radius: 16px 16px 16px 4px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      }
+      .dot {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: var(--text-3);
+        animation: typingDot 1.2s ease-in-out infinite;
+      }
+      .dot:nth-child(2) { animation-delay: 0.2s; }
+      .dot:nth-child(3) { animation-delay: 0.4s; }
+
+      /* Input area */
+      .panel-input-area {
+        padding: 10px 12px; border-top: 1px solid var(--border);
+        background: #fff; display: flex; gap: 8px; align-items: center;
+        flex-shrink: 0;
+      }
+      .panel-input {
+        flex: 1; border: 1.5px solid var(--border); border-radius: 12px;
+        padding: 9px 13px; font-size: 13.5px; color: var(--text-1);
+        background: #f8fafc; outline: none; font-family: inherit;
+        transition: border-color 140ms;
+      }
+      .panel-input:focus { border-color: var(--blue); background: #fff; }
+      .send-btn {
+        width: 40px; height: 40px; border-radius: 11px;
+        background: var(--border); color: var(--text-3);
+        border: none; cursor: default;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0; transition: background 130ms, color 130ms, transform 100ms;
+        font-family: inherit;
+      }
+      .send-btn.send-active {
+        background: var(--blue); color: #fff; cursor: pointer;
+        box-shadow: 0 3px 10px var(--blue-glow);
+      }
+      .send-btn.send-active:hover { background: var(--blue-dark); transform: scale(1.07); }
+
+      /* ── Animations ── */
+      @keyframes fadeUp {
+        from { opacity: 0; transform: translateY(22px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes floatBadge {
+        0%, 100% { transform: translateY(0); }
+        50%      { transform: translateY(-5px); }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50%      { opacity: 0.45; transform: scale(0.75); }
+      }
+      @keyframes ringPulse {
+        0%   { transform: scale(1);   opacity: 0.7; }
+        70%  { transform: scale(1.35); opacity: 0; }
+        100% { transform: scale(1.35); opacity: 0; }
+      }
+      @keyframes badgePop {
+        from { transform: scale(0); }
+        to   { transform: scale(1); }
+      }
+      @keyframes msgPop {
+        from { opacity: 0; transform: scale(0.9) translateY(6px); }
+        to   { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes typingDot {
+        0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+        30%           { transform: translateY(-5px); opacity: 1; }
+      }
+
+      /* ── Mobile ── */
+      @media (max-width: 640px) {
+        .nav-links { display: none; }
+        .chat-widget { bottom: 16px; left: 16px; }
+        .chat-panel { left: 12px; right: 12px; width: auto; bottom: 88px; }
+        .chat-fab { width: 54px; height: 54px; }
+      }
+    `}</style>
+  );
 }
