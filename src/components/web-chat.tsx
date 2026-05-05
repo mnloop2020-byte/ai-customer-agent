@@ -148,6 +148,13 @@ export function WebChat({
   const [reply, setReply]     = useState<ChatReply | null>(null);
   const [convId, setConvId]   = useState<string | null>(null);
   const [busy, setBusy]       = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+useEffect(() => {
+  const check = () => setIsMobile(window.innerWidth < 640);
+  check();
+  window.addEventListener("resize", check);
+  return () => window.removeEventListener("resize", check);
+}, []);
   const tailRef      = useRef<HTMLDivElement>(null);
   const inputRef     = useRef<HTMLInputElement>(null);
   const storageKey   = useMemo(() => `ai-customer-agent:conversation:${endpoint}`, [endpoint]);
@@ -262,12 +269,10 @@ export function WebChat({
 
   return (
     <div style={{
-      display: "grid",
-      gridTemplateColumns: showInsights ? "1fr 272px" : "1fr",
-      gap: 12,
-      height: fullHeight ? "calc(100vh - 24px)" : "calc(100vh - 130px)",
-      minHeight: fullHeight ? "calc(100vh - 24px)" : 480,
-      maxHeight: fullHeight ? "calc(100vh - 24px)" : 820,
+    display: "grid",
+gridTemplateColumns: showInsights && !isMobile ? "1fr 272px" : "1fr",
+gap: 12,
+height: fullHeight ? "calc(100vh - 24px)" : "calc(100vh - 130px)",
     }}>
 
       {/* ══ Chat Panel ══ */}
