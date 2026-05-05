@@ -405,6 +405,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           from { transform: translateX(100%); opacity: 0.6; }
           to   { transform: translateX(0);    opacity: 1; }
         }
+        @media (max-width: 1023px) { aside { display: none !important; } }
       `}</style>
     </div>
   );
