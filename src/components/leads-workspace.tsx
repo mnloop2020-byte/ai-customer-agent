@@ -161,7 +161,7 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
                 const active = statusFilter === s;
                 const cfg = s !== "All" ? STATUS_CONFIG[s as LeadRow["status"]] : null;
                 return (
-                  <button key={s} onClick={() => setStatusFilter(s as any)} style={{
+                  <button key={s} onClick={() => setStatusFilter(s as LeadRow["status"])} style={{
                     padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600,
                     border: `1px solid ${active ? (cfg?.border ?? "var(--accent)") : "var(--border)"}`,
                     background: active ? (cfg?.bg ?? "var(--accent-dim)") : "transparent",
@@ -289,7 +289,7 @@ export function LeadsWorkspace({ initialLeads, services }: { initialLeads: LeadR
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-1)", marginBottom: 5 }}>لا يوجد عملاء</div>
               <div style={{ fontSize: 13, color: "var(--text-3)", maxWidth: 320, lineHeight: 1.6 }}>
-                اضغط "إضافة عميل" في الأعلى أو جرّب محادثة الموقع.
+                        اضغط إضافة عميل في الأعلى أو جرّب محادثة الموقع.
               </div>
             </div>
           )}
