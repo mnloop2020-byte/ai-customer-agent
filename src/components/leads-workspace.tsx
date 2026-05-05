@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Plus, Search, UserPlus, ChevronDown, ChevronUp,
   Flame, Thermometer, Snowflake, HelpCircle, XCircle,
@@ -8,6 +8,7 @@ import {
   Phone, Mail, Clock, TrendingUp, ArrowLeft,
 } from "lucide-react";
 import { channelLabel, uiLabel } from "@/lib/ui-labels";
+import { ReEngageModal, ReEngageTriggerButton } from "./re-engage-modal";
 
 /* ─────────────────── Types ─────────────────── */
 
@@ -68,6 +69,8 @@ export function LeadsWorkspace({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  
+  const [reEngageTarget, setReEngageTarget] = useState<LeadRow | null>(null);
 
   const filtered = useMemo(() => {
     return leads.filter((lead) => {
@@ -225,8 +228,8 @@ export function LeadsWorkspace({
         {/* Main content */}
         <div>
           {viewMode === "list"
-            ? <ListView filtered={filtered} expandedId={expandedId} setExpandedId={setExpandedId} />
-            : <PipelineView filtered={filtered} />
+            ? <ListView filtered={filtered} expandedId={expandedId} setExpandedId={setExpandedId} setReEngageTarget={setReEngageTarget} />
+            : <PipelineView filtered={filtered} setReEngageTarget={setReEngageTarget} />
           }
         </div>
 
@@ -247,6 +250,18 @@ export function LeadsWorkspace({
           />
         )}
       </div>
+
+      {/* مودال إعادة الاستهداف */}
+      {reEngageTarget && (
+        <ReEngageModal
+          lead={reEngageTarget}
+          onClose={() => setReEngageTarget(null)}
+          onSuccess={(id) => {
+            setLeads(prev => prev.map(l => l.id === id ? { ...l, status: "Cold" } : l));
+            setReEngageTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -258,11 +273,11 @@ function StatsRow({ stats }: {
 }) {
   const items = [
     { label: "إجمالي العملاء", value: stats.total,       color: "var(--accent)", bg: "var(--accent-dim)",     barColor: "var(--accent)" },
-    { label: "ساخنون 🔥",      value: stats.hot,         color: "#b91c1c",       bg: "#fef2f2",              barColor: "#ef4444" },
-    { label: "دافئون ✨",      value: stats.warm,        color: "#b45309",       bg: "#fffbeb",              barColor: "#f59e0b" },
-    { label: "باردون ❄️",      value: stats.cold,        color: "#1d4ed8",       bg: "#eff6ff",              barColor: "#3b82f6" },
-    { label: "غير مؤهل",      value: stats.unqualified, color: "#475569",       bg: "#f8fafc",              barColor: "#94a3b8" },
-    { label: "خسارة",         value: stats.lost,        color: "#71717a",       bg: "#fafafa",              barColor: "#a1a1aa" },
+    { label: "ساخنون 🔥",      value: stats.hot,         color: "#b91c1c",       bg: "#fef2f2",             barColor: "#ef4444" },
+    { label: "دافئون ✨",      value: stats.warm,        color: "#b45309",       bg: "#fffbeb",             barColor: "#f59e0b" },
+    { label: "باردون ❄️",      value: stats.cold,        color: "#1d4ed8",       bg: "#eff6ff",             barColor: "#3b82f6" },
+    { label: "غير مؤهل",      value: stats.unqualified, color: "#475569",       bg: "#f8fafc",             barColor: "#94a3b8" },
+    { label: "خسارة",         value: stats.lost,        color: "#71717a",       bg: "#fafafa",             barColor: "#a1a1aa" },
   ];
 
   return (
@@ -294,10 +309,12 @@ function ListView({
   filtered,
   expandedId,
   setExpandedId,
+  setReEngageTarget,
 }: {
   filtered: LeadRow[];
   expandedId: string | null;
   setExpandedId: (id: string | null) => void;
+  setReEngageTarget: (lead: LeadRow) => void;
 }) {
   if (!filtered.length) return <EmptyState />;
 
@@ -374,7 +391,13 @@ function ListView({
               </span>
 
               {/* Next action */}
-              <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>{lead.next}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 500 }}>{lead.next}</div>
+                {/* زر إعادة الاستهداف */}
+                {lead.status === "Lost" && (
+                  <ReEngageTriggerButton onClick={(e) => { e.stopPropagation(); setReEngageTarget(lead); }} />
+                )}
+              </div>
 
               {/* Expand icon */}
               <div style={{ display: "flex", justifyContent: "center" }}>
@@ -429,7 +452,7 @@ function ListView({
 
 /* ─────────────────── Pipeline View ─────────────────── */
 
-function PipelineView({ filtered }: { filtered: LeadRow[] }) {
+function PipelineView({ filtered, setReEngageTarget }: { filtered: LeadRow[]; setReEngageTarget: (lead: LeadRow) => void; }) {
   const byStatus = useMemo(() => {
     const map: Record<string, LeadRow[]> = {};
     for (const s of STATUSES) map[s] = [];
@@ -472,7 +495,7 @@ function PipelineView({ filtered }: { filtered: LeadRow[] }) {
 
             {/* Cards */}
             {colLeads.map((lead) => (
-              <PipelineCard key={lead.id} lead={lead} cfg={cfg} />
+              <PipelineCard key={lead.id} lead={lead} cfg={cfg} setReEngageTarget={setReEngageTarget} />
             ))}
 
             {colLeads.length === 0 && (
@@ -491,7 +514,7 @@ function PipelineView({ filtered }: { filtered: LeadRow[] }) {
   );
 }
 
-function PipelineCard({ lead, cfg }: { lead: LeadRow; cfg: typeof STATUS_CONFIG[keyof typeof STATUS_CONFIG] }) {
+function PipelineCard({ lead, cfg, setReEngageTarget }: { lead: LeadRow; cfg: typeof STATUS_CONFIG[keyof typeof STATUS_CONFIG]; setReEngageTarget: (lead: LeadRow) => void }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -564,6 +587,13 @@ function PipelineCard({ lead, cfg }: { lead: LeadRow; cfg: typeof STATUS_CONFIG[
                 </div>
               </div>
             ))}
+            
+            {/* إضافة الزر داخل كرت الـ Pipeline للعملاء الخاسرين */}
+            {lead.status === "Lost" && (
+              <div style={{ marginTop: 4 }}>
+                <ReEngageTriggerButton onClick={(e) => { e.stopPropagation(); setReEngageTarget(lead); }} />
+              </div>
+            )}
           </div>
         </div>
       )}

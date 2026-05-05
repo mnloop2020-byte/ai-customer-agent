@@ -81,13 +81,86 @@ function detectMissingFields(history: HistoryMsg[], context: { messagesPerDay?: 
 export async function runAgentTurn({ companyId, companyProfile, message }: RunAgentTurnInput) {
 
   // 1. Get / create conversation
-  const ctx = await getOrCreateConversation({
-    companyId,
-    conversationId:   message.conversationId,
-    visitorSessionId: message.visitorSessionId,
-    customerName:     message.customerName,
-    customerEmail:    message.customerEmail,
+  async function getOrCreateConversation(input: {
+  companyId: string;
+  conversationId?: string;
+  visitorSessionId?: string;
+  customerName?: string;
+  customerEmail?: string;
+}) {
+  // ── 1. محاولة استرجاع محادثة موجودة بالـ conversationId ──
+  if (input.conversationId) {
+    const conv = await prisma.conversation.findFirst({
+      where: { id: input.conversationId, companyId: input.companyId },
+      include: { lead: { include: { service: true } } },
+    });
+    if (conv) return { conversation: conv, lead: conv.lead };
+  }
+ 
+  // ── 2. ذاكرة بين الجلسات: ابحث عن lead سابق بنفس visitorSessionId ──
+  let rememberedName: string | null = null;
+  let previousLead = null;
+ 
+  if (input.visitorSessionId) {
+    // ابحث عن أي محادثة سابقة لنفس الزائر في هذه الشركة
+    const previousConv = await prisma.conversation.findFirst({
+      where: {
+        companyId: input.companyId,
+        visitorSessionId: input.visitorSessionId,
+      },
+      include: {
+        lead: { include: { service: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+ 
+    if (previousConv) {
+      previousLead = previousConv.lead;
+      // استرجع الاسم المحفوظ إن وُجد ولم يكن "زائر Web Chat"
+      if (
+        previousConv.lead.fullName &&
+        previousConv.lead.fullName !== "زائر Web Chat" &&
+        previousConv.lead.fullName !== "زائر محادثة الموقع"
+      ) {
+        rememberedName = previousConv.lead.fullName;
+      }
+    }
+  }
+ 
+  // ── 3. حدد الاسم النهائي: الأولوية للاسم الجديد، ثم المحفوظ ──
+  const finalName =
+    (input.customerName && input.customerName.trim()) ||
+    rememberedName ||
+    "زائر Web Chat";
+ 
+  // ── 4. إنشاء lead جديد ──
+  const lead = await prisma.lead.create({
+    include: { service: true },
+    data: {
+      companyId:   input.companyId,
+      fullName:    finalName,
+      email:       input.customerEmail ?? previousLead?.email ?? undefined,
+      channel:     "WEB_CHAT",
+      status:      "NEW",
+      score:       0,
+      // انقل الـ agentMemory من الجلسة السابقة كنقطة بداية
+      agentMemory: previousLead?.agentMemory ?? undefined,
+    },
   });
+ 
+  // ── 5. إنشاء محادثة جديدة ──
+  const conversation = await prisma.conversation.create({
+    data: {
+      companyId:        input.companyId,
+      leadId:           lead.id,
+      visitorSessionId: input.visitorSessionId,
+      channel:          "WEB_CHAT",
+      status:           "OPEN",
+    },
+  });
+ 
+  return { conversation, lead, isReturning: !!rememberedName, rememberedName };
+}
 
   // 2. Load history
   const history = await getConversationHistory(ctx.conversation.id, AGENT_CONTEXT_LIMIT);
