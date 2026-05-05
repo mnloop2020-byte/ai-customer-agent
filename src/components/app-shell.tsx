@@ -55,7 +55,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           height: "100vh",
           overflowY: "auto",
           overflowX: "hidden",
-          display: "flex",
           flexDirection: "column",
           transition: "width 200ms cubic-bezier(0.16,1,0.3,1), min-width 200ms cubic-bezier(0.16,1,0.3,1)",
         }}
