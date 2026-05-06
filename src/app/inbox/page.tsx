@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { channelLabel, statusLabel, uiLabel } from "@/lib/ui-labels";
-export const dynamic = "force-dynamic";
+import { InboxRefresh } from "@/components/inbox-refresh";
+export const revalidate = 0;
 type InboxPageProps = { searchParams?: Promise<{ conversationId?: string }> };
 
 export default async function InboxPage({ searchParams }: InboxPageProps) {
@@ -31,7 +32,8 @@ export default async function InboxPage({ searchParams }: InboxPageProps) {
   const latestRun = active?.aiRuns[0];
 
   return (
-    <AppShell>
+   <AppShell>
+      <InboxRefresh />
       <PageHeader
         eyebrow="محادثات العملاء"
         title="المحادثات"
@@ -355,7 +357,7 @@ export default async function InboxPage({ searchParams }: InboxPageProps) {
         </div>
       )}
 
-      <AutoRefresh />
+      
       <style>{`
         @media (max-width: 1200px) {
           .inbox-grid {
@@ -480,10 +482,3 @@ function formatShortDate(date: Date) {
   return new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(date);
 }
 
-function AutoRefresh() {
-  return (
-    <script dangerouslySetInnerHTML={{
-      __html: `setTimeout(function(){ window.location.reload(); }, 10000);`
-    }} />
-  );
-}
