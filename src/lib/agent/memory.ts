@@ -142,16 +142,22 @@ export async function saveMessage({
   body: string;
   metadata?: Prisma.InputJsonValue;
 }) {
-  return prisma.message.create({
-    data: {
-      conversationId,
-      sender,
-      body,
-      metadata,
-    },
-  });
+  const [message] = await prisma.$transaction([
+    prisma.message.create({
+      data: {
+        conversationId,
+        sender,
+        body,
+        metadata,
+      },
+    }),
+    prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    }),
+  ]);
+  return message;
 }
-
 export function buildContextFromHistory(history: ConversationMemoryMessage[]) {
   return history.map((message) => ({
     sender: message.sender,
