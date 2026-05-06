@@ -43,6 +43,7 @@ export async function getSystemHealth(companyId: string) {
       openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
       gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
       groq: Boolean(process.env.GROQ_API_KEY?.trim()),
+      openrouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
       smtp: isSmtpReady(),
       whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim()),
       googleCalendar: Boolean(process.env.GOOGLE_CALENDAR_CLIENT_ID?.trim() && process.env.GOOGLE_CALENDAR_CLIENT_SECRET?.trim()),
@@ -126,9 +127,10 @@ function buildReadiness({
 
 function isAiConfigured() {
   return Boolean(
-    process.env.OPENAI_API_KEY?.trim() ||
+      process.env.OPENAI_API_KEY?.trim() ||
       process.env.GEMINI_API_KEY?.trim() ||
       process.env.GROQ_API_KEY?.trim() ||
+      process.env.OPENROUTER_API_KEY?.trim() ||
       process.env.AI_PROVIDER === "mock",
   );
 }

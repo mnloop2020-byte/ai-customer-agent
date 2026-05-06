@@ -712,6 +712,7 @@ async function callLLM(
   try {
     if (provider === "groq" && process.env.GROQ_API_KEY?.trim())     return await callGroq(messages);
     if (provider === "gemini" && process.env.GEMINI_API_KEY?.trim()) return await callGemini(messages);
+    if (provider === "openrouter" && process.env.OPENROUTER_API_KEY?.trim()) return await callOpenRouter(messages);
   } catch (err) { console.error("[LLM] failed:", err); }
   return buildFallbackReply(companyProfile, messages[messages.length - 1]?.content ?? "");
 }
@@ -726,6 +727,29 @@ async function callGroq(messages: Array<{ role: "system" | "user" | "assistant";
   const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   const text = data.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error("Groq empty");
+  return text;
+}
+
+async function callOpenRouter(messages: Array<{ role: "system" | "user" | "assistant"; content: string }>): Promise<string> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${process.env.OPENROUTER_API_KEY ?? ""}`,
+      "content-type": "application/json",
+      "http-referer": process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+      "x-title": process.env.OPENROUTER_APP_NAME ?? "AI Customer Agent",
+    },
+    body: JSON.stringify({
+      model: process.env.OPENROUTER_MODEL ?? "openai/gpt-4o-mini",
+      temperature: 0.7,
+      max_tokens: 400,
+      messages,
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  const text = data.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error("OpenRouter empty");
   return text;
 }
 
