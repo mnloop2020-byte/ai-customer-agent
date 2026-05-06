@@ -14,6 +14,12 @@ interface Message {
 }
 
 type PublicChatReply = { message: string; conversationId: string };
+type PublicChatMessage = {
+  id: string;
+  sender: "CUSTOMER" | "AI" | "HUMAN" | "SYSTEM";
+  body: string;
+  createdAt?: string;
+};
 type ClientPublicPageProps = {
   companySlug: string;
   companyProfile: CompanyProfile;
@@ -213,6 +219,8 @@ function ChatPanel({
   );
   const [ctaUsed, setCtaUsed] = useState(false);
   const [subscriptionDetected, setSubscriptionDetected] = useState(false);
+  const lastCustomerSentAtRef = useRef<number | null>(null);
+  const seenHumanMessageIdsRef = useRef<Set<string>>(new Set());
 
   // Polling: جلب رسائل المندوب
   useEffect(() => {
@@ -223,12 +231,30 @@ function ChatPanel({
         if (!vsid) return;
         const res = await fetch(`/api/public/chat/${companySlug}?conversationId=${convId}&visitorSessionId=${vsid}`);
         if (!res.ok) return;
-        const data = await res.json() as { conversation?: { messages?: Array<{ id: string; sender: string; body: string }> } };
+        const data = await res.json() as { conversation?: { messages?: PublicChatMessage[] } };
         if (!data.conversation?.messages) return;
         setMessages((prev) => {
           const existingIds = new Set(prev.map((m) => m.id));
           const newMsgs = data.conversation!.messages!
-            .filter((m) => (m.sender === "HUMAN") && !existingIds.has(m.id))
+            .filter((m) => {
+              if (m.sender !== "HUMAN") return false;
+              if (existingIds.has(m.id) || seenHumanMessageIdsRef.current.has(m.id)) return false;
+
+              const lastCustomerSentAt = lastCustomerSentAtRef.current;
+              if (!lastCustomerSentAt) {
+                seenHumanMessageIdsRef.current.add(m.id);
+                return false;
+              }
+
+              const messageTime = m.createdAt ? Date.parse(m.createdAt) : Date.now();
+              if (Number.isFinite(messageTime) && messageTime < lastCustomerSentAt) {
+                seenHumanMessageIdsRef.current.add(m.id);
+                return false;
+              }
+
+              seenHumanMessageIdsRef.current.add(m.id);
+              return true;
+            })
             .map((m) => ({
               id: m.id,
               role: "assistant" as const,
@@ -272,6 +298,7 @@ function ChatPanel({
     setInput("");
     setCtaUsed(true);
     if (detectSubscriptionIntent(body)) setSubscriptionDetected(true);
+    lastCustomerSentAtRef.current = Date.now();
 
     const userMsg: Message = { id: `u-${Date.now()}`, role: "user", content: body, time: nowTime() };
     setMessages((p) => [...p, userMsg]);
