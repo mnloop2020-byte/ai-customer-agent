@@ -137,9 +137,21 @@ function ChatPanel({
   companyProfile: CompanyProfile;
   quickReplies: string[];
 }) {
-  const storageKey  = `ai-chat:conv:${companySlug}`;
-  const visitorKey  = `ai-chat:visitor:${companySlug}`;
-  const nameKey     = `ai-chat:name:${companySlug}`;
+ const storageKey  = `ai-chat:conv:${companySlug}`;
+const visitorKey  = `ai-chat:visitor:${companySlug}`;
+const nameKey     = `ai-chat:name:${companySlug}`;
+const sessionKey  = `ai-chat:session:${companySlug}`;
+
+// أنشئ session جديدة لكل زيارة (tab session)
+// امسح المحادثة القديمة عند كل زيارة جديدة
+useEffect(() => {
+  if (typeof window === "undefined") return;
+  const tabKey = `ai-chat:tab:${companySlug}`;
+  if (!window.sessionStorage.getItem(tabKey)) {
+    window.sessionStorage.setItem(tabKey, "1");
+    window.localStorage.removeItem(storageKey);
+  }
+}, [companySlug, storageKey]);
 
   // ── الذاكرة بين الجلسات ──
   // استرجع الاسم المحفوظ محلياً (fallback للـ DB)
