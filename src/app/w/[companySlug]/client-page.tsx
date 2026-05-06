@@ -308,15 +308,19 @@ useEffect(() => {
         setRememberedName(extractedName);
       }
 
-      setMessages((p) => [
-        ...p,
-        {
-          id:      `a-${Date.now()}`,
-          role:    "assistant",
-          content: data.reply.message,
-          time:    nowTime(),
-        },
-      ]);
+      // لا تعرض رسالة "رسالتك وصلت" كرد AI — الـ polling سيجلب رد المندوب
+      const isEscalatedAck = data.reply.message === "رسالتك وصلت، المندوب سيرد عليك قريباً.";
+      if (!isEscalatedAck) {
+        setMessages((p) => [
+          ...p,
+          {
+            id:      `a-${Date.now()}`,
+            role:    "assistant",
+            content: data.reply.message,
+            time:    nowTime(),
+          },
+        ]);
+      }
     } catch {
       setMessages((p) => [
         ...p,

@@ -90,12 +90,12 @@ export async function runAgentTurn({ companyId, companyProfile, message }: RunAg
 }) {
   // ── 1. محاولة استرجاع محادثة موجودة بالـ conversationId ──
   if (input.conversationId) {
-    const conv = await prisma.conversation.findFirst({
-      where: { id: input.conversationId, companyId: input.companyId },
-      include: { lead: { include: { service: true } } },
-    });
-    if (conv) return { conversation: conv, lead: conv.lead };
-  }
+  const conv = await prisma.conversation.findFirst({
+    where: { id: input.conversationId, companyId: input.companyId },
+    ...
+  });
+  if (conv) return { conversation: conv, lead: conv.lead };
+}
  
   // ── 2. ذاكرة بين الجلسات: ابحث عن lead سابق بنفس visitorSessionId ──
   let rememberedName: string | null = null;
@@ -170,6 +170,15 @@ const ctx = await getOrCreateConversation({
     customerEmail: message.customerEmail,
   });
 
+  // إذا المحادثة عند مندوب — احفظ رسالة العميل فقط ولا ترد بالـ AI
+  if ((ctx as { escalated?: boolean }).escalated) {
+    await saveMessage({ conversationId: ctx.conversation.id, sender: "CUSTOMER", body: message.body });
+    return {
+      message: "رسالتك وصلت، المندوب سيرد عليك قريباً.",
+      conversationId: ctx.conversation.id,
+    };
+  }
+  
   // 2. Load history
   const history = await getConversationHistory(ctx.conversation.id, AGENT_CONTEXT_LIMIT);
 
@@ -743,12 +752,17 @@ async function getOrCreateConversation(input: {
   companyId: string; conversationId?: string; visitorSessionId?: string;
   customerName?: string; customerEmail?: string;
 }) {
-  if (input.conversationId) {
+ if (input.conversationId) {
     const conv = await prisma.conversation.findFirst({
       where: { id: input.conversationId, companyId: input.companyId },
       include: { lead: { include: { service: true } } },
     });
-    if (conv) return { conversation: conv, lead: conv.lead };
+    if (conv) {
+      if (conv.status === "ESCALATED" || conv.status === "WAITING_CUSTOMER") {
+        return { conversation: conv, lead: conv.lead, escalated: true };
+      }
+      return { conversation: conv, lead: conv.lead };
+    }
   }
 
   const lead = await prisma.lead.create({
