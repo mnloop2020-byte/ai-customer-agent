@@ -204,7 +204,7 @@ useEffect(() => {
       setMessages((prev) => {
         const existingIds = new Set(prev.map((m) => m.id));
         const newMsgs = data.conversation!.messages!
-          .filter((m) => m.sender === "HUMAN" && !existingIds.has(m.id))
+  .filter((m) => (m.sender === "HUMAN") && !existingIds.has(m.id))
           .map((m) => ({
             id: m.id,
             role: "assistant" as const,

@@ -23,7 +23,7 @@ export default async function InboxPage({ searchParams }: InboxPageProps) {
           aiRuns: { orderBy: { createdAt: "desc" }, take: 1 },
         },
         orderBy: { updatedAt: "desc" },
-        take: 30,
+        take: 50,
       })
     : [];
 

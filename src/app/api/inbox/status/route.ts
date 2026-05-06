@@ -49,6 +49,13 @@ export async function POST(request: Request) {
         where: { id: conversation.id },
         data: { status: "ESCALATED", closedAt: null },
       }),
+      prisma.message.create({
+        data: {
+          conversationId: conversation.id,
+          sender: "SYSTEM",
+          body: "تم تحويل المحادثة إلى مندوب، انتظر قليلاً.",
+        },
+      }),
       prisma.handoff.create({
         data: {
           leadId: conversation.leadId,
