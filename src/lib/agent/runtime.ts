@@ -472,16 +472,14 @@ const deterministicReply = buildDeterministicReply({
   message: message.body,
   objectionType,
 });
-const rawReply = deterministicReply ?? await callLLM(messages, companyProfile);
-const reply = deterministicReply
-  ? deterministicReply
-  : finalizeAgentReply({
-      rawReply,
-      intent,
-      profile: companyProfile,
-      message: message.body,
-      objectionType,
-    });
+const rawReply = await callLLM(messages, companyProfile);
+const reply = finalizeAgentReply({
+  rawReply,
+  intent,
+  profile: companyProfile,
+  message: message.body,
+  objectionType,
+});
 const replyProvider = deterministicReply ? "deterministic" : (process.env.AI_PROVIDER ?? "groq");
 
 // 11. Save AI reply
