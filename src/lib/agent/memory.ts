@@ -36,13 +36,12 @@ export async function getConversationForClient({
 }) {
   // ابحث عن محادثة ESCALATED أحدث لنفس الزائر أولاً
   if (visitorSessionId) {
-    const escalated = await prisma.conversation.findFirst({
-      where: {
-        companyId,
-        visitorSessionId,
-      status: { in: ["ESCALATED", "WAITING_CUSTOMER"] },
-      messages: { some: { sender: "HUMAN" } },
-      },
+   const escalated = await prisma.conversation.findFirst({
+  where: {
+    companyId,
+    visitorSessionId,
+    status: { in: ["ESCALATED", "WAITING_CUSTOMER"] },
+  },
       orderBy: { updatedAt: "desc" },
       include: {
         lead: { include: { service: true } },
