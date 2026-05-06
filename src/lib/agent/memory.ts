@@ -34,67 +34,32 @@ export async function getConversationForClient({
   companyId: string;
   visitorSessionId?: string;
 }) {
-  // ابحث عن المحادثة الحالية أولاً
   const conversation = await prisma.conversation.findFirst({
-    where: { id: conversationId, companyId },
+    where: {
+      id: conversationId,
+      companyId,
+      ...(visitorSessionId ? { visitorSessionId } : {}),
+    },
     include: {
       lead: { include: { service: true } },
       messages: {
         orderBy: { createdAt: "asc" },
-        select: { id: true, sender: true, body: true, metadata: true, createdAt: true },
+        select: {
+          id: true,
+          sender: true,
+          body: true,
+          metadata: true,
+          createdAt: true,
+        },
       },
-      aiRuns: { orderBy: { createdAt: "desc" }, take: 1 },
+      aiRuns: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
     },
   });
 
   if (!conversation) return null;
-
-  // فقط إذا كانت المحادثة الحالية ESCALATED أو WAITING_CUSTOMER
-  // وليس فيها رسائل HUMAN بعد — ابحث عن محادثة أخرى لنفس الزائر فيها HUMAN
-  if (
-    visitorSessionId &&
-    (conversation.status === "ESCALATED" || conversation.status === "WAITING_CUSTOMER") &&
-    !conversation.messages.some(m => m.sender === "HUMAN")
-  ) {
-    const withHuman = await prisma.conversation.findFirst({
-      where: {
-        companyId,
-        visitorSessionId,
-        id: { not: conversationId },
-        messages: { some: { sender: "HUMAN" } },
-      },
-      orderBy: { updatedAt: "desc" },
-      include: {
-        lead: { include: { service: true } },
-        messages: {
-          orderBy: { createdAt: "asc" },
-          select: { id: true, sender: true, body: true, metadata: true, createdAt: true },
-        },
-        aiRuns: { orderBy: { createdAt: "desc" }, take: 1 },
-      },
-    });
-    if (withHuman) {
-      return {
-        conversationId: withHuman.id,
-        leadId: withHuman.leadId,
-        leadScore: withHuman.lead.score,
-        leadStatus: withHuman.lead.status,
-        intent: withHuman.lead.intent,
-        qualificationStatus: withHuman.lead.qualificationStatus,
-        buyingStage: withHuman.lead.buyingStage,
-        route: withHuman.lead.route,
-        summary: withHuman.lead.lastSummary,
-        latestAiRun: null,
-        messages: withHuman.messages.map((m) => ({
-          id: m.id,
-          sender: m.sender,
-          body: m.body,
-          metadata: m.metadata,
-          createdAt: m.createdAt.toISOString(),
-        })),
-      };
-    }
-  }
 
   return {
     conversationId: conversation.id,
@@ -106,13 +71,15 @@ export async function getConversationForClient({
     buyingStage: conversation.lead.buyingStage,
     route: conversation.lead.route,
     summary: conversation.lead.lastSummary,
-    latestAiRun: conversation.aiRuns[0] ? {
-      intent: conversation.aiRuns[0].intent,
-      nextAction: conversation.aiRuns[0].nextAction,
-      response: conversation.aiRuns[0].response,
-      extractedData: conversation.aiRuns[0].extractedData,
-      createdAt: conversation.aiRuns[0].createdAt.toISOString(),
-    } : null,
+    latestAiRun: conversation.aiRuns[0]
+      ? {
+          intent: conversation.aiRuns[0].intent,
+          nextAction: conversation.aiRuns[0].nextAction,
+          response: conversation.aiRuns[0].response,
+          extractedData: conversation.aiRuns[0].extractedData,
+          createdAt: conversation.aiRuns[0].createdAt.toISOString(),
+        }
+      : null,
     messages: conversation.messages.map((message): ConversationClientMessage => ({
       id: message.id,
       sender: message.sender,
