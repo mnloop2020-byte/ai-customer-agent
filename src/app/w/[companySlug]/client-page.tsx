@@ -140,18 +140,9 @@ function ChatPanel({
  const storageKey  = `ai-chat:conv:${companySlug}`;
 const visitorKey  = `ai-chat:visitor:${companySlug}`;
 const nameKey     = `ai-chat:name:${companySlug}`;
-const sessionKey  = `ai-chat:session:${companySlug}`;
 
 // أنشئ session جديدة لكل زيارة (tab session)
-// امسح المحادثة القديمة عند كل زيارة جديدة
-useEffect(() => {
-  if (typeof window === "undefined") return;
-  const tabKey = `ai-chat:tab:${companySlug}`;
-  if (!window.sessionStorage.getItem(tabKey)) {
-    window.sessionStorage.setItem(tabKey, "1");
-    window.localStorage.removeItem(storageKey);
-  }
-}, [companySlug, storageKey]);
+/// امسح المحادثة القديمة دائماً عند تحميل الصفحة
 
   // ── الذاكرة بين الجلسات ──
   // استرجع الاسم المحفوظ محلياً (fallback للـ DB)
@@ -197,7 +188,9 @@ useEffect(() => {
 
   const [input, setInput]     = useState("");
   const [loading, setLoading] = useState(false);
-  const [convId, setConvId]   = useState<string | null>(null);
+  const [convId, setConvId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : window.localStorage.getItem(storageKey)
+  );
   const [ctaUsed, setCtaUsed] = useState(false);
 
   // تتبع نية الاشتراك لإرسال رسالة متابعة
@@ -235,11 +228,6 @@ useEffect(() => {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined")
-      setConvId(window.localStorage.getItem(storageKey));
-  }, [storageKey]);
 
   useEffect(() => {
     if (open) {
