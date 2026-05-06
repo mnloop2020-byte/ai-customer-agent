@@ -190,6 +190,35 @@ function ChatPanel({
   // تتبع نية الاشتراك لإرسال رسالة متابعة
   const [subscriptionDetected, setSubscriptionDetected] = useState(false);
 
+// ── Polling: جلب رسائل المندوب كل 4 ثوانٍ ──
+useEffect(() => {
+  if (!convId) return;
+  const interval = setInterval(async () => {
+    try {
+      const vsid = typeof window !== "undefined" ? window.localStorage.getItem(visitorKey) : null;
+      if (!vsid) return;
+      const res = await fetch(`/api/public/chat/${companySlug}?conversationId=${convId}&visitorSessionId=${vsid}`);
+      if (!res.ok) return;
+      const data = await res.json() as { conversation?: { messages?: Array<{ id: string; sender: string; body: string }> } };
+      if (!data.conversation?.messages) return;
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const newMsgs = data.conversation!.messages!
+          .filter((m) => m.sender === "HUMAN" && !existingIds.has(m.id))
+          .map((m) => ({
+            id: m.id,
+            role: "assistant" as const,
+            content: m.body,
+            time: nowTime(),
+          }));
+        return newMsgs.length ? [...prev, ...newMsgs] : prev;
+      });
+    } catch { /* صامت */ }
+  }, 4000);
+  return () => clearInterval(interval);
+}, [convId, companySlug, visitorKey]);
+
+
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLInputElement>(null);
 
@@ -907,7 +936,7 @@ function GlobalStyles() {
       @keyframes badgePop  { from { transform: scale(0); } to { transform: scale(1); } }
       @keyframes msgPop    { from { opacity: 0; transform: scale(0.9) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
       @keyframes typingDot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-5px); opacity: 1; } }
-      
+
       /* ── Mobile ── */
     @media (max-width: 640px) {
   .nav-links { display: none; }
