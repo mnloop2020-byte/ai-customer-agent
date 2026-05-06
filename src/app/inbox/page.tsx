@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { Bot, CheckCheck, FileText, MessageSquareText, PhoneForwarded, UserRound } from "lucide-react";
+import { Bot, FileText, MessageSquareText, UserRound } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { ConversationActionButton, InboxReplyForm } from "@/components/inbox-controls";
+import { ConversationActionButton, DeleteConversationButton, InboxReplyForm } from "@/components/inbox-controls";
 import { PageHeader } from "@/components/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { channelLabel, statusLabel, uiLabel } from "@/lib/ui-labels";
-import { InboxRefresh } from "./inbox-refresh";export const revalidate = 0;
+import { InboxRefresh } from "./inbox-refresh";
+
+export const revalidate = 0;
 type InboxPageProps = { searchParams?: Promise<{ conversationId?: string }> };
 
 export default async function InboxPage({ searchParams }: InboxPageProps) {
@@ -41,6 +43,8 @@ export default async function InboxPage({ searchParams }: InboxPageProps) {
             <>
               <ConversationActionButton action="escalate" conversationId={active.id} />
               <ConversationActionButton action="close" conversationId={active.id} />
+              <ConversationActionButton action="reopen_ai" conversationId={active.id} />
+              <DeleteConversationButton conversationId={active.id} />
             </>
           ) : null
         }
@@ -188,6 +192,8 @@ export default async function InboxPage({ searchParams }: InboxPageProps) {
                   تجربة رد المساعد
                 </Link>
                 <ConversationActionButton action="close" conversationId={active.id} />
+                <ConversationActionButton action="reopen_ai" conversationId={active.id} />
+                <DeleteConversationButton conversationId={active.id} />
               </div>
             </div>
 
@@ -480,4 +486,3 @@ function senderLabel(sender: string) {
 function formatShortDate(date: Date) {
   return new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(date);
 }
-
