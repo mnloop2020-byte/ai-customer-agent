@@ -40,7 +40,8 @@ export async function getConversationForClient({
       where: {
         companyId,
         visitorSessionId,
-        status: { in: ["ESCALATED", "WAITING_CUSTOMER"] },
+      status: { in: ["ESCALATED", "WAITING_CUSTOMER"] },
+      messages: { some: { sender: "HUMAN" } },
       },
       orderBy: { updatedAt: "desc" },
       include: {

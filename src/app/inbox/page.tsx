@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { channelLabel, statusLabel, uiLabel } from "@/lib/ui-labels";
-
+export const revalidate = 10;
 type InboxPageProps = { searchParams?: Promise<{ conversationId?: string }> };
 
 export default async function InboxPage({ searchParams }: InboxPageProps) {
