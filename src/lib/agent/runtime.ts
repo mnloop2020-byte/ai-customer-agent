@@ -56,6 +56,157 @@ function detectObjection(message: string): { hasObjection: boolean; type: string
   return { hasObjection: false, type: "NONE" };
 }
 
+function normalizeArabic(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function summarizeServices(profile: CompanyProfile) {
+  return profile.services
+    .slice(0, 3)
+    .map((service) => service.name.trim())
+    .filter(Boolean)
+    .join("، ");
+}
+
+function uniqueServicePrices(profile: CompanyProfile) {
+  return [...new Set(profile.services.map((service) => service.price.trim()).filter(Boolean))];
+}
+
+function findRelevantService(profile: CompanyProfile, message: string) {
+  const normalizedMessage = normalizeArabic(message);
+  return (
+    profile.services.find((service) => normalizedMessage.includes(normalizeArabic(service.name))) ??
+    profile.services[0] ??
+    null
+  );
+}
+
+function findFaqAnswer(profile: CompanyProfile, message: string) {
+  const normalizedMessage = normalizeArabic(message);
+  return (
+    profile.faqs.find((faq) => {
+      const normalizedQuestion = normalizeArabic(faq.question);
+      return normalizedQuestion && normalizedMessage.includes(normalizedQuestion);
+    }) ?? null
+  );
+}
+
+function buildDeterministicReply(input: {
+  intent: string;
+  profile: CompanyProfile;
+  message: string;
+  objectionType: string;
+}): string | null {
+  const { intent, profile, message, objectionType } = input;
+  const relevantService = findRelevantService(profile, message);
+  const faq = findFaqAnswer(profile, message);
+  const servicesSummary = summarizeServices(profile);
+  const prices = uniqueServicePrices(profile);
+
+  if (faq) {
+    return `${faq.answer} وإذا رغبت أشرح لك الخدمة الأنسب لوضعك الحالي بشكل مختصر.`;
+  }
+
+  switch (intent) {
+    case "greeting":
+      return `أهلًا، نساعد الشركات على زيادة العملاء وتقليل ضغط الرد عبر واتساب والموقع. هل تركيزكم الآن على زيادة العملاء أم أتمتة الردود؟`;
+
+    case "identity_question":
+      return `${profile.name} تقدم حلولًا ذكية لأتمتة الردود وتنظيم العملاء وزيادة التحويل. هل تريد نظرة سريعة على الخدمات أم الأسعار؟`;
+
+    case "hours_question":
+      return profile.workingHours
+        ? `ساعات العمل لدينا ${profile.workingHours}. وإذا رغبت أشرح لك الخدمة الأنسب لاحتياجك الحالي بشكل سريع.`
+        : `نرد على استفسارات الموقع بشكل مستمر، وأقدر أوضح لك الخدمة الأنسب لاحتياجك الحالي الآن.`;
+
+    case "location_question":
+      return profile.location
+        ? `موقعنا ${profile.location}. وإذا رغبت أشرح لك كيف نخدمكم أونلاين ونبدأ معكم بسرعة.`
+        : `نخدم العملاء أونلاين ونقدر نبدأ معكم بدون تعقيد. هل تريد معرفة الخدمة الأنسب لكم أم الأسعار؟`;
+
+    case "service_inquiry":
+      if (servicesSummary) {
+        return `خدماتنا الأساسية تشمل ${servicesSummary}. إذا تحب أوجّهك مباشرة، هل احتياجكم الآن زيادة العملاء أم تنظيم الردود والمتابعة؟`;
+      }
+      return `${profile.name} تقدم حلولًا لأتمتة الردود وتنظيم العملاء وتحسين التحويل. هل تريد شرحًا سريعًا للخدمة الأنسب لكم؟`;
+
+    case "capabilities_question":
+      return `نربط الردود الفورية مع تأهيل العملاء والمتابعة حتى لا تضيع الفرص ويتخفف الضغط على الفريق. هل تريد أن أشرحها من زاوية واتساب أم من زاوية الموقع؟`;
+
+    case "ask_price":
+    case "ask_quote":
+      if (relevantService?.price) {
+        return `${relevantService.name} متاحة بسعر ${relevantService.price}. إذا تحب أوضح لك الفرق بين الأنسب لكم الآن، هل استخدامكم يتركز على واتساب أم الموقع؟`;
+      }
+      if (prices.length > 0) {
+        return `لدينا باقات تبدأ من ${prices[0]}${prices[1] ? ` وتصل إلى ${prices[1]}` : ""}. إذا تحب أرشح لك الأنسب، هل هدفكم الآن زيادة العملاء أم تقليل ضغط الرد؟`;
+      }
+      return `لدينا أكثر من باقة بحسب حجم الاستخدام والاحتياج. إذا تحب أرشح لك الأنسب، هل تركيزكم الآن على واتساب أم الموقع؟`;
+
+    case "booking":
+    case "purchase_intent":
+      if (relevantService?.price) {
+        return `ممتاز، الأنسب كبداية غالبًا ${relevantService.name} بسعر ${relevantService.price}. إذا يناسبك نبدأ بخطوة واحدة: أرسل اسمك ورقم واتسابك لنرتب التفعيل.`;
+      }
+      return `ممتاز، نقدر نبدأ معكم بخطوة واضحة وسريعة حسب احتياجكم الحالي. إذا يناسبك أرسل اسمك ورقم واتسابك لنرتب البداية.`;
+
+    case "objection_price":
+      return `إذا كان ضغط الردود يضيّع عملاء يوميًا فالتكلفة غالبًا أقل من خسارة الفرص نفسها. هل الاعتراض عندكم على السعر تحديدًا أم على وضوح العائد؟`;
+
+    case "not_interested":
+      return `مفهوم، الفكرة تناسب أكثر الفرق التي عندها ضغط ردود أو فرص تضيع بسبب التأخير. إذا تغيّر الاحتياج لاحقًا أشرح لك الأنسب في دقيقة.`;
+
+    default:
+      if (objectionType === "PRICE") {
+        return `العائد الحقيقي هنا ليس في الأداة نفسها بل في تقليل الفرص الضائعة وتسريع الرد على العملاء. هل الاعتراض عندكم على السعر نفسه أم على وضوح النتيجة؟`;
+      }
+      return null;
+  }
+}
+
+function isWeakModelReply(reply: string) {
+  const normalized = reply.toLowerCase();
+  return (
+    /according to|the user|looking at the history|strict rules|i need to|i should|final customer|system prompt|they said|underlying goal/.test(normalized) ||
+    /thank you for contacting|do you want to know more about our services/.test(normalized) ||
+    /شكرًا لتواصلك.*هل تريد معرفة المزيد عن خدماتنا/u.test(reply) ||
+    /[a-z]{4,}/i.test(reply) && /according|history|rules|customer|reply|services/.test(normalized) ||
+    reply.trim().length > 520
+  );
+}
+
+function finalizeAgentReply(input: {
+  rawReply: string;
+  intent: string;
+  profile: CompanyProfile;
+  message: string;
+  objectionType: string;
+}) {
+  const directReply = buildDeterministicReply({
+    intent: input.intent,
+    profile: input.profile,
+    message: input.message,
+    objectionType: input.objectionType,
+  });
+
+  if (!input.rawReply.trim()) {
+    return directReply ?? buildFallbackReply(input.profile, input.message);
+  }
+
+  if (isWeakModelReply(input.rawReply)) {
+    return directReply ?? buildFallbackReply(input.profile, input.message);
+  }
+
+  return input.rawReply.trim();
+}
+
 /* ─── Extract context from history ─── */
 function extractContextFromHistory(history: HistoryMsg[]) {
   const joined = history.filter(m => m.sender === "CUSTOMER").map(m => m.body).join(" ");
@@ -288,9 +439,25 @@ ${servicesText}
 - الرد باللغة العربية فقط.
 - يجب عدم استخدام أي اسم شركة غير الاسم المذكور أعلاه.
 `;
-  // 10. Call LLM
+  // 10. Build a stronger first reply for common customer asks, then fall back to the model.
 const messages = buildMessages(fullSystemPrompt, history, message.body, ctx.lead);
-const reply = await callLLM(messages, companyProfile);
+const deterministicReply = buildDeterministicReply({
+  intent,
+  profile: companyProfile,
+  message: message.body,
+  objectionType,
+});
+const rawReply = deterministicReply ?? await callLLM(messages, companyProfile);
+const reply = deterministicReply
+  ? deterministicReply
+  : finalizeAgentReply({
+      rawReply,
+      intent,
+      profile: companyProfile,
+      message: message.body,
+      objectionType,
+    });
+const replyProvider = deterministicReply ? "deterministic" : (process.env.AI_PROVIDER ?? "groq");
 
 // 11. Save AI reply
 await saveMessage({ conversationId: ctx.conversation.id, sender: "AI", body: reply });
@@ -354,7 +521,7 @@ await saveMessage({ conversationId: ctx.conversation.id, sender: "AI", body: rep
     knowledgeSources:       [...new Set(knowledgeResults.map(r => r.documentTitle))],
     knowledgeSourceDetails: knowledgeResults.map(r => ({ documentTitle: r.documentTitle, content: r.content.slice(0, 360), score: r.score })),
     matchedKnowledge:       knowledgeResults.map(r => `${r.documentTitle}: ${r.content.slice(0, 140)}`),
-    aiProvider:             process.env.AI_PROVIDER ?? "groq",
+    aiProvider:             replyProvider,
     toolCalls:              [],
     ctaButtons,
     scoringSignals:         scoring.signals,
