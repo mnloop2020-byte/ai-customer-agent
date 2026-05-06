@@ -34,6 +34,47 @@ export async function getConversationForClient({
   companyId: string;
   visitorSessionId?: string;
 }) {
+  // ابحث عن محادثة ESCALATED أحدث لنفس الزائر أولاً
+  if (visitorSessionId) {
+    const escalated = await prisma.conversation.findFirst({
+      where: {
+        companyId,
+        visitorSessionId,
+        status: { in: ["ESCALATED", "WAITING_CUSTOMER"] },
+      },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        lead: { include: { service: true } },
+        messages: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, sender: true, body: true, metadata: true, createdAt: true },
+        },
+        aiRuns: { orderBy: { createdAt: "desc" }, take: 1 },
+      },
+    });
+    if (escalated) {
+      return {
+        conversationId: escalated.id,
+        leadId: escalated.leadId,
+        leadScore: escalated.lead.score,
+        leadStatus: escalated.lead.status,
+        intent: escalated.lead.intent,
+        qualificationStatus: escalated.lead.qualificationStatus,
+        buyingStage: escalated.lead.buyingStage,
+        route: escalated.lead.route,
+        summary: escalated.lead.lastSummary,
+        latestAiRun: null,
+        messages: escalated.messages.map((m) => ({
+          id: m.id,
+          sender: m.sender,
+          body: m.body,
+          metadata: m.metadata,
+          createdAt: m.createdAt.toISOString(),
+        })),
+      };
+    }
+  }
+
   const conversation = await prisma.conversation.findFirst({
     where: {
       id: conversationId,

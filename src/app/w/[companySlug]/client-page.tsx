@@ -197,17 +197,14 @@ useEffect(() => {
     try {
       const vsid = typeof window !== "undefined" ? window.localStorage.getItem(visitorKey) : null;
       if (!vsid) return;
-
-      // جرّب المحادثة الحالية أولاً
       const res = await fetch(`/api/public/chat/${companySlug}?conversationId=${convId}&visitorSessionId=${vsid}`);
       if (!res.ok) return;
       const data = await res.json() as { conversation?: { messages?: Array<{ id: string; sender: string; body: string }> } };
       if (!data.conversation?.messages) return;
-
       setMessages((prev) => {
         const existingIds = new Set(prev.map((m) => m.id));
         const newMsgs = data.conversation!.messages!
-          .filter((m) => (m.sender === "HUMAN" || m.sender === "AI") && !existingIds.has(m.id))
+          .filter((m) => m.sender === "HUMAN" && !existingIds.has(m.id))
           .map((m) => ({
             id: m.id,
             role: "assistant" as const,
@@ -216,21 +213,10 @@ useEffect(() => {
           }));
         return newMsgs.length ? [...prev, ...newMsgs] : prev;
       });
-
-      // ابحث عن محادثة ESCALATED أحدث لنفس الزائر
-      const escalatedRes = await fetch(`/api/public/chat/${companySlug}/escalated?visitorSessionId=${vsid}`);
-      if (!escalatedRes.ok) return;
-      const escalatedData = await escalatedRes.json() as { conversationId?: string };
-      if (escalatedData.conversationId && escalatedData.conversationId !== convId) {
-        setConvId(escalatedData.conversationId);
-        if (typeof window !== "undefined") {
-          window.localStorage.setItem(storageKey, escalatedData.conversationId);
-        }
-      }
     } catch { /* صامت */ }
   }, 4000);
   return () => clearInterval(interval);
-}, [convId, companySlug, visitorKey, storageKey]);
+}, [convId, companySlug, visitorKey]);
 
 
   const bottomRef = useRef<HTMLDivElement>(null);
