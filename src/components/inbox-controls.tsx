@@ -3,9 +3,9 @@
 import type React from "react";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCheck, PhoneForwarded, RotateCcw, Send } from "lucide-react";
+import { Bot, CheckCheck, PhoneForwarded, RotateCcw, Send, Trash2 } from "lucide-react";
 
-type ConversationAction = "close" | "escalate" | "reopen";
+type ConversationAction = "close" | "escalate" | "reopen" | "reopen_ai";
 
 export function InboxReplyForm({ conversationId }: { conversationId: string }) {
   const router = useRouter();
@@ -74,11 +74,13 @@ export function ConversationActionButton({ action, conversationId }: { action: C
     close: "إغلاق المحادثة",
     escalate: "تحويل لمندوب",
     reopen: "إعادة فتح",
+    reopen_ai: "إعادة للذكاء الاصطناعي",
   };
   const icons: Record<ConversationAction, React.ReactNode> = {
     close: <CheckCheck size={17} aria-hidden="true" />,
     escalate: <PhoneForwarded size={17} aria-hidden="true" />,
     reopen: <RotateCcw size={17} aria-hidden="true" />,
+    reopen_ai: <Bot size={17} aria-hidden="true" />,
   };
 
   async function runAction() {
@@ -106,5 +108,106 @@ export function ConversationActionButton({ action, conversationId }: { action: C
       {icons[action]}
       {labels[action]}
     </button>
+  );
+}
+
+export function DeleteConversationButton({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [showMenu, setShowMenu] = useState(false);
+
+  async function handleDelete(type: "hide" | "permanent") {
+    setShowMenu(false);
+
+    if (type === "permanent") {
+      const confirmed = window.confirm("هل أنت متأكد من حذف المحادثة نهائيا؟ لا يمكن التراجع.");
+      if (!confirmed) return;
+    }
+
+    const response = await fetch("/api/inbox/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ conversationId, type }),
+    });
+
+    if (response.ok) {
+      startTransition(() => router.refresh());
+    }
+  }
+
+  return (
+    <div style={{ position: "relative" }}>
+      <button
+        onClick={() => setShowMenu((value) => !value)}
+        disabled={pending}
+        className="btn-secondary inline-flex h-11 items-center gap-2 rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
+        style={{ color: "#ef4444", borderColor: "#fecaca" }}
+      >
+        <Trash2 size={17} aria-hidden="true" />
+        حذف
+      </button>
+      {showMenu ? (
+        <>
+          <div
+            onClick={() => setShowMenu(false)}
+            style={{ position: "fixed", inset: 0, zIndex: 40 }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: "110%",
+              left: 0,
+              background: "#fff",
+              border: "1px solid #e4e7ed",
+              borderRadius: 10,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+              zIndex: 50,
+              minWidth: 200,
+              overflow: "hidden",
+            }}
+          >
+            <button
+              onClick={() => handleDelete("hide")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                width: "100%",
+                padding: "10px 14px",
+                fontSize: 13,
+                color: "#3d4451",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                textAlign: "right",
+              }}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              إخفاء من القائمة
+            </button>
+            <div style={{ height: 1, background: "#e4e7ed" }} />
+            <button
+              onClick={() => handleDelete("permanent")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                width: "100%",
+                padding: "10px 14px",
+                fontSize: 13,
+                color: "#ef4444",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                textAlign: "right",
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              حذف نهائي من قاعدة البيانات
+            </button>
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
