@@ -1,56 +1,146 @@
 # AI Customer Agent
 
-Professional SaaS platform for an AI customer and sales agent.
+AI-powered SaaS platform for customer conversations, lead qualification, and sales workflow automation.
 
-The first version includes a dashboard shell, SaaS-ready Prisma schema, an AI workflow module, and a test API for analyzing incoming customer messages.
+The platform helps businesses turn inbound customer messages into structured leads through AI-driven qualification, scoring, routing, follow-ups, and human handoff workflows.
 
-## Getting Started
+---
+
+## ✨ Features
+
+* AI customer chat assistant
+* Lead qualification & scoring
+* CRM-style conversations and inbox
+* Human takeover & escalation
+* Knowledge base integration
+* Company profile & service configuration
+* Automated follow-ups
+* Public customer-facing chat page
+* Dashboard for leads and conversations
+* Groq / Gemini AI provider support
+
+---
+
+## 🧠 How It Works
+
+```text
+Customer Message
+        ↓
+Intent Detection
+        ↓
+Lead Qualification
+        ↓
+Lead Scoring
+        ↓
+AI Response Generation
+        ↓
+Inbox / Human Handoff
+        ↓
+Follow-up & Sales Workflow
+```
+
+---
+
+## 🛠️ Tech Stack
+
+* Next.js 15
+* React 19
+* TypeScript
+* Prisma ORM
+* PostgreSQL
+* Zod
+* Groq API
+* Google Gemini
+
+---
+
+## 🚀 Getting Started
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start development server:
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser.
+Open:
 
-## Useful Commands
+```text
+http://localhost:3000
+```
+
+---
+
+## ⚙️ Useful Commands
 
 ```bash
 npm run lint
 npm run build
+
 npm run db:generate
 npm run db:migrate
 npm run db:push
 npm run db:studio
+
 npm run db:up
 npm run db:down
 ```
 
-## Key Files
+---
 
-- `src/app/page.tsx` - operational dashboard.
-- `src/domain/agent.ts` - AI decision workflow.
-- `src/domain/company.ts` - company knowledge profile and validation.
-- `src/domain/chat.ts` - web chat request and reply contracts.
-- `src/lib/company-profile-store.ts` - temporary local storage adapter for company settings.
-- `src/lib/ai/provider.ts` - server-side Gemini/Groq provider adapter.
-- `src/app/api/agent/analyze/route.ts` - message analysis API.
-- `src/app/api/chat/message/route.ts` - customer-facing chat reply API.
-- `src/lib/db.ts` - Prisma client helper for PostgreSQL.
-- `prisma/schema.prisma` - SaaS database model.
-- `docker-compose.yml` - local PostgreSQL service.
-- `docs/` - product, architecture, and roadmap notes.
+## 📁 Important Files
 
-## MVP Direction
+```text
+src/domain/agent.ts
+AI qualification and workflow logic
 
-This codebase is designed to grow into:
+src/lib/agent/runtime.ts
+Live AI chat runtime
 
-- Web chat and WhatsApp intake.
-- CRM for leads and conversations.
-- AI qualification, scoring, routing, and response generation.
-- Persisted Web Chat conversations.
-- Real Leads and Inbox backed by PostgreSQL.
-- Automated follow-ups.
-- Human handoff.
-- Booking, payment, and reporting integrations.
+src/lib/ai/provider.ts
+Groq/Gemini integration layer
 
-See `docs/roadmap.md` for the staged build plan.
+src/app/api/public/chat/[companySlug]
+Public customer chat API
+
+src/app/inbox
+Internal inbox and human handoff UI
+
+prisma/schema.prisma
+Database schema
+```
+
+---
+
+## 📌 Current Focus
+
+This project is currently focused on:
+
+* AI sales workflows
+* Lead management
+* Customer qualification
+* Inbox operations
+* Follow-up automation
+* Public AI customer experience
+
+---
+
+## 🔮 Roadmap
+
+* WhatsApp integration
+* Advanced automation flows
+* AI workflow unification
+* Analytics & reporting
+* Subscription & billing
+* Multi-channel integrations
+
+---
+
+## 📄 License
+
+Private project / internal development.
