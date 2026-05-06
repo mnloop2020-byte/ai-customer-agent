@@ -31,6 +31,16 @@ type HistoryMsg = { sender: string; body: string };
 
 /* ─── Intent detection ─── */
 function detectIntent(message: string): string {
+  const normalized = normalizeArabic(message);
+  const compact = normalized.replace(/\s+/g, "");
+
+  if (/مااسمك|منانت|منانتم|ماهوالنظام/.test(compact)) return "identity_question";
+  if (/ماهيخدمات|ماخدمات|وشخدمات|ايشخدمات|خدماتكم|خدماتك|ماذاتقدم|ماتقدمون/.test(compact)) return "service_inquiry";
+  if (/كمالسعر|كمسعر|كمتكلف|ماالسعر|مالسعر|الاسعار|الباقات|السعر/.test(compact)) return "ask_price";
+  if (/اريدالبدء|اريدالاشتراك|اريدالطلب|اريدالشراء|ابداالان|كيفابدا|كيفاشترك|اشترك/.test(compact)) return "booking";
+  if (/كيفيعمل|كيفتعمل|اشرح|وضح|ماالفرق/.test(compact)) return "capabilities_question";
+  if (/مرحبا|اهلا|هلا|السلام|hello|hi/.test(normalized)) return "greeting";
+
   if (/أريد\s+(البدء|الاشتراك|الطلب|الشراء)|كيف\s+(أبدأ|أشترك|أسجل)/u.test(message)) return "booking";
   if (/كم\s+(السعر|التكلفة|الثمن|يكلف|تكلف)|الأسعار|الباقات/u.test(message))           return "ask_price";
   if (/عرض\s+سعر|أحتاج\s+عرض|عرض\s+مخصص/u.test(message))                              return "ask_quote";
@@ -98,6 +108,17 @@ function findFaqAnswer(profile: CompanyProfile, message: string) {
   );
 }
 
+function isAmbiguousShortMessage(message: string) {
+  const normalized = normalizeArabic(message);
+  if (!normalized) return false;
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length > 3) return false;
+  if (normalized.length > 24) return false;
+  if (/^(مرحبا|اهلا|هلا|السلام|نعم|لا|تمام|اوكي|ok|hello|hi)$/iu.test(normalized)) return false;
+  if (/\d/.test(normalized)) return false;
+  return true;
+}
+
 function buildDeterministicReply(input: {
   intent: string;
   profile: CompanyProfile;
@@ -112,6 +133,10 @@ function buildDeterministicReply(input: {
 
   if (faq) {
     return `${faq.answer} وإذا رغبت أشرح لك الخدمة الأنسب لوضعك الحالي بشكل مختصر.`;
+  }
+
+  if (intent === "general" && isAmbiguousShortMessage(message)) {
+    return `يبدو أن رسالتك غير واضحة بالنسبة لي. هل تقصد السؤال عن الخدمات، الأسعار، أو طريقة البدء؟`;
   }
 
   switch (intent) {
@@ -943,30 +968,4 @@ function buildFallbackReply(profile: CompanyProfile, msg: string): string {
   return `شكراً لتواصلك مع ${profile.name}. هل تريد معرفة المزيد عن خدماتنا؟`;
 }
 
-/* ─── Conversation get/create ─── */
-async function getOrCreateConversation(input: {
-  companyId: string; conversationId?: string; visitorSessionId?: string;
-  customerName?: string; customerEmail?: string;
-}) {
- if (input.conversationId) {
-    const conv = await prisma.conversation.findFirst({
-      where: { id: input.conversationId, companyId: input.companyId },
-      include: { lead: { include: { service: true } } },
-    });
-    if (conv) {
-      if (conv.status === "ESCALATED" || conv.status === "WAITING_CUSTOMER") {
-        return { conversation: conv, lead: conv.lead, escalated: true };
-      }
-      return { conversation: conv, lead: conv.lead };
-    }
-  }
 
-  const lead = await prisma.lead.create({
-    include: { service: true },
-    data: { companyId: input.companyId, fullName: input.customerName || "زائر Web Chat", email: input.customerEmail, channel: "WEB_CHAT", status: "NEW", score: 0 },
-  });
-  const conversation = await prisma.conversation.create({
-    data: { companyId: input.companyId, leadId: lead.id, visitorSessionId: input.visitorSessionId, channel: "WEB_CHAT", status: "OPEN" },
-  });
-  return { conversation, lead };
-}
