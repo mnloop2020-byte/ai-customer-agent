@@ -18,6 +18,7 @@ import { getConversationHistory, saveMessage } from "@/lib/agent/memory";
 import { calculateScore }                      from "@/lib/agent/scoring";
 import { resolveRoute, buildCtaButtons, stageLabel } from "@/lib/agent/routing";
 import type { ConversationPhase } from "@/domain/agent/conversation-state";
+import { profile } from "console";
 
 const AGENT_CONTEXT_LIMIT = 12;
 
@@ -214,21 +215,12 @@ function finalizeAgentReply(input: {
   message: string;
   objectionType: string;
 }) {
-  const directReply = buildDeterministicReply({
-    intent: input.intent,
-    profile: input.profile,
-    message: input.message,
-    objectionType: input.objectionType,
-  });
-
   if (!input.rawReply.trim()) {
-    return directReply ?? buildFallbackReply(input.profile, input.message);
+    return buildFallbackReply(input.profile, input.message);
   }
-
   if (isWeakModelReply(input.rawReply)) {
-    return directReply ?? buildFallbackReply(input.profile, input.message);
+    return buildFallbackReply(input.profile, input.message);
   }
-
   return input.rawReply.trim();
 }
 
