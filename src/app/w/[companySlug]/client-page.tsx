@@ -10,6 +10,7 @@ interface Message {
   content: string;
   time: string;
   cta?: string[];
+  isHuman?: boolean;
 }
 
 type PublicChatReply = { message: string; conversationId: string };
@@ -205,11 +206,12 @@ useEffect(() => {
         const existingIds = new Set(prev.map((m) => m.id));
         const newMsgs = data.conversation!.messages!
   .filter((m) => (m.sender === "HUMAN") && !existingIds.has(m.id))
-          .map((m) => ({
+         .map((m) => ({
             id: m.id,
             role: "assistant" as const,
             content: m.body,
             time: nowTime(),
+            isHuman: true,
           }));
         return newMsgs.length ? [...prev, ...newMsgs] : prev;
       });
@@ -384,8 +386,7 @@ useEffect(() => {
             )}
             <div className="msg-col">
               <div
-                className={`msg-bubble ${msg.role === "user" ? "bubble-user" : "bubble-ai"}`}
-              >
+className={`msg-bubble ${msg.role === "user" ? "bubble-user" : msg.isHuman ? "bubble-human" : "bubble-ai"}`}              >
                 {msg.content}
                 <span className="msg-time">{msg.time}</span>
               </div>
@@ -914,8 +915,8 @@ function GlobalStyles() {
       .msg-col { display: flex; flex-direction: column; gap: 6px; max-width: 78%; }
       .msg-bubble { padding: 10px 13px; font-size: 13.5px; line-height: 1.6; position: relative; animation: msgPop 0.25s cubic-bezier(0.34,1.56,0.64,1) both; }
       .bubble-ai   { background: #fff; border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; color: var(--text-1); box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-      .bubble-user { background: linear-gradient(135deg, var(--blue) 0%, #1d4ed8 100%); border-radius: 16px 16px 4px 16px; color: #fff; box-shadow: 0 4px 12px var(--blue-glow); }
-      .msg-time { display: block; font-size: 9.5px; margin-top: 4px; opacity: 0.55; }
+.bubble-user { background: linear-gradient(135deg, var(--blue) 0%, #1d4ed8 100%); border-radius: 16px 16px 4px 16px; color: #fff; box-shadow: 0 4px 12px var(--blue-glow); }
+      .bubble-human { background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); border-radius: 16px 16px 16px 4px; color: #fff; box-shadow: 0 4px 12px rgba(124,58,237,0.3); }      .msg-time { display: block; font-size: 9.5px; margin-top: 4px; opacity: 0.55; }
       /* CTA chips */
       .cta-row { display: flex; flex-wrap: wrap; gap: 6px; }
       .cta-chip { background: var(--blue-dim); color: var(--blue); border: 1px solid #bfdbfe; border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background 120ms, border-color 120ms; white-space: nowrap; }
