@@ -46,3 +46,5 @@ dev-server*.log
 next-env.d.ts
 
 /src/generated/prisma
+
+.next-dev*.log
