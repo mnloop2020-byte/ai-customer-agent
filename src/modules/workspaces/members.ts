@@ -5,6 +5,10 @@ import { auth } from "@/modules/identity/auth";
 import { requireWorkspaceContext, toAppRole, type AppRole } from "@/modules/workspaces/context";
 import { prisma } from "@/shared/db/client";
 import { AppError } from "@/shared/errors/app-error";
+import { checkRateLimit } from "@/shared/security/rate-limit";
+
+/** Invitations a workspace may send per hour. Generous for adding staff; stops using us to send spam. */
+export const INVITES_PER_HOUR = 20;
 
 export type MemberSummary = { memberId: string; userId: string; name: string; email: string; role: AppRole };
 export type InvitationSummary = { invitationId: string; email: string; status: string; expiresAt: Date };
@@ -38,6 +42,9 @@ export async function inviteMember(headers: Headers, input: { email: string }): 
   const ctx = await requireWorkspaceContext(headers, { role: "owner" });
   const parsed = emailInput.safeParse(input);
   if (!parsed.success) throw new AppError("VALIDATION");
+
+  const limit = await checkRateLimit(`invite:${ctx.workspaceId}`, { limit: INVITES_PER_HOUR, windowSec: 3600 });
+  if (!limit.allowed) throw new AppError("RATE_LIMITED");
 
   const invitation = await call(() =>
     auth.api.createInvitation({

@@ -4,13 +4,14 @@ import { getWorkspaceContext } from "@/modules/workspaces/context";
 import {
   acceptInvitation,
   cancelInvitation,
+  INVITES_PER_HOUR,
   inviteMember,
   listInvitations,
   listMembers,
   removeMember,
 } from "@/modules/workspaces/members";
 import { prisma } from "@/shared/db/client";
-import { clearMemoryOutbox } from "@/shared/email/send";
+import { clearMemoryOutbox, getMemoryOutbox } from "@/shared/email/send";
 import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
@@ -37,6 +38,17 @@ async function ownerWithWorkspace(email = "owner@clinic.com", defaultLocale: "ar
 }
 
 describe("invitations", () => {
+  test("sending invitations is rate limited per workspace (no spam through the platform)", async () => {
+    const { owner } = await ownerWithWorkspace();
+    clearMemoryOutbox();
+    for (let i = 0; i < INVITES_PER_HOUR; i++) {
+      await inviteMember(owner.headers, { email: `person${i}@x.com` });
+    }
+    await expectAppError(inviteMember(owner.headers, { email: "one-too-many@x.com" }), "RATE_LIMITED");
+    expect(getMemoryOutbox()).toHaveLength(INVITES_PER_HOUR);
+    expect(await prisma.invitation.count({ where: { email: "one-too-many@x.com" } })).toBe(0);
+  });
+
   test("owner invites, invitee accepts and becomes staff in that workspace", async () => {
     const { owner, workspace } = await ownerWithWorkspace();
     const { invitationId } = await inviteMember(owner.headers, { email: "ahmed@clinic.com" });
