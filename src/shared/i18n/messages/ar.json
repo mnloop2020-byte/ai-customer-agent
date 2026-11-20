@@ -215,5 +215,117 @@
     "duplicate": "هذا العميل مسجّل من قبل بنفس الرقم أو البريد.",
     "openExisting": "افتح ملفه",
     "invalid": "تحقق من الاسم، ومن صحة الرقم أو البريد."
+  },
+  "customer": {
+    "added": "أُضيف {when}",
+    "phone": "الجوال",
+    "email": "البريد",
+    "assignee": "المسؤول",
+    "unassigned": "بدون مسؤول",
+    "consent": {
+      "GRANTED": "موافق على الرسائل",
+      "REVOKED": "سحب موافقته على الرسائل",
+      "NONE": "لم يوافق على الرسائل",
+      "grant": "سجّل موافقته",
+      "revoke": "سحب الموافقة"
+    },
+    "conversation": "المحادثة",
+    "conversationSoon": "تتوفر بعد ربط واتساب",
+    "call": "اتصال",
+    "edit": "تعديل",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "editTitle": "تعديل بيانات العميل",
+    "notFoundTitle": "العميل غير موجود",
+    "notFoundBody": "ربما حُذف، أو أن الرابط لا يخص منشأتك.",
+    "backToList": "العودة إلى العملاء",
+    "nextStep": {
+      "label": "الخطوة التالية:",
+      "done": "تم",
+      "add": "أضف خطوة تالية",
+      "text": "ماذا يجب أن يحدث؟",
+      "due": "متى؟",
+      "save": "حفظ الخطوة",
+      "none": "لا توجد خطوة تالية لهذا العميل."
+    },
+    "lead": {
+      "title": "الاهتمام الحالي",
+      "none": "لا يوجد اهتمام مفتوح.",
+      "open": "افتح اهتماماً",
+      "openNew": "افتح اهتماماً جديداً",
+      "name": "ماذا يريد؟",
+      "value": "القيمة المتوقعة",
+      "expectedCloseLabel": "تاريخ الإغلاق المتوقع",
+      "expectedClose": "الإغلاق المتوقع: {date}",
+      "qualify": "مؤهل",
+      "won": "تمت الصفقة",
+      "lost": "خسرناه",
+      "lostReason": "سبب الخسارة",
+      "confirmLost": "تأكيد الخسارة",
+      "closedOn": "أُغلق {date}",
+      "lostBecause": "السبب: {reason}",
+      "noValue": "بدون قيمة"
+    },
+    "appointment": {
+      "title": "طلب موعد",
+      "none": "لا توجد طلبات مواعيد لهذا العميل.",
+      "new": "سجّل طلب موعد",
+      "service": "الخدمة",
+      "preferredTime": "الوقت المفضل",
+      "preferredTimeHint": "كما قالها العميل، مثل: الأحد مساءً",
+      "requested": "الوقت المفضل: {time} · طلبه {who} {when}",
+      "agent": "الوكيل",
+      "staff": "الفريق",
+      "confirm": "تأكيد الموعد",
+      "confirmFor": "تاريخ ووقت الموعد",
+      "decline": "اعتذار",
+      "declineReason": "سبب الاعتذار (اختياري)",
+      "confirmedFor": "الموعد: {date}",
+      "status": {
+        "PENDING": "بانتظار التأكيد",
+        "CONFIRMED": "مؤكد",
+        "DECLINED": "تم الاعتذار",
+        "CANCELLED": "ملغى"
+      }
+    },
+    "facts": {
+      "title": "ما عرفناه عنه",
+      "needLead": "افتح اهتماماً أولاً لتسجيل ما عرفناه عنه.",
+      "empty": "لم نعرف شيئاً بعد.",
+      "fromAgent": "✦ من الوكيل · {date}",
+      "byStaff": "✎ {name} · {date}",
+      "team": "الفريق",
+      "choose": "اختر…"
+    },
+    "notes": {
+      "title": "ملاحظات الفريق",
+      "placeholder": "أضف ملاحظة…",
+      "add": "إضافة",
+      "empty": "لا توجد ملاحظات بعد.",
+      "formerMember": "عضو سابق",
+      "delete": "حذف",
+      "confirmDelete": "حذف هذه الملاحظة؟"
+    },
+    "timeline": {
+      "title": "السجل",
+      "agent": "الوكيل",
+      "system": "النظام"
+    }
+  },
+  "activity": {
+    "CONTACT_CREATED": "أُضيف العميل",
+    "CONTACT_UPDATED": "عُدّلت بيانات العميل",
+    "LEAD_OPENED": "فُتح اهتمام جديد",
+    "LEAD_STATUS_CHANGED": "أصبح الاهتمام: {to}",
+    "LEAD_VALUE_CHANGED": "تغيّرت قيمة الاهتمام",
+    "DETAILS_UPDATED": "تحدّث ما عرفناه عنه",
+    "APPOINTMENT_REQUESTED": "طُلب موعد",
+    "APPOINTMENT_CONFIRMED": "تأكد الموعد: {when}",
+    "APPOINTMENT_DECLINED": "اعتُذر عن الموعد",
+    "NOTE_ADDED": "أُضيفت ملاحظة",
+    "ASSIGNEE_CHANGED": "تغيّر المسؤول",
+    "NEXT_STEP_SET": "حُدّدت الخطوة التالية",
+    "NEXT_STEP_DONE": "أُنجزت الخطوة التالية",
+    "CONSENT_CHANGED": "{status, select, GRANTED {وافق على الرسائل التسويقية} other {سحب الموافقة على الرسائل التسويقية}}"
   }
 }

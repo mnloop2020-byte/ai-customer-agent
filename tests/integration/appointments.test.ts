@@ -52,7 +52,7 @@ describe("createAppointmentRequest", () => {
 
     const row = await prisma.appointmentRequest.findUniqueOrThrow({ where: { id: requestId } });
     expect([row.status, row.source, row.leadId, row.service]).toEqual(["PENDING", "AGENT", leadId, "تنظيف أسنان"]);
-    expect((await getContact(headers, contactId)).latestAppointment?.id).toBe(requestId);
+    expect((await getContact(headers, contactId)).latestAppointment).toMatchObject({ id: requestId, source: "AGENT", status: "PENDING" });
 
     const entry = (await listActivity(headers, contactId)).find((e) => e.type === "APPOINTMENT_REQUESTED")!;
     expect([entry.actorType, entry.data]).toEqual(["AI", { appointmentId: requestId }]);

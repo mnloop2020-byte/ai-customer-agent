@@ -215,5 +215,117 @@
     "duplicate": "This customer already exists with the same number or email.",
     "openExisting": "Open their profile",
     "invalid": "Check the name, and that the number or email is valid."
+  },
+  "customer": {
+    "added": "Added {when}",
+    "phone": "Phone",
+    "email": "Email",
+    "assignee": "Assigned to",
+    "unassigned": "Unassigned",
+    "consent": {
+      "GRANTED": "Agreed to marketing",
+      "REVOKED": "Withdrew marketing consent",
+      "NONE": "No marketing consent",
+      "grant": "Record consent",
+      "revoke": "Withdraw consent"
+    },
+    "conversation": "Conversation",
+    "conversationSoon": "Available once WhatsApp is connected",
+    "call": "Call",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "editTitle": "Edit customer details",
+    "notFoundTitle": "Customer not found",
+    "notFoundBody": "It may have been deleted, or the link belongs to another workspace.",
+    "backToList": "Back to customers",
+    "nextStep": {
+      "label": "Next step:",
+      "done": "Done",
+      "add": "Add a next step",
+      "text": "What needs to happen?",
+      "due": "When?",
+      "save": "Save step",
+      "none": "No next step for this customer."
+    },
+    "lead": {
+      "title": "Current interest",
+      "none": "No open interest.",
+      "open": "Open an interest",
+      "openNew": "Open a new interest",
+      "name": "What do they want?",
+      "value": "Expected value",
+      "expectedCloseLabel": "Expected close date",
+      "expectedClose": "Expected to close: {date}",
+      "qualify": "Qualified",
+      "won": "Won",
+      "lost": "Lost",
+      "lostReason": "Why was it lost?",
+      "confirmLost": "Mark as lost",
+      "closedOn": "Closed {date}",
+      "lostBecause": "Reason: {reason}",
+      "noValue": "No value"
+    },
+    "appointment": {
+      "title": "Appointment request",
+      "none": "No appointment requests for this customer.",
+      "new": "Record a request",
+      "service": "Service",
+      "preferredTime": "Preferred time",
+      "preferredTimeHint": "As the customer said it, e.g. Sunday evening",
+      "requested": "Preferred: {time} · requested by {who} {when}",
+      "agent": "the agent",
+      "staff": "staff",
+      "confirm": "Confirm",
+      "confirmFor": "Appointment date and time",
+      "decline": "Decline",
+      "declineReason": "Reason (optional)",
+      "confirmedFor": "On {date}",
+      "status": {
+        "PENDING": "Waiting for confirmation",
+        "CONFIRMED": "Confirmed",
+        "DECLINED": "Declined",
+        "CANCELLED": "Cancelled"
+      }
+    },
+    "facts": {
+      "title": "What we know",
+      "needLead": "Open an interest first to record what you know.",
+      "empty": "Nothing known yet.",
+      "fromAgent": "✦ From the agent · {date}",
+      "byStaff": "✎ {name} · {date}",
+      "team": "Staff",
+      "choose": "Choose…"
+    },
+    "notes": {
+      "title": "Team notes",
+      "placeholder": "Add a note…",
+      "add": "Add",
+      "empty": "No notes yet.",
+      "formerMember": "Former member",
+      "delete": "Delete",
+      "confirmDelete": "Delete this note?"
+    },
+    "timeline": {
+      "title": "Activity",
+      "agent": "The agent",
+      "system": "System"
+    }
+  },
+  "activity": {
+    "CONTACT_CREATED": "Customer added",
+    "CONTACT_UPDATED": "Customer details updated",
+    "LEAD_OPENED": "New interest opened",
+    "LEAD_STATUS_CHANGED": "Interest is now: {to}",
+    "LEAD_VALUE_CHANGED": "Interest value changed",
+    "DETAILS_UPDATED": "What we know was updated",
+    "APPOINTMENT_REQUESTED": "Appointment requested",
+    "APPOINTMENT_CONFIRMED": "Appointment confirmed: {when}",
+    "APPOINTMENT_DECLINED": "Appointment declined",
+    "NOTE_ADDED": "Note added",
+    "ASSIGNEE_CHANGED": "Assignee changed",
+    "NEXT_STEP_SET": "Next step set",
+    "NEXT_STEP_DONE": "Next step done",
+    "CONSENT_CHANGED": "{status, select, GRANTED {Agreed to marketing messages} other {Withdrew marketing consent}}"
   }
 }

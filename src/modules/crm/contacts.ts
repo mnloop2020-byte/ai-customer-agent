@@ -5,6 +5,7 @@ import {
   type IdentityKind,
   type IdentitySource,
   type LeadStatus,
+  type RecordSource,
 } from "@/generated/prisma/client";
 import { activityOf, recordActivity, type ActivityEntry, type Tx } from "@/modules/crm/activity";
 import { currentConsent, recordConsentInTx, type CurrentConsent } from "@/modules/crm/consent";
@@ -65,6 +66,7 @@ export type ContactDetail = {
     service: string;
     preferredTimeText: string;
     status: AppointmentStatus;
+    source: RecordSource;
     confirmedFor: Date | null;
     createdAt: Date;
   } | null;
@@ -501,6 +503,7 @@ export async function getContact(headers: Headers, contactId: string): Promise<C
           service: appointment.service,
           preferredTimeText: appointment.preferredTimeText,
           status: appointment.status,
+          source: appointment.source,
           confirmedFor: appointment.confirmedFor,
           createdAt: appointment.createdAt,
         }

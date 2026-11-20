@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import { getWorkspaceProfile } from "@/modules/crm/workspace-template";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { getWorkspaceContext, requireWorkspaceContext } from "@/modules/workspaces/context";
 import { prisma } from "@/shared/db/client";
@@ -119,5 +120,14 @@ describe("workspace context", () => {
     await prisma.member.deleteMany({ where: { organizationId: ws.id } });
     expect(await getWorkspaceContext(headers)).toBeNull();
     await expectAppError(requireWorkspaceContext(headers), "NOT_FOUND");
+  });
+});
+
+describe("getWorkspaceProfile", () => {
+  test("returns the active workspace's template, country and time zone", async () => {
+    const { headers } = await signUpVerified("o@x.com");
+    await createWorkspace(headers, { name: "Klinik", template: "CLINIC", country: "TR", timezone: "Europe/Istanbul" });
+    const ctx = await requireWorkspaceContext(headers);
+    expect(await getWorkspaceProfile(ctx)).toEqual({ template: "CLINIC", country: "TR", timeZone: "Europe/Istanbul" });
   });
 });
