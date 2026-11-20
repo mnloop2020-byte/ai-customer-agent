@@ -1,4 +1,12 @@
 {
+  "app": {
+    "name": "Customer Agent"
+  },
+  "language": {
+    "label": "Language",
+    "ar": "العربية",
+    "en": "English"
+  },
   "emails": {
     "signature": "The Customer Agent team",
     "ignore": "If you didn't request this, you can ignore this email.",

@@ -2,9 +2,11 @@
 
 
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 
-const nextConfig: NextConfig = {
-  /* config options here */
-};
+// Translations: the request config decides the language per request (no locale in the URL).
+const withNextIntl = createNextIntlPlugin("./src/shared/i18n/request.ts");
 
-export default nextConfig;
+const nextConfig: NextConfig = {};
+
+export default withNextIntl(nextConfig);

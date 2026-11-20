@@ -1,15 +1,23 @@
 import type { Metadata } from "next";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
+import { directionOf, isLocale, DEFAULT_LOCALE } from "@/shared/i18n/config";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "AI Customer Agent",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("app");
+  return { title: t("name") };
+}
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // Locale and direction become dynamic in Task 12 (i18n).
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const resolved = await getLocale();
+  const locale = isLocale(resolved) ? resolved : DEFAULT_LOCALE;
+
   return (
-    <html lang="ar" dir="rtl">
-      <body>{children}</body>
+    <html lang={locale} dir={directionOf(locale)}>
+      <body>
+        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+      </body>
     </html>
   );
 }

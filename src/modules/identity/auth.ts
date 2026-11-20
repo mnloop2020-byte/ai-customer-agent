@@ -6,7 +6,8 @@ import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { sendEmail } from "@/shared/email/send";
 import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
-import { DEFAULT_LOCALE, isLocale, type Locale } from "@/shared/i18n/config";
+import { z } from "zod";
+import { DEFAULT_LOCALE, isLocale, SUPPORTED_LOCALES, type Locale } from "@/shared/i18n/config";
 import { redis } from "@/shared/redis/client";
 
 /** Better Auth's callback user type omits our additional `locale` field, so read it defensively. */
@@ -28,7 +29,14 @@ export const auth = betterAuth({
 
   user: {
     additionalFields: {
-      locale: { type: "string", required: false, defaultValue: DEFAULT_LOCALE, input: false },
+      // Settable only to a supported language (validated), so Better Auth's update-user keeps caches fresh.
+      locale: {
+        type: "string",
+        required: false,
+        defaultValue: DEFAULT_LOCALE,
+        input: true,
+        validator: { input: z.enum(SUPPORTED_LOCALES) },
+      },
     },
   },
 
