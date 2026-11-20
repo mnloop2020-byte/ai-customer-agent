@@ -207,13 +207,8 @@ export async function createContact(
   ];
   return withIdentityRace(ctx, identities, () =>
     scopedDb(ctx).$transaction(async (tx) => {
-      // Check identities before creating anything, so a duplicate leaves no trace.
-      for (const { kind, value } of identities) {
-        if (!value) continue;
-        const existing = await tx.contactIdentity.findFirst({ where: { kind, value }, select: { contactId: true } });
-        if (existing) throw new AppError("CONFLICT", existing.contactId);
-      }
-
+      // No "already exists?" read: the unique identity index is the single judge. A duplicate fails the
+      // insert (P2002), the whole transaction rolls back, and withIdentityRace turns it into CONFLICT.
       const contact = await tx.contact.create({
         data: {
           workspaceId: ctx.workspaceId,
@@ -225,7 +220,10 @@ export async function createContact(
         select: { id: true },
       });
       for (const { kind, value } of identities) {
-        if (value) await claimIdentity(tx, ctx, contact.id, kind, value);
+        if (!value) continue;
+        await tx.contactIdentity.create({
+          data: { workspaceId: ctx.workspaceId, contactId: contact.id, kind, value, source: "MANUAL" },
+        });
       }
       await recordActivity(tx, { contactId: contact.id, type: "CONTACT_CREATED", actor: actorOf(ctx) });
       if (data.marketingConsent) await recordConsentInTx(tx, ctx, contact.id, "GRANTED", "MANUAL");
