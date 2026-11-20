@@ -1,6 +1,9 @@
 "use client";
 
+import { organizationClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
-/** Browser-side auth client used by sign-in/up forms. Workspace (organization) client is added in Task 8. */
-export const authClient = createAuthClient();
+/** Browser-side auth client used by sign-in/up forms and the workspace switcher. */
+export const authClient = createAuthClient({
+  plugins: [organizationClient()],
+});

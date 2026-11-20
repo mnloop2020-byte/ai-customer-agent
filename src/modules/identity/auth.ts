@@ -1,10 +1,11 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { organization } from "better-auth/plugins";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { sendEmail } from "@/shared/email/send";
-import { resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
+import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/shared/i18n/config";
 import { redis } from "@/shared/redis/client";
 
@@ -14,9 +15,11 @@ function localeOf(user: object): Locale {
   return isLocale(locale) ? locale : DEFAULT_LOCALE;
 }
 
+const SEVEN_DAYS_IN_SECONDS = 7 * 24 * 60 * 60;
+
 /**
- * Better Auth server instance: identity, sessions, verification, password reset, rate limits.
- * Workspaces (organization plugin) are added in src/modules/workspaces (Task 8).
+ * Better Auth server instance: identity, sessions, verification, password reset, rate limits,
+ * and workspaces (the organization plugin). Call it through src/modules/* functions, not from UI code.
  */
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
@@ -86,5 +89,30 @@ export const auth = betterAuth({
     ipAddress: { ipAddressHeaders: env.TRUST_PROXY ? ["x-forwarded-for", "x-real-ip"] : [] },
   },
 
-  plugins: [nextCookies()], // must stay last
+  plugins: [
+    // Workspaces. Better Auth roles: "owner" = app owner, "member" = app staff. "admin" is never assigned.
+    organization({
+      creatorRole: "owner",
+      invitationExpiresIn: SEVEN_DAYS_IN_SECONDS,
+      cancelPendingInvitationsOnReInvite: true,
+      schema: {
+        organization: {
+          additionalFields: {
+            country: { type: "string", required: false, defaultValue: "SA" },
+            timezone: { type: "string", required: false, defaultValue: "Asia/Riyadh" },
+            defaultLocale: { type: "string", required: false, defaultValue: DEFAULT_LOCALE },
+          },
+        },
+      },
+      sendInvitationEmail: async ({ email, organization: workspace, invitation, inviter }) => {
+        const locale = localeOf({ locale: (workspace as { defaultLocale?: unknown }).defaultLocale });
+        const url = `${env.BETTER_AUTH_URL}/invite/${invitation.id}`;
+        await sendEmail({
+          to: email,
+          ...invitationTemplate(locale, { workspaceName: workspace.name, inviterName: inviter.user.name, url }),
+        });
+      },
+    }),
+    nextCookies(), // must stay last
+  ],
 });
