@@ -86,27 +86,27 @@ model Verification {
 // ──────────────────── Better Auth: organization plugin (= Workspace) ────────────────────
 
 model Organization {
-  id            String   @id
+  id            String            @id
   name          String
-  slug          String   @unique
+  slug          String            @unique
   logo          String?
   metadata      String?
-  country       String   @default("SA")
-  timezone      String   @default("Asia/Riyadh")
-  defaultLocale String   @default("ar")
+  country       String            @default("SA")
+  timezone      String            @default("Asia/Riyadh")
+  defaultLocale String            @default("ar")
   template      WorkspaceTemplate @default(GENERAL) // business type; see src/modules/crm/templates.ts
-  createdAt     DateTime @default(now())
+  createdAt     DateTime          @default(now())
 
-  members             Member[]
-  invitations         Invitation[]
-  auditLogs           AuditLog[]
-  contacts            Contact[]
-  contactIdentities   ContactIdentity[]
-  leads               Lead[]
-  appointmentRequests AppointmentRequest[]
-  contactNotes        ContactNote[]
-  contactConsents     ContactConsent[]
-  contactActivities   ContactActivity[]
+  members                   Member[]
+  invitations               Invitation[]
+  auditLogs                 AuditLog[]
+  tenantContacts            Contact[]
+  tenantContactIdentities   ContactIdentity[]
+  tenantLeads               Lead[]
+  tenantAppointmentRequests AppointmentRequest[]
+  tenantContactNotes        ContactNote[]
+  tenantContactConsents     ContactConsent[]
+  tenantContactActivities   ContactActivity[]
 
   @@map("organization")
 }

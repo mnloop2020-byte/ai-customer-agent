@@ -1,11 +1,11 @@
 import type { ActivityType, Prisma } from "@/generated/prisma/client";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
-import { scopedDb } from "@/shared/db/scoped";
+import { scopedDb, type ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
+import type { WorkspaceContext } from "@/modules/workspaces/context";
 
-type ScopedDb = ReturnType<typeof scopedDb>;
-/** The transaction client of `scopedDb(ctx).$transaction(async (tx) => …)`: still confined to the workspace. */
-export type Tx = Omit<ScopedDb, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
+/** A scoped transaction client (see ScopedTx). */
+export type Tx = ScopedTx;
 
 /** Flat values only: ids, statuses, field keys, amounts. Never names, phones, emails or note text. */
 export type ActivityData = Record<string, string | number | boolean | null>;
@@ -53,11 +53,18 @@ export async function listActivity(
   opts?: { take?: number },
 ): Promise<ActivityEntry[]> {
   const ctx = await requireWorkspaceContext(headers);
-  const db = scopedDb(ctx);
-
-  const contact = await db.contact.findFirst({ where: { id: contactId }, select: { id: true } });
+  const contact = await scopedDb(ctx).contact.findFirst({ where: { id: contactId }, select: { id: true } });
   if (!contact) throw new AppError("NOT_FOUND");
+  return activityOf(ctx, contactId, opts);
+}
 
+/** The timeline of a contact already known to belong to ctx's workspace (used by getContact). */
+export async function activityOf(
+  ctx: WorkspaceContext,
+  contactId: string,
+  opts?: { take?: number },
+): Promise<ActivityEntry[]> {
+  const db = scopedDb(ctx);
   const rows = await db.contactActivity.findMany({
     where: { contactId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],

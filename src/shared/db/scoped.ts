@@ -23,13 +23,13 @@ export const TENANT_MODELS = [
 export const TENANT_RELATIONS = [
   // Organization →
   "auditLogs",
-  "contacts",
-  "contactIdentities",
-  "leads",
-  "appointmentRequests",
-  "contactNotes",
-  "contactConsents",
-  "contactActivities",
+  "tenantContacts",
+  "tenantContactIdentities",
+  "tenantLeads",
+  "tenantAppointmentRequests",
+  "tenantContactNotes",
+  "tenantContactConsents",
+  "tenantContactActivities",
   // Member →
   "assignedContacts",
   "decidedAppointments",
@@ -156,3 +156,7 @@ export function scopedDb(scope: WorkspaceScope) {
     },
   });
 }
+
+type ScopedDb = ReturnType<typeof scopedDb>;
+/** The client inside `scopedDb(ctx).$transaction(async (tx) => …)`: still confined to the workspace. */
+export type ScopedTx = Omit<ScopedDb, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
