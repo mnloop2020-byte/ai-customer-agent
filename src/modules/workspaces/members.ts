@@ -130,6 +130,30 @@ export async function removeMember(headers: Headers, memberId: string): Promise<
   });
 }
 
+export type InvitationPreview =
+  | { state: "pending"; workspaceName: string; inviterName: string; email: string }
+  | { state: "unavailable" };
+
+/**
+ * What the invitation page may show to whoever holds the link (the id is an unguessable secret
+ * sent only to the invited email). Expired, cancelled, used or unknown invitations reveal nothing.
+ */
+export async function getInvitationPreview(invitationId: string): Promise<InvitationPreview> {
+  const invitation = await prisma.invitation.findUnique({
+    where: { id: invitationId },
+    include: { organization: { select: { name: true } }, inviter: { select: { name: true } } },
+  });
+  if (!invitation || invitation.status !== "pending" || invitation.expiresAt < new Date()) {
+    return { state: "unavailable" };
+  }
+  return {
+    state: "pending",
+    workspaceName: invitation.organization.name,
+    inviterName: invitation.inviter.name,
+    email: invitation.email,
+  };
+}
+
 /**
  * For the invitee: must be signed in with the invited email. Joins as staff and makes the workspace active.
  * Expired, cancelled or unknown invitations are NOT_FOUND; a different signed-in email is FORBIDDEN.

@@ -6,7 +6,7 @@ import { clearMemoryOutbox } from "@/shared/email/send";
 import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase } from "../setup/db";
-import { signUpVerified } from "../helpers/auth";
+import { signIn, signUpVerified } from "../helpers/auth";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -89,6 +89,13 @@ describe("workspace context", () => {
     await prisma.member.updateMany({ where: { organizationId: ws.id }, data: { role: "member" } });
     await expect(requireWorkspaceContext(ownerHeaders)).resolves.toMatchObject({ role: "staff" });
     await expectAppError(requireWorkspaceContext(ownerHeaders, { role: "owner" }), "FORBIDDEN");
+  });
+
+  test("signing in again restores the user's workspace (new sessions start with an active workspace)", async () => {
+    const { userId, headers } = await signUpVerified("returning@x.com");
+    const ws = await createWorkspace(headers, { name: "Returning" });
+    const fresh = await signIn("returning@x.com");
+    expect(await getWorkspaceContext(fresh)).toEqual({ userId, workspaceId: ws.id, role: "owner" });
   });
 
   test("a member removed from the workspace loses access immediately", async () => {

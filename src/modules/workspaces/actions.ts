@@ -1,17 +1,60 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { createWorkspace } from "@/modules/workspaces/create-workspace";
+import { acceptInvitation, cancelInvitation, inviteMember, removeMember } from "@/modules/workspaces/members";
+import { timezoneOf } from "@/modules/workspaces/regions";
 import { switchWorkspace } from "@/modules/workspaces/switch";
 import { AppError, type AppErrorCode } from "@/shared/errors/app-error";
+import { logger } from "@/shared/logging/logger";
 
 export type ActionResult = { ok: true } | { ok: false; code: AppErrorCode | "INTERNAL" };
 
-/** Server action for the workspace switcher. Membership is checked by switchWorkspace. */
-export async function switchWorkspaceAction(workspaceId: string): Promise<ActionResult> {
+/** Runs a module function and converts the outcome into a serializable result the form can translate. */
+async function run(fn: () => Promise<unknown>): Promise<ActionResult> {
   try {
-    await switchWorkspace(await headers(), workspaceId);
+    await fn();
     return { ok: true };
   } catch (error) {
-    return { ok: false, code: error instanceof AppError ? error.code : "INTERNAL" };
+    if (error instanceof AppError) return { ok: false, code: error.code };
+    logger.error({ err: error }, "server action failed");
+    return { ok: false, code: "INTERNAL" };
   }
+}
+
+export async function switchWorkspaceAction(workspaceId: string): Promise<ActionResult> {
+  return run(async () => switchWorkspace(await headers(), workspaceId));
+}
+
+export async function createWorkspaceAction(input: {
+  name: string;
+  country: string;
+  defaultLocale: "ar" | "en";
+}): Promise<ActionResult> {
+  return run(async () =>
+    createWorkspace(await headers(), { ...input, timezone: timezoneOf(input.country) }),
+  );
+}
+
+export async function inviteMemberAction(email: string): Promise<ActionResult> {
+  const result = await run(async () => inviteMember(await headers(), { email }));
+  revalidatePath("/settings/members");
+  return result;
+}
+
+export async function cancelInvitationAction(invitationId: string): Promise<ActionResult> {
+  const result = await run(async () => cancelInvitation(await headers(), invitationId));
+  revalidatePath("/settings/members");
+  return result;
+}
+
+export async function removeMemberAction(memberId: string): Promise<ActionResult> {
+  const result = await run(async () => removeMember(await headers(), memberId));
+  revalidatePath("/settings/members");
+  return result;
+}
+
+export async function acceptInvitationAction(invitationId: string): Promise<ActionResult> {
+  return run(async () => acceptInvitation(await headers(), invitationId));
 }

@@ -79,6 +79,24 @@ export const auth = betterAuth({
   },
   session: { storeSessionInDatabase: true },
 
+  databaseHooks: {
+    session: {
+      create: {
+        // A new session (sign-in, verification link) starts in the user's most recently joined workspace,
+        // so returning users land on their dashboard instead of the "create workspace" screen.
+        before: async (session) => {
+          const membership = await prisma.member.findFirst({
+            where: { userId: session.userId },
+            orderBy: { createdAt: "desc" },
+            select: { organizationId: true },
+          });
+          if (!membership) return;
+          return { data: { ...session, activeOrganizationId: membership.organizationId } };
+        },
+      },
+    },
+  },
+
   rateLimit: {
     enabled: true,
     storage: "secondary-storage",
