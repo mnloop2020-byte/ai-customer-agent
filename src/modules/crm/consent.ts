@@ -1,8 +1,10 @@
+import { z } from "zod";
 import type { ConsentStatus, IdentitySource } from "@/generated/prisma/client";
 import { recordAuditInTx } from "@/modules/audit/record";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
-import type { WorkspaceContext } from "@/modules/workspaces/context";
+import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb } from "@/shared/db/scoped";
+import { AppError } from "@/shared/errors/app-error";
 
 export type CurrentConsent = { status: ConsentStatus | "NONE"; at?: Date; source?: IdentitySource };
 
@@ -38,6 +40,32 @@ export async function recordConsentInTx(
     entityType: "Contact",
     entityId: contactId,
     metadata: { status, source },
+  });
+}
+
+const consentInput = z.object({
+  status: z.enum(["GRANTED", "REVOKED"]),
+  source: z.enum(["MANUAL", "WHATSAPP", "WEB_CHAT"]),
+});
+
+/**
+ * Records that a customer granted or withdrew marketing consent. Every change is a new row
+ * (proof of when and how, for PDPL); the latest row is the current state.
+ */
+export async function recordConsent(
+  headers: Headers,
+  contactId: string,
+  status: "GRANTED" | "REVOKED",
+  source: "MANUAL" | "WHATSAPP" | "WEB_CHAT",
+): Promise<void> {
+  const ctx = await requireWorkspaceContext(headers);
+  const parsed = consentInput.safeParse({ status, source });
+  if (!parsed.success) throw new AppError("VALIDATION");
+
+  await scopedDb(ctx).$transaction(async (tx) => {
+    const contact = await tx.contact.findFirst({ where: { id: contactId }, select: { id: true } });
+    if (!contact) throw new AppError("NOT_FOUND");
+    await recordConsentInTx(tx, ctx, contactId, parsed.data.status, parsed.data.source);
   });
 }
 
