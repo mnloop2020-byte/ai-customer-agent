@@ -1,3 +1,6 @@
+
+// protect the agent from making offers or trying to close the deal before the customer is ready,
+//  which can lead to a negative experience and reduce the chances of conversion. This module evaluates key factors such as the customer's message volume, team size, whether the problem has been confirmed, whether the value has been explained, and any identified priorities to determine whether it is appropriate for the agent to present an offer or discuss pricing and demos. It also provides guidance on what the next best action for the agent should be based on the current state of the conversation and the customer's context.
 import type { CustomerContext } from "@/domain/agent/customer-context";
 import type { ConversationPhase } from "@/domain/agent/conversation-state";
 import { questionForAction, resolveQuestionFlow, type QuestionFlowAction } from "@/domain/agent/question-flow";

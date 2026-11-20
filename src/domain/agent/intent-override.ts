@@ -1,3 +1,5 @@
+
+
 import type { CustomerContext, CustomerFact } from "@/domain/agent/customer-context";
 
 export type ClarificationFactType =

@@ -1,3 +1,10 @@
+
+
+// this file linking all the different modules in the agent domain together to analyze the incoming message and produce a comprehensive decision object that guides the agent's next action. It takes into account various factors such as the customer's intent, conversation history, lead profile, objections, and more to determine the best route for the conversation, whether it's providing a direct answer, asking qualifying questions, presenting an offer, or escalating to a human agent. The decision object includes detailed information about the reasoning behind the chosen action, any recommended offers, follow-up plans, and a response contract that outlines how the agent should respond to the customer in a way that is both effective and aligned with the overall sales strategy.
+
+
+
+
 import { z } from "zod";
 import { CompanyProfile, companyProfileSchema, defaultCompanyProfile } from "@/domain/company";
 import { buildAntiRepetitionMemory, pickNextUnaskedField, type AntiRepetitionMemory } from "@/domain/agent/anti-repetition";

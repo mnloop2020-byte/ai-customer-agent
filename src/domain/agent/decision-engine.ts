@@ -1,3 +1,8 @@
+
+//  make decisions about the best next action for the agent to take based on the current route and any applicable offer guards.
+//  This module evaluates the agent's planned route and next action in light of any restrictions or allowances defined in the offer guard, ensuring that the agent's behavior aligns with the overall sales strategy and maximizes the chances of conversion while maintaining a positive customer experience.
+
+
 import type { AgentDecision, AgentNextAction } from "@/domain/agent";
 import type { OfferGuard } from "@/domain/agent/offer-guard";
 

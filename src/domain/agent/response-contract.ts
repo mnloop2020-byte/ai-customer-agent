@@ -1,3 +1,6 @@
+// control the agent's response based on the customer's message, intent, conversation stage, and other relevant factors to ensure that the agent's behavior aligns with the overall sales strategy and provides a positive customer experience. This module defines a contract for the agent's response that specifies what requirements must be met, what actions are allowed or forbidden, and what the overall goal of the response should be. The contract is built dynamically based on the input factors and serves as a guideline for how the agent should generate its reply to best serve the customer's needs while advancing the sales process effectively.
+
+
 export type ResponseContractRoute =
   | "DIRECT_ANSWER"
   | "QUALIFICATION"

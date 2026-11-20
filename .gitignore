@@ -1,3 +1,5 @@
+# determine which files and directories should be ignored by Git when committing changes to the repository. This helps to keep the repository clean and free of unnecessary files, such as dependencies, build artifacts, environment variables, and log files, that do not need to be tracked in version control. By specifying these patterns in the .gitignore file, developers can ensure that only relevant source code and configuration files are included in commits, making it easier to manage the codebase and collaborate with other team members.
+
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies

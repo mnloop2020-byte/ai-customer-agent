@@ -1,3 +1,5 @@
+// test if the agent's decision to persuade, offer, ask more questions, handoff to human, or disqualify is supported by a high level of confidence based on the available information. This module evaluates the confidence level of the agent's decision by analyzing key factors such as message volume, team size, problem confirmation, and missing information. The output includes a confidence score, a reason for that score, and guidance on whether the agent should ask more questions instead of trying to persuade or offer a solution.
+
 import type { AgentDecision } from "@/domain/agent";
 
 export type ConfidenceLevel = "LOW" | "MEDIUM" | "HIGH";

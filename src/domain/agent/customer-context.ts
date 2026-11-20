@@ -1,3 +1,9 @@
+// save and analyze key information about the customer and the conversation to enable personalized and context-aware interactions. 
+// This module extracts relevant facts from the conversation history, such as message volume, team size, pain points, objections, and conversation phase, and uses that information to build a comprehensive customer context. It also generates a personalization strategy that guides how the agent should tailor its responses and actions based on the customer's specific situation and needs.
+
+
+
+
 import type { ConversationPhase } from "@/domain/agent/conversation-state";
 import type { ObjectionType } from "@/domain/agent/objection-engine";
 import type { AgentStageMemory } from "@/domain/agent/stage-memory";

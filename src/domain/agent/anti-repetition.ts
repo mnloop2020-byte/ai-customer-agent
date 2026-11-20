@@ -1,3 +1,6 @@
+// prevent the agent from asking the same qualification question multiple times, which can frustrate customers and reduce the chances of conversion. This module analyzes the conversation history to identify which qualification fields have already been asked about, assesses the risk of repetition for a planned question, and provides guidelines for how the agent should respond based on that risk level.
+
+
 import type { AskedField } from "@/domain/agent";
 
 export type AntiRepetitionMemory = {
