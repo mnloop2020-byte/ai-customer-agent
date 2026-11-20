@@ -5,12 +5,12 @@ import { prisma } from "@/shared/db/client";
 import { clearMemoryOutbox } from "@/shared/email/send";
 import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
-import { resetDatabase } from "../setup/db";
+import { resetDatabase, resetRedis } from "../setup/db";
 import { signIn, signUpVerified } from "../helpers/auth";
 
 beforeEach(async () => {
   await resetDatabase();
-  await redis.flushdb();
+  await resetRedis();
   clearMemoryOutbox();
 });
 

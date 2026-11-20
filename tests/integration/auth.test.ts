@@ -3,12 +3,12 @@ import { auth } from "@/modules/identity/auth";
 import { prisma } from "@/shared/db/client";
 import { clearMemoryOutbox, getMemoryOutbox } from "@/shared/email/send";
 import { redis } from "@/shared/redis/client";
-import { resetDatabase } from "../setup/db";
+import { resetDatabase, resetRedis } from "../setup/db";
 import { authPathOf, callAuth, extractLink, lastEmailTo, signIn, signUpVerified, TEST_PASSWORD } from "../helpers/auth";
 
 beforeEach(async () => {
   await resetDatabase();
-  await redis.flushdb(); // test Redis DB only (REDIS_URL .../1)
+  await resetRedis();
   clearMemoryOutbox();
 });
 
