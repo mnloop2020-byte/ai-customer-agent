@@ -4,14 +4,38 @@ import { prisma } from "@/shared/db/client";
  * Prisma client property names of tables owned by a workspace (they all have `workspaceId`).
  * Every later part appends its tenant tables here (contacts, conversations, messages, ...).
  */
-export const TENANT_MODELS = ["auditLog"] as const;
+export const TENANT_MODELS = [
+  "auditLog",
+  "contact",
+  "contactIdentity",
+  "lead",
+  "appointmentRequest",
+  "contactNote",
+  "contactConsent",
+  "contactActivity",
+] as const;
 
 /**
  * Relation fields on NON-tenant models that lead to tenant rows (e.g. Organization.auditLogs).
  * They are refused in include/select, because the scope cannot be applied to nested reads.
  * Add the back-relation of every new tenant table here.
  */
-export const TENANT_RELATIONS = ["auditLogs"] as const;
+export const TENANT_RELATIONS = [
+  // Organization →
+  "auditLogs",
+  "contacts",
+  "contactIdentities",
+  "leads",
+  "appointmentRequests",
+  "contactNotes",
+  "contactConsents",
+  "contactActivities",
+  // Member →
+  "assignedContacts",
+  "decidedAppointments",
+  "authoredNotes",
+  "recordedConsents",
+] as const;
 
 const TENANT_MODEL_NAMES = new Set<string>(TENANT_MODELS.map((m) => m.charAt(0).toUpperCase() + m.slice(1)));
 const TENANT_RELATION_NAMES = new Set<string>(TENANT_RELATIONS);
