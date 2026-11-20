@@ -1,7 +1,8 @@
 import { expect } from "vitest";
 
 const EMAIL = /[^\s@"]+@[^\s@"]+\.[^\s@"]+/;
-const PHONE_DIGITS = /\d{7,}/;
+/** 7+ digits (spaces, dashes and a leading + allowed) not glued to letters, so ids like "cmw6070012tg" do not count. */
+const PHONE_DIGITS = /(?<![A-Za-z0-9])\+?\d(?:[\s-]?\d){6,}(?![A-Za-z0-9])/;
 
 /**
  * Asserts that activity entries carry no personal data: no email-like or phone-like values,

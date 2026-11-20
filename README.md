@@ -2,7 +2,7 @@
 
 A multi-tenant SaaS for small and medium businesses: an AI agent answers customers (WhatsApp first) using only the business's own information, with a CRM and a shared inbox where staff can take over. Arabic and English, right-to-left and left-to-right.
 
-> **Status:** Part 1 (Foundation) — accounts, workspaces, staff invitations, tenant isolation, security baseline, bilingual UI shell. Messaging, WhatsApp, the AI agent and the CRM come in the next parts. The previous prototype lives in `legacy/` for reference only.
+> **Status:** Part 1 (Foundation) and Part 2 (CRM core) — accounts, workspaces, staff invitations, tenant isolation, bilingual UI shell; customers, interests with template facts, appointment requests (clinics), team notes, marketing consent and the activity timeline. Messaging, WhatsApp and the AI agent come in the next parts. The previous prototype lives in `legacy/` for reference only.
 
 ## Stack
 

@@ -104,5 +104,8 @@ describe("activity log", () => {
     expect(() => expectNoPii([{ data: { to: "sara@clinic.com" } }])).toThrow();
     expect(() => expectNoPii([{ data: { phone: "966551234567" } }])).toThrow();
     expect(() => expectNoPii([{ data: { from: "NEW", to: "QUALIFIED", count: 3 } }])).not.toThrow();
+    // ids may contain long digit runs inside letters; they are not phone numbers
+    expect(() => expectNoPii([{ data: { appointmentId: "cmwpdc6070012tgtexw2sbw04" } }])).not.toThrow();
+    expect(() => expectNoPii([{ data: { note: "call +966 55 123 4567" } }])).toThrow();
   });
 });
