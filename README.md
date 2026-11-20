@@ -1,146 +1,58 @@
 # AI Customer Agent
 
-AI-powered SaaS platform for customer conversations, lead qualification, and sales workflow automation.
+A multi-tenant SaaS for small and medium businesses: an AI agent answers customers (WhatsApp first) using only the business's own information, with a CRM and a shared inbox where staff can take over. Arabic and English, right-to-left and left-to-right.
 
-The platform helps businesses turn inbound customer messages into structured leads through AI-driven qualification, scoring, routing, follow-ups, and human handoff workflows.
+> **Status:** Part 1 (Foundation) — accounts, workspaces, staff invitations, tenant isolation, security baseline, bilingual UI shell. Messaging, WhatsApp, the AI agent and the CRM come in the next parts. The previous prototype lives in `legacy/` for reference only.
 
----
+## Stack
 
-## ✨ Features
+Next.js 16 · React 19 · TypeScript 5.9 · PostgreSQL + Prisma 7 · Better Auth 1.7 (workspaces via the organization plugin) · Redis · next-intl · Tailwind CSS 4 + shadcn/ui · Zod · pino · Vitest.
 
-* AI customer chat assistant
-* Lead qualification & scoring
-* CRM-style conversations and inbox
-* Human takeover & escalation
-* Knowledge base integration
-* Company profile & service configuration
-* Automated follow-ups
-* Public customer-facing chat page
-* Dashboard for leads and conversations
-* Groq / Gemini AI provider support
+## Getting started
 
----
-
-## 🧠 How It Works
-
-```text
-Customer Message
-        ↓
-Intent Detection
-        ↓
-Lead Qualification
-        ↓
-Lead Scoring
-        ↓
-AI Response Generation
-        ↓
-Inbox / Human Handoff
-        ↓
-Follow-up & Sales Workflow
-```
-
----
-
-## 🛠️ Tech Stack
-
-* Next.js 15
-* React 19
-* TypeScript
-* Prisma ORM
-* PostgreSQL
-* Zod
-* Groq API
-* Google Gemini
-
----
-
-## 🚀 Getting Started
-
-Install dependencies:
+Requirements: Node.js 22, PostgreSQL 16+ (with pgvector for later parts), Redis 7+, and Mailpit to catch emails locally. With Docker, `npm run db:up` starts all three (PostgreSQL on port 5433).
 
 ```bash
 npm install
+cp .env.example .env          # adjust DATABASE_URL, generate BETTER_AUTH_SECRET
+cp .env.example .env.test     # point DATABASE_URL to a separate test DB, EMAIL_TRANSPORT=memory, REDIS_URL=redis://localhost:6379/1
+npm run db:migrate            # create the schema
+npm run db:test:prepare       # migrate the test database
+npm run db:seed               # demo workspaces (password: dev-password-123)
+npm run dev                   # http://localhost:3000
 ```
 
-Start development server:
+Emails (verification, password reset, invitations) appear in Mailpit at http://localhost:8025 (`npm run mail` if it is not running).
 
-```bash
-npm run dev
-```
+Demo accounts after seeding: `owner.clinic@example.test`, `staff.clinic@example.test`, `owner.realestate@example.test`, `staff.realestate@example.test`.
 
-Open:
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm test` | Unit + integration tests (real PostgreSQL and Redis from `.env.test`) |
+| `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
+| `npm run build` | Production build |
+| `npm run db:migrate` | Create/apply a migration (development) |
+| `npm run db:deploy` | Apply migrations (production/CI) |
+| `npm run db:seed` / `npm run db:reset` | Demo data / wipe and re-seed the development DB |
+| `npm run db:studio` | Browse the database |
+
+## Project layout
 
 ```text
-http://localhost:3000
+src/app        Routes only (pages, layouts, route handlers)
+src/modules    Business modules: identity, workspaces, audit, dev
+src/shared     Infrastructure: db (incl. tenant-scoped access), i18n, ui, security, logging, email, config, errors
+prisma         Schema, migrations, seed
+tests          unit/ and integration/
+docs           Product decisions, part designs and plans (docs/superpowers)
+legacy         The previous prototype (reference only, not built)
 ```
 
----
+Working rules for contributors and AI assistants are in `CLAUDE.md`.
 
-## ⚙️ Useful Commands
+## License
 
-```bash
-npm run lint
-npm run build
-
-npm run db:generate
-npm run db:migrate
-npm run db:push
-npm run db:studio
-
-npm run db:up
-npm run db:down
-```
-
----
-
-## 📁 Important Files
-
-```text
-src/domain/agent.ts
-AI qualification and workflow logic
-
-src/lib/agent/runtime.ts
-Live AI chat runtime
-
-src/lib/ai/provider.ts
-Groq/Gemini integration layer
-
-src/app/api/public/chat/[companySlug]
-Public customer chat API
-
-src/app/inbox
-Internal inbox and human handoff UI
-
-prisma/schema.prisma
-Database schema
-```
-
----
-
-## 📌 Current Focus
-
-This project is currently focused on:
-
-* AI sales workflows
-* Lead management
-* Customer qualification
-* Inbox operations
-* Follow-up automation
-* Public AI customer experience
-
----
-
-## 🔮 Roadmap
-
-* WhatsApp integration
-* Advanced automation flows
-* AI workflow unification
-* Analytics & reporting
-* Subscription & billing
-* Multi-channel integrations
-
----
-
-## 📄 License
-
-Private project / internal development.
+Private project.
