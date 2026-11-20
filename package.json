@@ -6,15 +6,19 @@
     "dev": "next dev",
     "build": "prisma generate && next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint .",
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:up": "docker compose up -d db",
+    "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:test:prepare": "node --env-file=.env.test ./node_modules/prisma/build/index.js migrate deploy"
+    "db:test:prepare": "node --env-file=.env.test ./node_modules/prisma/build/index.js migrate deploy",
+    "db:seed": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs prisma/seed.ts",
+    "db:reset": "prisma migrate reset --force && npm run db:seed",
+    "mail": "mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025",
+    "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { isGoogleEnabled } from "@/modules/identity/google";
+import { env } from "@/shared/config/env";
 import { safeNextPath } from "@/shared/security/safe-next";
 import { AuthCard } from "@/shared/ui/auth/auth-card";
+import { GoogleButton } from "@/shared/ui/auth/google-button";
 import { SignUpForm } from "./sign-up-form";
 
 export default async function SignUpPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -22,7 +25,10 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
         </>
       }
     >
-      <SignUpForm next={next} />
+      <div className="grid gap-4">
+        {isGoogleEnabled(env) && <GoogleButton next={next} />}
+        <SignUpForm next={next} />
+      </div>
     </AuthCard>
   );
 }

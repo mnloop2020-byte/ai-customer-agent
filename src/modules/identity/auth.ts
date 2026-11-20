@@ -5,6 +5,7 @@ import { organization } from "better-auth/plugins";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { sendEmail } from "@/shared/email/send";
+import { googleProvider } from "@/modules/identity/google";
 import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
 import { z } from "zod";
 import { DEFAULT_LOCALE, isLocale, SUPPORTED_LOCALES, type Locale } from "@/shared/i18n/config";
@@ -49,6 +50,10 @@ export const auth = betterAuth({
       await sendEmail({ to: user.email, ...resetPasswordTemplate(localeOf(user), url) });
     },
   },
+
+  // Google sign-in is enabled only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
+  // Google confirms the email itself, so these users skip our verification email.
+  socialProviders: googleProvider(env),
 
   emailVerification: {
     sendOnSignUp: true,
