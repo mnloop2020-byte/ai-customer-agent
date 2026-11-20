@@ -19,14 +19,14 @@ function files(dir: string, ext: RegExp): string[] {
 }
 
 describe("logical direction only (RTL/LTR safe)", () => {
-  test("no physical-direction Tailwind classes in components", () => {
+  test("no physical-direction Tailwind classes in any string of a component (className, cva, cn, ...)", () => {
     const offenders: string[] = [];
     for (const file of files("src", /\.tsx$/)) {
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {
-          for (const attr of line.matchAll(/className=\{?[`"']([^`"']*)[`"']/g)) {
-            const hit = attr[1].split(/\s+/).find((cls) => PHYSICAL_CLASS.test(cls));
+          for (const literal of line.matchAll(/[`"']([^`"']*)[`"']/g)) {
+            const hit = literal[1].split(/\s+/).find((cls) => PHYSICAL_CLASS.test(cls.replace(/^[\w-]+:/g, "")));
             if (hit) offenders.push(`${relative(".", file).split(sep).join("/")}:${i + 1} ${hit}`);
           }
         });

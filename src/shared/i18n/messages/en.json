@@ -7,6 +7,29 @@
     "ar": "العربية",
     "en": "English"
   },
+  "nav": {
+    "label": "Main navigation",
+    "inbox": "Inbox",
+    "customers": "Customers",
+    "appointments": "Appointment requests",
+    "knowledge": "Knowledge",
+    "performance": "Performance",
+    "settings": "Settings"
+  },
+  "account": {
+    "menu": "Your account",
+    "signOut": "Sign out",
+    "workspaces": "Your workspaces",
+    "switchFailed": "Couldn't switch to this workspace."
+  },
+  "roles": {
+    "owner": "Owner",
+    "staff": "Staff"
+  },
+  "dashboard": {
+    "welcome": "Welcome to <name>{workspaceName}</name>",
+    "empty": "No conversations yet. Once you connect a WhatsApp number, your customers' messages appear here and the agent starts replying."
+  },
   "emails": {
     "signature": "The Customer Agent team",
     "ignore": "If you didn't request this, you can ignore this email.",

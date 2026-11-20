@@ -1,0 +1,60 @@
+/*
+ * Design tokens — source: docs/superpowers/specs/assets/2026-11-20-inbox-visual-direction.html
+ * Neutral surfaces, one blue for AI/primary actions, orange only for "needs your attention",
+ * yellow only for summaries. Names are dark-mode ready; a dark palette is not part of the Foundation.
+ */
+:root {
+  /* text */
+  --ink: #15181f;
+  --ink-2: #3a3f4b;
+  --muted-ink: #7b8190;
+
+  /* lines and surfaces */
+  --line: rgba(20, 24, 31, 0.07);
+  --surface: #ffffff;
+  --surface-2: #f4f5f7;
+  --glass: rgba(255, 255, 255, 0.86);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+
+  /* brand */
+  --brand: #2f62f0;
+  --brand-soft: #e3ebff;
+
+  /* product meaning */
+  --agent: #dbe6ff; /* AI agent message */
+  --customer: #f1f2f4; /* customer message */
+  --summary: #fdf3c7;
+  --summary-line: #f2e19a;
+  --attention: #c4521a; /* needs a human */
+  --attention-soft: #fdeee4;
+
+  /* depth */
+  --shadow-window: 0 30px 80px rgba(8, 20, 40, 0.18), 0 2px 6px rgba(8, 20, 40, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --app-backdrop: radial-gradient(1200px 700px at 85% -10%, #dbe6ff 0%, transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, #e6f1ea 0%, transparent 55%),
+    linear-gradient(180deg, #eef1f6 0%, #e8ecf2 100%);
+
+  /* radii: 8 / 12 / 18 px */
+  --radius: 0.75rem;
+
+  /* shadcn semantic names */
+  --background: var(--surface-2);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--ink);
+  --destructive: #c62828;
+  --border: rgba(20, 24, 31, 0.1);
+  --input: rgba(20, 24, 31, 0.14);
+  --ring: var(--brand);
+}

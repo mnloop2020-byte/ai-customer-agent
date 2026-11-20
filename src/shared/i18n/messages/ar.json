@@ -7,6 +7,29 @@
     "ar": "العربية",
     "en": "English"
   },
+  "nav": {
+    "label": "التنقل الرئيسي",
+    "inbox": "المحادثات",
+    "customers": "العملاء",
+    "appointments": "طلبات المواعيد",
+    "knowledge": "المعرفة",
+    "performance": "الأداء",
+    "settings": "الإعدادات"
+  },
+  "account": {
+    "menu": "حسابك",
+    "signOut": "تسجيل الخروج",
+    "workspaces": "منشآتك",
+    "switchFailed": "تعذّر التبديل إلى هذه المنشأة."
+  },
+  "roles": {
+    "owner": "مالك",
+    "staff": "موظف"
+  },
+  "dashboard": {
+    "welcome": "أهلاً بك في <name>{workspaceName}</name>",
+    "empty": "لا توجد محادثات بعد. عندما تربط رقم واتساب، تظهر رسائل عملائك هنا ويبدأ الوكيل بالرد عليها."
+  },
   "emails": {
     "signature": "فريق وكيل العملاء",
     "ignore": "إذا لم تطلب هذا، تجاهل هذه الرسالة.",
