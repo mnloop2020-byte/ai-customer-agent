@@ -14,7 +14,7 @@ type NavItem = { key: "inbox" | "customers" | "appointments" | "knowledge" | "pe
 // Screens arrive in later parts; until then those items lead to the dashboard.
 const PRIMARY: NavItem[] = [
   { key: "inbox", href: "/", icon: Inbox },
-  { key: "customers", href: "/", icon: Users },
+  { key: "customers", href: "/customers", icon: Users },
   { key: "appointments", href: "/", icon: CalendarClock },
   { key: "knowledge", href: "/", icon: BookOpen },
   { key: "performance", href: "/", icon: ChartColumn },
@@ -23,6 +23,7 @@ const SETTINGS: NavItem = { key: "settings", href: "/settings/members", icon: Se
 
 function isActive(item: NavItem, pathname: string): boolean {
   if (item.key === "settings") return pathname.startsWith("/settings");
+  if (item.key === "customers") return pathname.startsWith("/customers");
   return item.key === "inbox" && pathname === "/";
 }
 

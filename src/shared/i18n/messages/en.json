@@ -169,5 +169,51 @@
       "buy": "Buy",
       "rent": "Rent"
     }
+  },
+  "leadStatus": {
+    "NEW": "New",
+    "QUALIFIED": "Qualified",
+    "CONVERTED": "Won",
+    "LOST": "Lost"
+  },
+  "customers": {
+    "title": "Customers",
+    "searchLabel": "Search customers",
+    "searchPlaceholder": "Search by name, phone or email…",
+    "add": "Add customer",
+    "filtersLabel": "Filter customers",
+    "all": "All",
+    "dueToday": "Due today",
+    "columns": {
+      "customer": "Customer",
+      "interest": "Interest",
+      "value": "Value",
+      "assignee": "Assigned to",
+      "nextStep": "Next step",
+      "lastActivity": "Last activity"
+    },
+    "none": "—",
+    "loadMore": "Show more",
+    "emptyTitle": "No customers yet",
+    "emptyBody": "Add your first customer by hand. Once WhatsApp is connected, everyone who messages you is added automatically.",
+    "emptyAction": "Add your first customer",
+    "noResults": "No customers match this search or filter.",
+    "clearFilters": "Clear filters"
+  },
+  "newCustomer": {
+    "title": "Add a customer",
+    "subtitle": "Record a customer who called you or came in person.",
+    "name": "Name",
+    "phone": "Mobile number",
+    "phoneHint": "Any format, e.g. 0551234567 or +966 55 123 4567.",
+    "email": "Email",
+    "optional": "optional",
+    "consent": "The customer agreed to receive marketing messages",
+    "consentHint": "Tick this only if the customer explicitly agreed.",
+    "submit": "Save customer",
+    "cancel": "Cancel",
+    "duplicate": "This customer already exists with the same number or email.",
+    "openExisting": "Open their profile",
+    "invalid": "Check the name, and that the number or email is valid."
   }
 }

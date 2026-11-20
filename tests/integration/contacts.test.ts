@@ -248,8 +248,27 @@ describe("listContacts", () => {
 
     const all = await listContacts(headers, {});
     expect(all.counts).toEqual({ NEW: 1, QUALIFIED: 1, CONVERTED: 1, LOST: 1 });
+    expect(all.totalCount).toBe(5);
+    expect((await listContacts(headers, { leadStatus: "NEW" })).totalCount).toBe(5); // labels the "All" filter
     expect(all.items.find((i) => i.id === qualified)!.leadStatus).toBe("QUALIFIED");
     expect(all.items.find((i) => i.displayName === "no lead")!.leadStatus).toBeNull();
+  });
+
+  test("each row carries its current interest's title, value and currency", async () => {
+    const { headers, ctx } = await ownerOf("o@x.com");
+    const { contactId } = await createContact(headers, { displayName: "سارة" });
+    await createContact(headers, { displayName: "بدون اهتمام" });
+    await scopedDb(ctx).lead.create({
+      data: { workspaceId: ctx.workspaceId, contactId, title: "تقويم أسنان", valueAmount: 8500, currency: "SAR" },
+    });
+    const items = (await listContacts(headers, {})).items;
+    expect(items.find((i) => i.id === contactId)!.lead).toEqual({
+      title: "تقويم أسنان",
+      status: "NEW",
+      valueAmount: "8500",
+      currency: "SAR",
+    });
+    expect(items.find((i) => i.id !== contactId)!.lead).toBeNull();
   });
 
   test("dueToday uses the workspace time zone (Asia/Riyadh), and includes overdue steps", async () => {
@@ -268,6 +287,8 @@ describe("listContacts", () => {
     const page = await listContacts(headers, { dueToday: true });
     expect(page.items.map((i) => i.id).sort()).toEqual([dueRiyadhToday, overdue].sort());
     expect(page.dueTodayCount).toBe(2);
+    expect(page.timeZone).toBe("Asia/Riyadh");
+    expect(page.dueBefore).toEqual(new Date("2026-11-21T21:00:00Z")); // midnight 22 Nov in Riyadh
   });
 });
 

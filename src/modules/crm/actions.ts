@@ -9,10 +9,18 @@ import { redirect } from "next/navigation";
 import type { LeadStatus } from "@/generated/prisma/client";
 import { confirmAppointment, createAppointmentRequest, declineAppointment } from "@/modules/crm/appointments";
 import { recordConsent } from "@/modules/crm/consent";
-import { completeNextStep, createContact, setAssignee, setNextStep, updateContact } from "@/modules/crm/contacts";
+import {
+  completeNextStep,
+  createContact,
+  listContacts,
+  setAssignee,
+  setNextStep,
+  updateContact,
+  type ContactList,
+} from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLead, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote, deleteNote, editNote } from "@/modules/crm/notes";
-import { run, runAction, type ActionResult } from "@/shared/errors/action-result";
+import { run, runAction, type ActionResult, type ActionValueResult } from "@/shared/errors/action-result";
 
 /** Every customer page (list and detail) shows CRM data, so refresh them all after a change. */
 function refreshCustomers() {
@@ -22,6 +30,16 @@ function refreshCustomers() {
 function refreshAppointments() {
   refreshCustomers();
   revalidatePath("/appointments");
+}
+
+/** The next page of the customers list ("Show more"). */
+export async function listContactsAction(opts: {
+  q?: string;
+  leadStatus?: LeadStatus;
+  dueToday?: boolean;
+  cursor?: string;
+}): Promise<ActionValueResult<ContactList>> {
+  return runAction(async () => listContacts(await headers(), opts));
 }
 
 /** On success the server navigates to the new customer's page (redirect stays outside try/catch). */

@@ -1,5 +1,12 @@
-import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js";
+import { parsePhoneNumberFromString as parseWithMetadata, type CountryCode } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/min/metadata";
 import { z } from "zod";
+
+// The default "libphonenumber-js" entry loses its bundled metadata under tsx's CommonJS loader (db:seed);
+// passing the metadata explicitly works everywhere (tests/unit/normalize-runtime.test.ts).
+function parsePhoneNumberFromString(text: string, defaultCountry?: CountryCode) {
+  return defaultCountry ? parseWithMetadata(text, defaultCountry, metadata) : parseWithMetadata(text, metadata);
+}
 
 /** Arabic-Indic (٠-٩) and Extended/Persian (۰-۹) digits → ASCII, so "٠٥٥…" is the same number as "055…". */
 function asciiDigits(value: string): string {

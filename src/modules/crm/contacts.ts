@@ -23,6 +23,7 @@ export type ContactListItem = {
   email: string | null;
   assigneeName: string | null;
   leadStatus: LeadStatus | null; // status of the current (open) lead, else of the latest closed one
+  lead: { title: string; status: LeadStatus; valueAmount: string | null; currency: string } | null;
   nextStepText: string | null;
   nextStepDueAt: Date | null;
   lastActivityAt: Date;
@@ -33,6 +34,9 @@ export type ContactList = {
   nextCursor: string | null;
   counts: Record<LeadStatus, number>;
   dueTodayCount: number;
+  totalCount: number; // all customers of the workspace
+  dueBefore: Date; // "due today" = next step due before this instant (start of tomorrow in timeZone)
+  timeZone: string; // the workspace time zone, for showing dates
 };
 
 export type ContactDetail = {
@@ -388,7 +392,7 @@ export async function listContacts(
     ],
   };
 
-  const [rows, dueTodayCount, ...statusCounts] = await Promise.all([
+  const [rows, dueTodayCount, totalCount, ...statusCounts] = await Promise.all([
     db.contact.findMany({
       where,
       orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
@@ -403,10 +407,15 @@ export async function listContacts(
         nextStepDueAt: true,
         lastActivityAt: true,
         assignee: { select: { user: { select: { name: true } } } },
-        leads: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { status: true } },
+        leads: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 1,
+          select: { status: true, title: true, valueAmount: true, currency: true },
+        },
       },
     }),
     db.contact.count({ where: dueWhere }),
+    db.contact.count(),
     ...LEAD_STATUSES.map((status) => db.contact.count({ where: leadStatusWhere(status) })),
   ]);
 
@@ -419,6 +428,14 @@ export async function listContacts(
       email: r.email,
       assigneeName: r.assignee?.user.name ?? null,
       leadStatus: r.leads[0]?.status ?? null,
+      lead: r.leads[0]
+        ? {
+            title: r.leads[0].title,
+            status: r.leads[0].status,
+            valueAmount: r.leads[0].valueAmount?.toString() ?? null,
+            currency: r.leads[0].currency,
+          }
+        : null,
       nextStepText: r.nextStepText,
       nextStepDueAt: r.nextStepDueAt,
       lastActivityAt: r.lastActivityAt,
@@ -426,6 +443,9 @@ export async function listContacts(
     nextCursor: rows.length > take ? page[page.length - 1].id : null,
     counts: Object.fromEntries(LEAD_STATUSES.map((s, i) => [s, statusCounts[i]])) as Record<LeadStatus, number>,
     dueTodayCount,
+    totalCount,
+    dueBefore,
+    timeZone: timezone,
   };
 }
 
