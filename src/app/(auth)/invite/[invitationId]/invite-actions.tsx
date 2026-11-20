@@ -16,14 +16,12 @@ export function InviteActions({ invitationId, mode }: { invitationId: string; mo
 
   async function accept() {
     setPending(true);
+    // On success the server action redirects to the dashboard; it only returns on failure.
     const result = await acceptInvitationAction(invitationId);
-    if (result.ok) {
-      router.push("/");
-      router.refresh();
-      return;
+    if (!result.ok) {
+      setError(t(`errors.${result.code}`));
+      setPending(false);
     }
-    setError(t(`errors.${result.code}`));
-    setPending(false);
   }
 
   async function signOut() {

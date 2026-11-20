@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { createWorkspaceAction } from "@/modules/workspaces/actions";
@@ -14,7 +13,6 @@ const selectClass =
 export function CreateWorkspaceForm({ countries }: { countries: Array<{ code: string; name: string }> }) {
   const t = useTranslations();
   const locale = useLocale();
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,18 +21,16 @@ export function CreateWorkspaceForm({ countries }: { countries: Array<{ code: st
     const form = new FormData(event.currentTarget);
     setPending(true);
     setError(null);
+    // On success the server action redirects to the dashboard; it only returns on failure.
     const result = await createWorkspaceAction({
       name: String(form.get("name") ?? "").trim(),
       country: String(form.get("country") ?? "SA"),
       defaultLocale: String(form.get("defaultLocale")) === "en" ? "en" : "ar",
     });
-    if (result.ok) {
-      router.push("/");
-      router.refresh();
-      return;
+    if (!result.ok) {
+      setError(t(`errors.${result.code}`));
+      setPending(false);
     }
-    setError(t(`errors.${result.code}`));
-    setPending(false);
   }
 
   return (
