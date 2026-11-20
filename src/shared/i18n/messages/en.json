@@ -1,0 +1,21 @@
+{
+  "emails": {
+    "signature": "The Customer Agent team",
+    "ignore": "If you didn't request this, you can ignore this email.",
+    "verify": {
+      "subject": "Confirm your email",
+      "intro": "Thanks for signing up. Confirm your email address to activate your account.",
+      "action": "Confirm email"
+    },
+    "reset": {
+      "subject": "Reset your password",
+      "intro": "You asked to reset your password. Choose a new one using the button below. The link expires soon.",
+      "action": "Reset password"
+    },
+    "invitation": {
+      "subject": "Join {workspaceName}",
+      "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
+      "action": "Accept invitation"
+    }
+  }
+}
