@@ -1,0 +1,61 @@
+import { describe, expect, test } from "vitest";
+import { normalizeEmail, normalizePhone, normalizeQuery, toSearchText } from "@/modules/crm/normalize";
+
+describe("normalizePhone", () => {
+  test.each(["0551234567", "+966 55 123 4567", "00966551234567", "966551234567", "٠٥٥١٢٣٤٥٦٧", "055-123-4567", "۰۵۵۱۲۳۴۵۶۷"])(
+    "%s → +966551234567 in a Saudi workspace",
+    (raw) => {
+      expect(normalizePhone(raw, "SA")).toBe("+966551234567");
+    },
+  );
+
+  test("a local Turkish number in a Turkish workspace", () => {
+    expect(normalizePhone("0532 123 45 67", "TR")).toBe("+905321234567");
+  });
+
+  test("an explicit country code wins over the workspace country", () => {
+    expect(normalizePhone("+905321234567", "SA")).toBe("+905321234567");
+  });
+
+  test.each(["123", "abc", "", "   ", "+9665", "0551234"])("invalid %j → null", (raw) => {
+    expect(normalizePhone(raw, "SA")).toBeNull();
+  });
+});
+
+describe("normalizeEmail", () => {
+  test("trims and lowercases", () => {
+    expect(normalizeEmail("  Sara@Clinic.COM ")).toBe("sara@clinic.com");
+  });
+
+  test.each(["nope", "", "a@", "@b.com"])("invalid %j → null", (raw) => {
+    expect(normalizeEmail(raw)).toBeNull();
+  });
+});
+
+describe("search folding", () => {
+  test("Arabic letter variants fold together", () => {
+    expect(toSearchText("سارة", "أحمد", "إيمان", "مُنى")).toContain("ساره احمد ايمان مني");
+    expect(normalizeQuery("ساره")).toBe(normalizeQuery("سارة"));
+    expect(normalizeQuery("احمد")).toBe(normalizeQuery("أحمد"));
+  });
+
+  test("Latin text is lowercased and phone numbers keep their digits", () => {
+    const text = toSearchText("Sara", "+966551234567", null, undefined);
+    expect(text).toContain("sara");
+    expect(text).toContain("966551234567");
+  });
+
+  test("a stored phone is findable by its local form too (people type 05… not 9665…)", () => {
+    const text = toSearchText("+966551234567");
+    expect(text).toContain("0551234567");
+    expect(text).toContain(normalizeQuery("0551"));
+  });
+
+  test("a query typed with Arabic-Indic digits matches the stored digits", () => {
+    expect(normalizeQuery("٠٥٥١٢٣")).toBe("055123");
+  });
+
+  test("whitespace is collapsed", () => {
+    expect(normalizeQuery("  سارة   العتيبي ")).toBe("ساره العتيبي");
+  });
+});
