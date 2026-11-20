@@ -39,6 +39,7 @@ dev-server*.log
 .env
 .env.local
 .env*
+!.env.example
 
 # vercel
 .vercel

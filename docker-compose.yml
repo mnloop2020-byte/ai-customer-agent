@@ -1,21 +1,45 @@
+# Local services for development (and the same images run in CI).
+# Note: on the owner's current machine these run natively instead (PostgreSQL 18 on 5432,
+# Memurai on 6379, Mailpit binary) because hardware virtualization is disabled. See CLAUDE.md.
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg17
     container_name: ai-customer-agent-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: ai_customer_agent
+      POSTGRES_DB: ai_agent_dev
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_customer_agent"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_agent_dev"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ai-customer-agent-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: ai-customer-agent-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   postgres_data:
