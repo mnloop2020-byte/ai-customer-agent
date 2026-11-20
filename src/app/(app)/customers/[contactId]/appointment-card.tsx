@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { cn } from "@/shared/ui/cn";
 import { Section } from "./section";
-import { useCrmAction } from "./use-crm-action";
+import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Appointment = NonNullable<ContactDetail["latestAppointment"]>;
 type Mode = "view" | "new" | "confirm" | "decline";

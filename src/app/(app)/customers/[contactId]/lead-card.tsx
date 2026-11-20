@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { LeadStatusChip } from "@/shared/ui/crm/lead-status-chip";
 import { Section } from "./section";
-import { useCrmAction } from "./use-crm-action";
+import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Lead = NonNullable<ContactDetail["lead"]>;
 type Mode = "view" | "open" | "edit" | "lost";

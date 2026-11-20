@@ -6,7 +6,7 @@ import { addNoteAction, deleteNoteAction, editNoteAction } from "@/modules/crm/a
 import type { ContactDetail } from "@/modules/crm/contacts";
 import { Button } from "@/shared/ui/components/button";
 import { Section } from "./section";
-import { useCrmAction } from "./use-crm-action";
+import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Note = ContactDetail["notes"][number];
 

@@ -7,7 +7,7 @@ import { completeNextStepAction, setNextStepAction } from "@/modules/crm/actions
 import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { cn } from "@/shared/ui/cn";
-import { useCrmAction } from "./use-crm-action";
+import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Props = { contactId: string; nextStep: { text: string; dueAt: Date } | null; dueBefore: Date; timeZone: string };
 

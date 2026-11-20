@@ -11,7 +11,7 @@ import { Label } from "@/shared/ui/components/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/components/tooltip";
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
 import { cn } from "@/shared/ui/cn";
-import { useCrmAction } from "./use-crm-action";
+import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Props = {
   contact: { id: string; displayName: string; primaryPhone: string | null; email: string | null; createdAt: Date };

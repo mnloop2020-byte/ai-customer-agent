@@ -327,5 +327,25 @@
     "NEXT_STEP_SET": "Next step set",
     "NEXT_STEP_DONE": "Next step done",
     "CONSENT_CHANGED": "{status, select, GRANTED {Agreed to marketing messages} other {Withdrew marketing consent}}"
+  },
+  "appointments": {
+    "title": "Appointment requests",
+    "pending": "Waiting for confirmation ({count})",
+    "upcoming": "Upcoming ({count})",
+    "past": "Past",
+    "nonePending": "No requests waiting.",
+    "noneUpcoming": "No upcoming appointments.",
+    "nonePast": "No past appointments.",
+    "byAgent": "requested via the agent {when}",
+    "byStaff": "recorded by staff {when}",
+    "confirmedBy": "confirmed by {name}",
+    "declinedBy": "declined by {name}",
+    "emptyTitle": "No appointment requests yet",
+    "emptyBody": "When a customer asks for an appointment, through the agent or recorded on their page, the request shows up here for you to confirm or decline."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The link may have changed, or this page is not available for your type of business.",
+    "back": "Back to home"
   }
 }
