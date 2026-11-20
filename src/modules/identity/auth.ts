@@ -9,7 +9,13 @@ import { googleProvider } from "@/modules/identity/google";
 import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
 import { z } from "zod";
 import { DEFAULT_LOCALE, isLocale, SUPPORTED_LOCALES, type Locale } from "@/shared/i18n/config";
+import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
+import { proxyTrustWarning } from "@/shared/security/client-ip";
+
+// Loud startup warning: without TRUST_PROXY in production, sign-in rate limits are shared by everyone.
+const ipTrustProblem = proxyTrustWarning(env);
+if (ipTrustProblem) logger.warn(ipTrustProblem);
 
 /** Better Auth's callback user type omits our additional `locale` field, so read it defensively. */
 function localeOf(user: object): Locale {
