@@ -126,6 +126,7 @@ export const auth = betterAuth({
       creatorRole: "owner",
       invitationExpiresIn: SEVEN_DAYS_IN_SECONDS,
       cancelPendingInvitationsOnReInvite: true,
+      disableOrganizationDeletion: true, // workspace deletion is out of scope; defence in depth behind the route block
       schema: {
         organization: {
           additionalFields: {
