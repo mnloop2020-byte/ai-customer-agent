@@ -97,7 +97,9 @@
     "workspaceNamePlaceholder": "مثال: عيادة النخبة لطب الأسنان",
     "country": "الدولة",
     "defaultLanguage": "لغة الردود الافتراضية",
-    "submit": "إنشاء المنشأة"
+    "submit": "إنشاء المنشأة",
+    "businessType": "نوع النشاط",
+    "businessTypeHint": "يحدد المعلومات التي يجمعها الوكيل عن عملائك، مثل طلبات المواعيد للعيادات."
   },
   "invite": {
     "title": "دعوة للانضمام",
@@ -142,6 +144,30 @@
       "subject": "دعوة للانضمام إلى {workspaceName}",
       "intro": "دعاك {inviterName} للانضمام إلى {workspaceName} على وكيل العملاء.",
       "action": "قبول الدعوة"
+    }
+  },
+  "templates": {
+    "GENERAL": "نشاط عام",
+    "CLINIC": "عيادة",
+    "REAL_ESTATE": "عقارات"
+  },
+  "facts": {
+    "need": "الاحتياج",
+    "preferredTime": "الوقت المفضل",
+    "service": "الخدمة",
+    "propertyType": "نوع العقار",
+    "dealType": "نوع الصفقة",
+    "area": "المنطقة",
+    "budget": "الميزانية",
+    "timeline": "التوقيت",
+    "choices": {
+      "apartment": "شقة",
+      "villa": "فيلا",
+      "land": "أرض",
+      "office": "مكتب",
+      "other": "أخرى",
+      "buy": "شراء",
+      "rent": "إيجار"
     }
   }
 }

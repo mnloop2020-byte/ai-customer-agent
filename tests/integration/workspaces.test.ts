@@ -41,6 +41,21 @@ describe("createWorkspace", () => {
     expect([row2.country, row2.timezone, row2.defaultLocale]).toEqual(["TR", "Europe/Istanbul", "en"]);
   });
 
+  test("the business type (template) is stored, GENERAL by default", async () => {
+    const { headers } = await signUpVerified("t1@x.com");
+    const general = await createWorkspace(headers, { name: "Shop" });
+    const { headers: h2 } = await signUpVerified("t2@x.com");
+    const clinic = await createWorkspace(h2, { name: "Clinic", template: "CLINIC" });
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: general.id } })).template).toBe("GENERAL");
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: clinic.id } })).template).toBe("CLINIC");
+  });
+
+  test("an unknown business type is rejected", async () => {
+    const { headers } = await signUpVerified("t3@x.com");
+    // A valid name, so only the template can cause the rejection.
+    await expectAppError(createWorkspace(headers, { name: "Valid name", template: "HOSPITAL" as never }), "VALIDATION");
+  });
+
   test("two workspaces with the same Arabic name get different slugs", async () => {
     const { headers: h1 } = await signUpVerified("c@x.com");
     const { headers: h2 } = await signUpVerified("d@x.com");

@@ -17,11 +17,13 @@ export const SEED_PASSWORD = "dev-password-123";
 const WORKSPACES = [
   {
     name: "عيادة النخبة لطب الأسنان",
+    template: "CLINIC",
     owner: { email: SEED_ACCOUNTS.clinicOwner, name: "سارة العتيبي" },
     staff: { email: SEED_ACCOUNTS.clinicStaff, name: "أحمد الاستقبال" },
   },
   {
     name: "مكتب الرياض العقاري",
+    template: "REAL_ESTATE",
     owner: { email: SEED_ACCOUNTS.realEstateOwner, name: "خالد الدوسري" },
     staff: { email: SEED_ACCOUNTS.realEstateStaff, name: "نورة المسوّقة" },
   },
@@ -59,9 +61,13 @@ export async function seedDevelopment(opts: { nodeEnv?: string } = {}): Promise<
       where: { name: ws.name, members: { some: { user: { email: ws.owner.email }, role: "owner" } } },
       select: { id: true },
     });
-    if (existing) continue;
+    if (existing) {
+      // Workspaces seeded before templates existed get their business type set.
+      await prisma.organization.update({ where: { id: existing.id }, data: { template: ws.template } });
+      continue;
+    }
 
-    await createWorkspace(ownerHeaders, { name: ws.name });
+    await createWorkspace(ownerHeaders, { name: ws.name, template: ws.template });
     const { invitationId } = await inviteMember(ownerHeaders, { email: ws.staff.email });
     await acceptInvitation(staffHeaders, invitationId);
   }

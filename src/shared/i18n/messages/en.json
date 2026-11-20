@@ -97,7 +97,9 @@
     "workspaceNamePlaceholder": "e.g. Elite Dental Clinic",
     "country": "Country",
     "defaultLanguage": "Default reply language",
-    "submit": "Create workspace"
+    "submit": "Create workspace",
+    "businessType": "Business type",
+    "businessTypeHint": "Decides what the agent collects about your customers, such as appointment requests for clinics."
   },
   "invite": {
     "title": "You're invited",
@@ -142,6 +144,30 @@
       "subject": "Join {workspaceName}",
       "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
       "action": "Accept invitation"
+    }
+  },
+  "templates": {
+    "GENERAL": "General business",
+    "CLINIC": "Clinic",
+    "REAL_ESTATE": "Real estate"
+  },
+  "facts": {
+    "need": "Need",
+    "preferredTime": "Preferred time",
+    "service": "Service",
+    "propertyType": "Property type",
+    "dealType": "Deal type",
+    "area": "Area",
+    "budget": "Budget",
+    "timeline": "Timeline",
+    "choices": {
+      "apartment": "Apartment",
+      "villa": "Villa",
+      "land": "Land",
+      "office": "Office",
+      "other": "Other",
+      "buy": "Buy",
+      "rent": "Rent"
     }
   }
 }

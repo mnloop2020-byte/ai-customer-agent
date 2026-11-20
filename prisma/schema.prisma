@@ -94,6 +94,7 @@ model Organization {
   country       String   @default("SA")
   timezone      String   @default("Asia/Riyadh")
   defaultLocale String   @default("ar")
+  template      WorkspaceTemplate @default(GENERAL) // business type; see src/modules/crm/templates.ts
   createdAt     DateTime @default(now())
 
   members     Member[]
@@ -137,6 +138,12 @@ model Invitation {
 }
 
 // ───────────────────────────── Our tables ─────────────────────────────
+
+enum WorkspaceTemplate {
+  GENERAL
+  CLINIC
+  REAL_ESTATE
+}
 
 enum ActorType {
   USER

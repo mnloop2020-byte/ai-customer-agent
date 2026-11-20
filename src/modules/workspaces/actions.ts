@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createWorkspace } from "@/modules/workspaces/create-workspace";
+import { createWorkspace, type CreateWorkspaceInput } from "@/modules/workspaces/create-workspace";
 import { acceptInvitation, cancelInvitation, inviteMember, removeMember } from "@/modules/workspaces/members";
 import { timezoneOf } from "@/modules/workspaces/regions";
 import { switchWorkspace } from "@/modules/workspaces/switch";
@@ -33,9 +33,14 @@ export async function createWorkspaceAction(input: {
   name: string;
   country: string;
   defaultLocale: "ar" | "en";
+  template: string; // validated by createWorkspace (unknown values → VALIDATION)
 }): Promise<ActionResult> {
   const result = await run(async () =>
-    createWorkspace(await headers(), { ...input, timezone: timezoneOf(input.country) }),
+    createWorkspace(await headers(), {
+      ...input,
+      template: input.template as CreateWorkspaceInput["template"],
+      timezone: timezoneOf(input.country),
+    }),
   );
   if (result.ok) redirect("/");
   return result;
