@@ -88,6 +88,47 @@ describe("scopedDb", () => {
       scopedDb(a.ctx).auditLog.create({ data: { workspaceId: b.ws.id, actorType: "SYSTEM", action: "x", entityType: "y" } }),
     ).rejects.toThrow(/workspace/i);
   });
+
+  test("upsert cannot move A's row to B through update.workspaceId", async () => {
+    const { a, b } = await twoWorkspaces();
+    const aRow = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: a.ws.id } });
+    await expect(
+      scopedDb(a.ctx).auditLog.upsert({
+        where: { id: aRow.id },
+        create: { actorType: "SYSTEM", action: "x", entityType: "y" } as never,
+        update: { workspaceId: b.ws.id },
+      }),
+    ).rejects.toThrow(/workspace/i);
+    expect((await prisma.auditLog.findUniqueOrThrow({ where: { id: aRow.id } })).workspaceId).toBe(a.ws.id);
+  });
+
+  test("relation writes (connect) to another workspace are refused on update and create", async () => {
+    const { a, b } = await twoWorkspaces();
+    const aRow = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: a.ws.id } });
+    await expect(
+      scopedDb(a.ctx).auditLog.update({ where: { id: aRow.id }, data: { workspace: { connect: { id: b.ws.id } } } }),
+    ).rejects.toThrow(/workspace/i);
+    await expect(
+      scopedDb(a.ctx).auditLog.create({
+        data: { actorType: "SYSTEM", action: "x", entityType: "y", workspace: { connect: { id: b.ws.id } } },
+      }),
+    ).rejects.toThrow(/workspace/i);
+    expect((await prisma.auditLog.findUniqueOrThrow({ where: { id: aRow.id } })).workspaceId).toBe(a.ws.id);
+    expect(await prisma.auditLog.count({ where: { workspaceId: b.ws.id, action: "x" } })).toBe(0);
+  });
+
+  test("tenant rows cannot be reached through a non-tenant model's include/select", async () => {
+    const { a, b } = await twoWorkspaces();
+    await expect(
+      scopedDb(a.ctx).organization.findUnique({ where: { id: b.ws.id }, include: { auditLogs: true } }),
+    ).rejects.toThrow(/tenant relation/i);
+    await expect(
+      scopedDb(a.ctx).organization.findMany({ select: { id: true, auditLogs: { take: 1 } } }),
+    ).rejects.toThrow(/tenant relation/i);
+    await expect(
+      scopedDb(a.ctx).organization.findMany({ select: { _count: { select: { auditLogs: true } } } }),
+    ).rejects.toThrow(/tenant relation/i);
+  });
 });
 
 describe("module functions across workspaces", () => {
