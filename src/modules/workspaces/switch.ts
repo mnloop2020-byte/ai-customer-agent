@@ -1,5 +1,5 @@
 import { auth } from "@/modules/identity/auth";
-import { toAppRole, type AppRole } from "@/modules/workspaces/context";
+import { getWorkspaceContext, toAppRole, type AppRole } from "@/modules/workspaces/context";
 import { prisma } from "@/shared/db/client";
 import { AppError } from "@/shared/errors/app-error";
 
@@ -22,6 +22,26 @@ export async function listMyWorkspaces(headers: Headers): Promise<MyWorkspace[]>
     role: toAppRole(m.role),
     active: m.organization.id === activeId,
   }));
+}
+
+/**
+ * When the session has no usable workspace (none selected, or the user was removed from it) but the user
+ * still belongs to another one, activate their most recently joined workspace. Returns true if it switched.
+ * Users with no membership at all are left for onboarding.
+ */
+export async function recoverActiveWorkspace(headers: Headers): Promise<boolean> {
+  const session = await auth.api.getSession({ headers });
+  if (!session || (await getWorkspaceContext(headers))) return false;
+
+  const latest = await prisma.member.findFirst({
+    where: { userId: session.user.id },
+    orderBy: { createdAt: "desc" },
+    select: { organizationId: true },
+  });
+  if (!latest) return false;
+
+  await auth.api.setActiveOrganization({ headers, body: { organizationId: latest.organizationId } });
+  return true;
 }
 
 /** Makes `workspaceId` the active workspace. Only allowed for workspaces the user is a member of (else NOT_FOUND). */

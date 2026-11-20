@@ -15,7 +15,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     await requireWorkspaceContext(requestHeaders);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
-    destination = error.code === "UNAUTHENTICATED" ? "/sign-in" : "/onboarding/workspace";
+    // No usable workspace: the recover route moves the user to another membership or to onboarding.
+    destination = error.code === "UNAUTHENTICATED" ? "/sign-in" : "/api/workspaces/recover";
   }
   if (destination) redirect(destination); // must stay outside try/catch (redirect throws)
 
