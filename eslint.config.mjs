@@ -15,6 +15,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Project-specific: parked old code, generated clients, local tool workspaces.
+    "legacy/**",
+    "src/generated/**",
+    ".superpowers/**",
   ]),
 ]);
 
