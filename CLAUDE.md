@@ -1,0 +1,31 @@
+# AI Customer Agent — working notes
+
+Multi-tenant SaaS for small businesses (first market: Saudi Arabia): an AI agent that answers customers on WhatsApp from the business's own information, a CRM, and human takeover. Arabic and English, RTL and LTR.
+
+**Read before changing anything:** `AGENTS.md` (Next.js 16 differs from what you know — read `node_modules/next/dist/docs/` first).
+
+## Where the decisions are
+- Product decisions: `docs/superpowers/specs/2026-11-20-product-decisions-design.md`
+- Part designs: `docs/superpowers/specs/*-design.md` · plans: `docs/superpowers/plans/`
+- Visual direction: `docs/superpowers/specs/assets/2026-11-20-inbox-visual-direction.html`
+- `legacy/` is the old prototype, kept for reference only (excluded from build/lint/tsc). Do not import from it.
+
+## Rules
+- Git only from this folder. Never run git in, or push from, the parent folder `D:/AI agent for customer` (it has its own repo pointing to the same remote). Never commit to `main` directly; never push unless the owner asks.
+- Structure: `src/app` = routes only (thin). Business logic in `src/modules/*`; shared infrastructure in `src/shared/*`. Routes, server actions and components call module functions — no business logic or tenant-table Prisma queries in them.
+- Tenancy: workspace context comes only from the server session (`requireWorkspaceContext`). Tenant tables are queried through `scopedDb(ctx)`; add every new tenant table to `TENANT_MODELS` (and its back-relation on Organization/other non-tenant models to `TENANT_RELATIONS`) and give it `workspaceId` + composite FKs. Write `workspaceId`, never the `workspace` relation. Cross-workspace access returns NOT_FOUND. A guard test fails on raw `prisma.<tenantModel>` usage.
+- Identity is Better Auth (organization = Workspace; roles `owner` / `member`=staff). Change auth state through Better Auth APIs, not direct Prisma writes (it caches sessions/users in Redis).
+- i18n: every UI string in `src/shared/i18n/messages/{ar,en}.json` (same keys — tested). Layout uses logical classes only (`ms-/pe-/start-/text-start/border-s`); a test rejects `ml-/pr-/left-/text-right` etc. Isolate mixed-direction values with `<bdi>` or U+2068/U+2069.
+- Logs: use `logger`; never log passwords, tokens, emails, phones or message bodies, and never log whole user/request objects (redaction covers 2 levels deep).
+- Redirects from user input go through `safeNextPath`. `redirect()` must be outside try/catch.
+- Schema changes only via `prisma migrate dev` (never `db push`). Pin exact dependency versions.
+- TDD: write the failing test, watch it fail, then implement. Integration tests hit real Postgres/Redis (`.env.test`, Redis DB 1).
+
+## Commands
+`npm run dev` · `npm test` · `npm run typecheck` · `npm run lint` · `npm run db:migrate` · `npm run db:test:prepare` · `npm run db:seed` (demo accounts, password `dev-password-123`) · `npm run mail` (Mailpit → http://localhost:8025)
+
+## Owner's machine
+Hardware virtualization is off, so Docker does not run there: PostgreSQL 18 (native, port 5432, DBs `ai_agent_dev` / `ai_agent_test`), Memurai (Redis 7.2-compatible, 6379), Mailpit binary. `docker-compose.yml` (Postgres on 5433) is for CI and other machines. pgvector is not installed locally yet (needed in Part 5).
+
+## Open before launch
+Google OAuth credentials · production email provider and hosting (EU region, PDPL review) · `TRUST_PROXY=true` behind the real proxy · PostgreSQL RLS · Meta Tech Provider verification + commercial registration.

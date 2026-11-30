@@ -1,60 +1,49 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { getSessionCookie } from "better-auth/cookies";
+import { NextResponse, type NextRequest } from "next/server";
 
-const publicPaths = ["/login", "/w"];
-const sessionCookie = "ai_customer_agent_session";
-const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const csrfExcludedApiPrefixes = [
-  "/api/auth/login",
-  "/api/auth/setup",
-  "/api/public/",
-];
+/**
+ * Next.js 16 Proxy (formerly Middleware). Runs before every matched request.
+ * It only does an optimistic check (is there a session cookie?) to redirect quickly;
+ * real authentication and authorization happen on the server in src/modules/*.
+ */
 
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const isPublic = publicPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-  const isApi = pathname.startsWith("/api/");
-  const hasSession = Boolean(request.cookies.get(sessionCookie)?.value);
+const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password"];
+const PUBLIC_PREFIXES = ["/invite/", "/api/"]; // API handlers return 401 themselves; no HTML redirects for API calls
 
-  if (isApi && unsafeMethods.has(request.method) && !isCsrfExempt(pathname) && !isSameOrigin(request)) {
-    return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+export function securityHeaders(production: boolean): Record<string, string> {
+  const headers: Record<string, string> = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "X-Frame-Options": "DENY",
+  };
+  if (production) headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains";
+  return headers;
+}
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PAGES.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function withSecurityHeaders(response: NextResponse): NextResponse {
+  for (const [name, value] of Object.entries(securityHeaders(process.env.NODE_ENV === "production"))) {
+    response.headers.set(name, value);
   }
-
-  if (!hasSession && !isPublic && !isApi) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-
-  if (hasSession && pathname === "/login") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    return NextResponse.redirect(url);
-  }
-
-  const response = NextResponse.next();
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-
   return response;
 }
 
-function isCsrfExempt(pathname: string) {
-  return csrfExcludedApiPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
-}
+export function proxy(request: NextRequest): NextResponse {
+  const { pathname, search } = request.nextUrl;
 
-function isSameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-
-  try {
-    return new URL(origin).origin === request.nextUrl.origin;
-  } catch {
-    return false;
+  if (!isPublic(pathname) && !getSessionCookie(request)) {
+    const signIn = new URL("/sign-in", request.url);
+    signIn.searchParams.set("next", `${pathname}${search}`);
+    return withSecurityHeaders(NextResponse.redirect(signIn));
   }
+
+  return withSecurityHeaders(NextResponse.next());
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

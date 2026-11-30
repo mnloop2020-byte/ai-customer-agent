@@ -1,0 +1,147 @@
+{
+  "app": {
+    "name": "Customer Agent"
+  },
+  "language": {
+    "label": "Language",
+    "ar": "العربية",
+    "en": "English"
+  },
+  "common": {
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "or": "or",
+    "backToSignIn": "Back to sign in",
+    "signOut": "Sign out",
+    "loading": "Working…"
+  },
+  "errors": {
+    "UNAUTHENTICATED": "Your session ended. Please sign in again.",
+    "NOT_FOUND": "We couldn't find that, or it's no longer available.",
+    "FORBIDDEN": "Only the workspace owner can do this.",
+    "VALIDATION": "Check the details and try again.",
+    "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
+    "CONFLICT": "This can't be done right now.",
+    "INTERNAL": "Something went wrong. Please try again."
+  },
+  "nav": {
+    "label": "Main navigation",
+    "inbox": "Inbox",
+    "customers": "Customers",
+    "appointments": "Appointment requests",
+    "knowledge": "Knowledge",
+    "performance": "Performance",
+    "settings": "Settings"
+  },
+  "account": {
+    "menu": "Your account",
+    "signOut": "Sign out",
+    "workspaces": "Your workspaces",
+    "switchFailed": "Couldn't switch to this workspace."
+  },
+  "roles": {
+    "owner": "Owner",
+    "staff": "Staff"
+  },
+  "dashboard": {
+    "welcome": "Welcome to <name>{workspaceName}</name>",
+    "empty": "No conversations yet. Once you connect a WhatsApp number, your customers' messages appear here and the agent starts replying."
+  },
+  "auth": {
+    "signIn": {
+      "title": "Sign in",
+      "subtitle": "Welcome back.",
+      "submit": "Sign in",
+      "forgot": "Forgot your password?",
+      "noAccount": "Don't have an account?",
+      "signUpLink": "Create one",
+      "wrong": "Wrong email or password.",
+      "unverified": "You haven't confirmed your email yet. We sent you a new link.",
+      "google": "Continue with Google"
+    },
+    "signUp": {
+      "title": "Create your account",
+      "subtitle": "Set up your business agent in minutes.",
+      "submit": "Create account",
+      "passwordHint": "At least 10 characters.",
+      "haveAccount": "Already have an account?",
+      "signInLink": "Sign in",
+      "passwordTooShort": "Password must be at least 10 characters."
+    },
+    "verify": {
+      "title": "Check your email",
+      "body": "We sent a confirmation link to {email}. Open it to activate your account.",
+      "bodyNoEmail": "We sent you a confirmation link. Open it to activate your account.",
+      "resend": "Resend link",
+      "resent": "We sent a new link."
+    },
+    "forgot": {
+      "title": "Forgot your password",
+      "subtitle": "Enter your email and we'll send you a link to choose a new password.",
+      "submit": "Send link",
+      "sent": "If that email is registered, you'll get a message within a few minutes."
+    },
+    "reset": {
+      "title": "Choose a new password",
+      "submit": "Save password",
+      "done": "Password changed. Sign in with it now.",
+      "invalid": "This link is invalid or expired. Request a new one.",
+      "requestNew": "Request a new link"
+    }
+  },
+  "onboarding": {
+    "title": "Create your workspace",
+    "subtitle": "This helps the agent reply in your customers' language and time zone.",
+    "workspaceName": "Business name",
+    "workspaceNamePlaceholder": "e.g. Elite Dental Clinic",
+    "country": "Country",
+    "defaultLanguage": "Default reply language",
+    "submit": "Create workspace"
+  },
+  "invite": {
+    "title": "You're invited",
+    "body": "{inviterName} invited you to join <name>{workspaceName}</name>.",
+    "forEmail": "This invitation is for {email}.",
+    "accept": "Accept invitation",
+    "signInToAccept": "Sign in to accept",
+    "signUpToAccept": "Create an account to accept",
+    "wrongAccount": "You're signed in as {current}. Sign out, then sign in with the invited email.",
+    "unavailable": "This invitation is no longer available. It may have expired or been cancelled. Ask the owner for a new one."
+  },
+  "members": {
+    "title": "Members",
+    "subtitle": "Who can access your workspace.",
+    "inviteTitle": "Invite a staff member",
+    "inviteHint": "They get an email with a join link. Staff see conversations and customers only.",
+    "invite": "Send invitation",
+    "invited": "Invitation sent.",
+    "pendingTitle": "Pending invitations",
+    "noPending": "No pending invitations.",
+    "expires": "Expires {date}",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "you": "You",
+    "confirmRemove": "Remove {name} from the workspace?",
+    "readOnly": "Only the workspace owner can manage members."
+  },
+  "emails": {
+    "signature": "The Customer Agent team",
+    "ignore": "If you didn't request this, you can ignore this email.",
+    "verify": {
+      "subject": "Confirm your email",
+      "intro": "Thanks for signing up. Confirm your email address to activate your account.",
+      "action": "Confirm email"
+    },
+    "reset": {
+      "subject": "Reset your password",
+      "intro": "You asked to reset your password. Choose a new one using the button below. The link expires soon.",
+      "action": "Reset password"
+    },
+    "invitation": {
+      "subject": "Join {workspaceName}",
+      "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
+      "action": "Accept invitation"
+    }
+  }
+}
