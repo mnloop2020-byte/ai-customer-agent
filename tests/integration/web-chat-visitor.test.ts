@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
 import {
   hasVisitorChat,
@@ -14,6 +14,7 @@ import {
 import { prisma } from "@/shared/db/client";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
+import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { expectNoPii } from "../helpers/crm";
@@ -205,6 +206,24 @@ describe("web chat visitor", () => {
     expect(await prisma.contact.count()).toBe(20);
 
     await start(scope, { ip: "203.0.113.99" }); // another IP is not affected
+  });
+
+  test("a rate-limit log carries the workspace id and limit name only (no IP, name, body or token)", async () => {
+    const scope = await scopeOf("a");
+    const name = "منيرة";
+    const { token } = await start(scope, { name });
+    const warn = vi.spyOn(logger, "warn");
+    try {
+      for (let i = 0; i < 21; i++) {
+        await postVisitorMessage(scope, token, { clientMessageId: randomUUID(), body: `سر ${i}` }).catch(() => {});
+      }
+      expect(warn).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(warn.mock.calls[0]);
+      expect(warn.mock.calls[0][0]).toEqual({ workspaceId: scope.workspaceId, limit: "sendPerVisitor" });
+      for (const secret of [name, "سر", token, "203.0.113.7"]) expect(logged).not.toContain(secret);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("the 21st message in a minute → RATE_LIMITED", async () => {

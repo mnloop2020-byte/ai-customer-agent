@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { createAppointmentRequest } from "@/modules/crm/appointments";
 import { createContact, setAssignee, setNextStep } from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote } from "@/modules/crm/notes";
+import { resolvePublicChat, startVisitorChat } from "@/modules/messaging/visitor";
+import { setWebChatEnabled } from "@/modules/messaging/web-chat-settings";
 import { auth } from "@/modules/identity/auth";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
@@ -27,12 +30,14 @@ const WORKSPACES = [
     template: "CLINIC",
     owner: { email: SEED_ACCOUNTS.clinicOwner, name: "سارة العتيبي" },
     staff: { email: SEED_ACCOUNTS.clinicStaff, name: "أحمد الاستقبال" },
+    webChat: true,
   },
   {
     name: "مكتب الرياض العقاري",
     template: "REAL_ESTATE",
     owner: { email: SEED_ACCOUNTS.realEstateOwner, name: "خالد الدوسري" },
     staff: { email: SEED_ACCOUNTS.realEstateStaff, name: "نورة المسوّقة" },
+    webChat: false,
   },
 ] as const;
 
@@ -84,6 +89,24 @@ const DEMO: Record<(typeof WORKSPACES)[number]["template"], DemoCustomer[]> = {
 };
 
 export const DEMO_CUSTOMERS = DEMO.CLINIC.length + DEMO.REAL_ESTATE.length;
+
+/** The website visitor seeded in each workspace with Web Chat on (one: the clinic). */
+const DEMO_VISITOR = { name: "ريم من الموقع", body: "السلام عليكم، هل عندكم موعد لتبييض الأسنان هذا الأسبوع؟ وكم السعر؟" };
+export const DEMO_WEB_VISITORS = WORKSPACES.filter((w) => w.webChat).length;
+
+/**
+ * Turns Web Chat on and adds one visitor whose first message awaits a reply, through the same functions
+ * the public page uses. Skipped when the workspace already has a website visitor.
+ */
+async function seedWebChat(ownerHeaders: Headers, workspaceId: string): Promise<void> {
+  await setWebChatEnabled(ownerHeaders, true); // no-op when already on
+  const visitors = await scopedDb({ workspaceId }).contactIdentity.count({ where: { kind: "WEB_VISITOR" } });
+  if (visitors > 0) return;
+  const { slug } = await prisma.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { slug: true } });
+  const scope = await resolvePublicChat(slug);
+  if (!scope) throw new Error("Web Chat should be on after enabling it");
+  await startVisitorChat(scope, { token: null, ...DEMO_VISITOR, clientMessageId: randomUUID(), ip: "seed" });
+}
 
 /** Adds the demo customers through the CRM module (same rules as the screens). Skipped if the workspace has any. */
 async function seedCustomers(ownerHeaders: Headers, customers: DemoCustomer[]): Promise<void> {
@@ -150,5 +173,6 @@ export async function seedDevelopment(opts: { nodeEnv?: string } = {}): Promise<
     // owner created, so name the seeded workspace explicitly.
     await switchWorkspace(ownerHeaders, workspaceId);
     await seedCustomers(ownerHeaders, DEMO[ws.template]);
+    if (ws.webChat) await seedWebChat(ownerHeaders, workspaceId);
   }
 }

@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
-import { DEMO_CUSTOMERS, SEED_ACCOUNTS, SEED_PASSWORD, seedDevelopment } from "@/modules/dev/seed";
+import { DEMO_CUSTOMERS, DEMO_WEB_VISITORS, SEED_ACCOUNTS, SEED_PASSWORD, seedDevelopment } from "@/modules/dev/seed";
+import { getContactConversation } from "@/modules/messaging/staff";
+import { getWebChatSettings } from "@/modules/messaging/web-chat-settings";
 import { listAppointmentRequests } from "@/modules/crm/appointments";
 import { listContacts } from "@/modules/crm/contacts";
 import { getWorkspaceContext } from "@/modules/workspaces/context";
@@ -39,9 +41,29 @@ describe("seedDevelopment", () => {
     expect(await prisma.organization.count()).toBe(2);
     expect(await prisma.user.count()).toBe(4);
     expect(await prisma.member.count()).toBe(4);
-    expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS);
+    expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS + DEMO_WEB_VISITORS);
     expect(await prisma.lead.count()).toBe(DEMO_CUSTOMERS);
     expect(await prisma.appointmentRequest.count()).toBe(1);
+    expect(await prisma.conversation.count()).toBe(DEMO_WEB_VISITORS);
+    expect(await prisma.message.count()).toBe(DEMO_WEB_VISITORS);
+    expect(await prisma.auditLog.count({ where: { action: "webchat.enabled" } })).toBe(1);
+  });
+
+  test("the clinic has Web Chat on and one website visitor awaiting a reply; the office keeps it off", async () => {
+    await seedDevelopment();
+    const clinic = await signIn(SEED_ACCOUNTS.clinicOwner, SEED_PASSWORD);
+    expect((await getWebChatSettings(clinic)).enabled).toBe(true);
+
+    const list = await listContacts(clinic, { awaitingReply: true });
+    expect(list.awaitingReplyCount).toBe(1);
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0].webVisitor).toBe(true);
+    const conversation = await getContactConversation(clinic, list.items[0].id);
+    expect(conversation).toMatchObject({ channel: "WEB_CHAT", lastSeq: 1 });
+    expect(conversation!.messages[0]).toMatchObject({ direction: "INBOUND", senderType: "CONTACT" });
+
+    const office = await signIn(SEED_ACCOUNTS.realEstateOwner, SEED_PASSWORD);
+    expect((await getWebChatSettings(office)).enabled).toBe(false);
   });
 
   test("adds demo customers to both workspaces: open, won and lost interests, facts, a note, a step due today", async () => {
@@ -68,7 +90,7 @@ describe("seedDevelopment", () => {
 
     await seedDevelopment();
     expect(await prisma.contact.count({ where: { workspaceId: personalId } })).toBe(0);
-    expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS);
+    expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS + DEMO_WEB_VISITORS);
   });
 
   test("refuses to run in production", async () => {
