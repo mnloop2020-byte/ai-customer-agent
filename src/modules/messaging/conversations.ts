@@ -151,7 +151,8 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
       lastSeq: seq,
       lastMessageAt: created.createdAt,
       awaitingReply: inbound,
-      ...(inbound ? { lastInboundAt: created.createdAt } : { lastOutboundAt: created.createdAt }),
+      // Team-wide unread (Part 4a): only customer messages count; reads recompute it (inbox/read-state.ts).
+      ...(inbound ? { lastInboundAt: created.createdAt, unreadCount: { increment: 1 } } : { lastOutboundAt: created.createdAt }),
     },
   });
   await tx.contact.updateMany({ where: { id: conversation.contactId }, data: { lastActivityAt: created.createdAt } });

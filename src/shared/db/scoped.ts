@@ -19,6 +19,7 @@ export const TENANT_MODELS = [
   "knowledgeItem",
   "unansweredQuestion",
   "agentRun",
+  "quickReply",
 ] as const;
 
 /**
@@ -42,6 +43,7 @@ export const TENANT_RELATIONS = [
   "tenantKnowledgeItems",
   "tenantUnansweredQuestions",
   "tenantAgentRuns",
+  "tenantQuickReplies",
   // Member →
   "assignedContacts",
   "decidedAppointments",
