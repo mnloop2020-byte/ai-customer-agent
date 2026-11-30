@@ -110,6 +110,10 @@ model Organization {
   tenantContactActivities   ContactActivity[]
   tenantConversations       Conversation[]
   tenantMessages            Message[]
+  tenantAgentSettings       AgentSettings?
+  tenantKnowledgeItems      KnowledgeItem[]
+  tenantUnansweredQuestions UnansweredQuestion[]
+  tenantAgentRuns           AgentRun[]
 
   @@map("organization")
 }
@@ -441,24 +445,30 @@ enum MessageStatus {
 
 /// One long-running thread per customer and channel (like WhatsApp), not tickets.
 model Conversation {
-  id             String              @id @default(cuid())
-  workspaceId    String
-  contactId      String
-  channel        ConversationChannel
-  lastSeq        Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
-  awaitingReply  Boolean             @default(false) // last message is inbound; kept in the same locked transaction
-  lastMessageAt  DateTime            @default(now())
-  lastInboundAt  DateTime?
-  lastOutboundAt DateTime?
-  createdAt      DateTime            @default(now())
+  id               String              @id @default(cuid())
+  workspaceId      String
+  contactId        String
+  channel          ConversationChannel
+  lastSeq          Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
+  awaitingReply    Boolean             @default(false) // last message is inbound; kept in the same locked transaction
+  lastMessageAt    DateTime            @default(now())
+  lastInboundAt    DateTime?
+  lastOutboundAt   DateTime?
+  needsHuman       Boolean             @default(false) // a person must look at this conversation (Part 5a)
+  needsHumanReason NeedsHumanReason?
+  agentPaused      Boolean             @default(false) // the agent stays silent here until staff resume it
+  createdAt        DateTime            @default(now())
 
-  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
-  messages  Message[]
+  workspace           Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact             Contact              @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  messages            Message[]
+  unansweredQuestions UnansweredQuestion[]
+  agentRuns           AgentRun[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, contactId, channel])
   @@index([workspaceId, awaitingReply])
+  @@index([workspaceId, needsHuman])
   @@map("conversation")
 }
 
@@ -479,9 +489,133 @@ model Message {
   workspace    Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
 
+  unansweredQuestions UnansweredQuestion[]
+  agentRuns           AgentRun[]
+
   @@unique([workspaceId, id])
   @@unique([conversationId, seq])
   @@unique([conversationId, clientMessageId])
   @@unique([workspaceId, providerMessageId])
   @@map("message")
+}
+
+// ───────────────────────────── Agent + business catalog (Part 5a) ─────────────────────────────
+// The agent answers only from this catalog (see src/modules/agent). No message or catalog text is
+// ever copied into agent_run, audit or logs.
+
+enum KnowledgeKind {
+  SERVICE
+  BRANCH
+  POLICY
+  FAQ
+}
+
+enum KnowledgeStatus {
+  ACTIVE
+  ARCHIVED // never sent to the model; items are archived, never deleted
+}
+
+enum UnansweredStatus {
+  OPEN
+  ANSWERED
+  DISMISSED
+}
+
+enum AgentOutcome {
+  ANSWERED
+  UNKNOWN
+  HANDOFF
+  GUARD_BLOCKED
+  FAILED
+  SKIPPED
+}
+
+enum NeedsHumanReason {
+  AGENT_UNKNOWN
+  CUSTOMER_REQUEST
+  MEDICAL
+  AGENT_ERROR
+}
+
+/// One row per workspace, created on first save.
+model AgentSettings {
+  id                  String   @id @default(cuid())
+  workspaceId         String   @unique
+  enabled             Boolean  @default(false) // only the owner turns the agent on
+  businessDescription String   @default("")
+  openingHours        Json     @default("{\"sun\":[],\"mon\":[],\"tue\":[],\"wed\":[],\"thu\":[],\"fri\":[],\"sat\":[]}") // see agent/hours.ts
+  updatedAt           DateTime @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@map("agent_settings")
+}
+
+model KnowledgeItem {
+  id            String          @id @default(cuid())
+  workspaceId   String
+  kind          KnowledgeKind
+  title         String // service/branch/policy name, or the FAQ question
+  body          String? // description/address/text/answer; optional for SERVICE
+  priceAmount   Decimal?        @db.Decimal(10, 2) // SERVICE only
+  priceCurrency String          @default("SAR")
+  priceFrom     Boolean         @default(false) // "starts from"
+  status        KnowledgeStatus @default(ACTIVE)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  workspace           Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  unansweredQuestions UnansweredQuestion[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, kind])
+  @@map("knowledge_item")
+}
+
+model UnansweredQuestion {
+  id              String           @id @default(cuid())
+  workspaceId     String
+  conversationId  String
+  messageId       String // the customer's message
+  question        String // short summary in the customer's language
+  status          UnansweredStatus @default(OPEN)
+  knowledgeItemId String? // the FAQ added as the answer
+  createdAt       DateTime         @default(now())
+
+  workspace     Organization   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation  Conversation   @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+  message       Message        @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+  // NoAction, not SetNull: a composite SetNull would also null workspaceId. Items are never deleted.
+  knowledgeItem KnowledgeItem? @relation(fields: [workspaceId, knowledgeItemId], references: [workspaceId, id], onDelete: NoAction)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@map("unanswered_question")
+}
+
+/// One agent run per customer message (no text: ids, outcome, usage only).
+model AgentRun {
+  id               String        @id @default(cuid())
+  workspaceId      String
+  conversationId   String
+  triggerMessageId String        @unique // one run per customer message
+  replyMessageId   String? // no FK (like message.senderUserId)
+  outcome          AgentOutcome? // null while running
+  skipReason       String?
+  sourceIds        String[] // knowledge_item ids the reply used
+  model            String?
+  inputTokens      Int?
+  outputTokens     Int?
+  latencyMs        Int?
+  createdAt        DateTime      @default(now())
+
+  workspace      Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation   Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+  triggerMessage Message      @relation(fields: [workspaceId, triggerMessageId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, conversationId])
+  @@map("agent_run")
 }

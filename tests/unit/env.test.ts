@@ -41,4 +41,26 @@ describe("parseEnv", () => {
     const e = parseEnv({ ...valid, GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" });
     expect(e.GOOGLE_CLIENT_ID).toBeUndefined();
   });
+
+  test("OPENROUTER_API_KEY without OPENROUTER_MODEL is rejected and names the model key", () => {
+    expect(() => parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-secret-value" })).toThrow(/OPENROUTER_MODEL/);
+  });
+
+  test("neither OpenRouter key set is valid; both set are read", () => {
+    const none = parseEnv({ ...valid, OPENROUTER_API_KEY: "", OPENROUTER_MODEL: "" });
+    expect([none.OPENROUTER_API_KEY, none.OPENROUTER_MODEL]).toEqual([undefined, undefined]);
+    const both = parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-x", OPENROUTER_MODEL: "vendor/model" });
+    expect([both.OPENROUTER_API_KEY, both.OPENROUTER_MODEL]).toEqual(["sk-or-x", "vendor/model"]);
+  });
+
+  test("the error message never contains the OpenRouter key's value", () => {
+    let message = "";
+    try {
+      parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-secret-value" });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/OPENROUTER_MODEL/);
+    expect(message).not.toContain("sk-or-secret-value");
+  });
 });
