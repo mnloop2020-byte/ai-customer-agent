@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { ActivityType } from "@/generated/prisma/enums";
 import { directionOf, resolveLocale, SUPPORTED_LOCALES } from "@/shared/i18n/config";
 import ar from "@/shared/i18n/messages/ar.json";
 import en from "@/shared/i18n/messages/en.json";
@@ -66,6 +67,16 @@ describe("message files", () => {
     const placeholders = (s: unknown) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     for (const key of Object.keys(files.ar)) {
       expect(placeholders(files.ar[key]), key).toEqual(placeholders(files.en[key]));
+    }
+  });
+});
+
+describe("timeline labels", () => {
+  test("every ActivityType has a label in Arabic and English", () => {
+    for (const [locale, messages] of [["ar", ar], ["en", en]] as const) {
+      const labels = messages.activity as Record<string, string>;
+      const missing = Object.values(ActivityType).filter((type) => !labels[type]);
+      expect(missing, `${locale} activity labels`).toEqual([]);
     }
   });
 });

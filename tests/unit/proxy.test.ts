@@ -38,7 +38,7 @@ describe("proxy", () => {
     expect(proxy(request("/")).status).toBe(307);
   });
 
-  test.each(["/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password", "/invite/abc123", "/api/auth/sign-in/email"])(
+  test.each(["/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password", "/invite/abc123", "/api/auth/sign-in/email", "/chat/x", "/chat/clinic-al-noor"])(
     "public path %s is not redirected",
     (path) => {
       const res = proxy(request(path));
@@ -46,6 +46,11 @@ describe("proxy", () => {
       expect(res.headers.get("X-Frame-Options")).toBe("DENY");
     },
   );
+
+  test("public chat pages are never cached; other pages keep the default", () => {
+    expect(proxy(request("/chat/clinic")).headers.get("Cache-Control")).toBe("private, no-store");
+    expect(proxy(request("/sign-in")).headers.get("Cache-Control")).toBeNull();
+  });
 
   test("other API routes are not redirected (handlers answer 401 themselves)", () => {
     expect(proxy(request("/api/anything")).headers.get("location")).toBeNull();
@@ -64,6 +69,8 @@ describe("proxy", () => {
   test("a look-alike path is not treated as public", () => {
     expect(proxy(request("/sign-in-admin")).status).toBe(307);
     expect(proxy(request("/invitex")).status).toBe(307);
+    expect(proxy(request("/chatx")).status).toBe(307);
+    expect(proxy(request("/chat")).status).toBe(307);
   });
 
   test("a signed-in user visiting sign-in is not redirected (they may want to switch account)", () => {

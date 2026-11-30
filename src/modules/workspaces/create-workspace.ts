@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordAudit } from "@/modules/audit/record";
+import { WORKSPACE_TEMPLATES } from "@/modules/crm/templates";
 import { auth } from "@/modules/identity/auth";
 import { slugifyWorkspaceName } from "@/modules/workspaces/slug";
 import { AppError } from "@/shared/errors/app-error";
@@ -10,6 +11,7 @@ const createWorkspaceInput = z.object({
   country: z.string().trim().regex(/^[A-Z]{2}$/).default("SA"),
   timezone: z.string().trim().min(1).max(64).default("Asia/Riyadh"),
   defaultLocale: z.enum(SUPPORTED_LOCALES).default("ar"),
+  template: z.enum(WORKSPACE_TEMPLATES).default("GENERAL"),
 });
 
 export type CreateWorkspaceInput = z.input<typeof createWorkspaceInput>;

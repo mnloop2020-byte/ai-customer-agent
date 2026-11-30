@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import { getWorkspaceProfile } from "@/modules/crm/workspace-template";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { getWorkspaceContext, requireWorkspaceContext } from "@/modules/workspaces/context";
 import { prisma } from "@/shared/db/client";
@@ -39,6 +40,21 @@ describe("createWorkspace", () => {
     const ws2 = await createWorkspace(h2, { name: "Klinik B", country: "TR", timezone: "Europe/Istanbul", defaultLocale: "en" });
     const row2 = await prisma.organization.findUniqueOrThrow({ where: { id: ws2.id } });
     expect([row2.country, row2.timezone, row2.defaultLocale]).toEqual(["TR", "Europe/Istanbul", "en"]);
+  });
+
+  test("the business type (template) is stored, GENERAL by default", async () => {
+    const { headers } = await signUpVerified("t1@x.com");
+    const general = await createWorkspace(headers, { name: "Shop" });
+    const { headers: h2 } = await signUpVerified("t2@x.com");
+    const clinic = await createWorkspace(h2, { name: "Clinic", template: "CLINIC" });
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: general.id } })).template).toBe("GENERAL");
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: clinic.id } })).template).toBe("CLINIC");
+  });
+
+  test("an unknown business type is rejected", async () => {
+    const { headers } = await signUpVerified("t3@x.com");
+    // A valid name, so only the template can cause the rejection.
+    await expectAppError(createWorkspace(headers, { name: "Valid name", template: "HOSPITAL" as never }), "VALIDATION");
   });
 
   test("two workspaces with the same Arabic name get different slugs", async () => {
@@ -104,5 +120,14 @@ describe("workspace context", () => {
     await prisma.member.deleteMany({ where: { organizationId: ws.id } });
     expect(await getWorkspaceContext(headers)).toBeNull();
     await expectAppError(requireWorkspaceContext(headers), "NOT_FOUND");
+  });
+});
+
+describe("getWorkspaceProfile", () => {
+  test("returns the active workspace's template, country and time zone", async () => {
+    const { headers } = await signUpVerified("o@x.com");
+    await createWorkspace(headers, { name: "Klinik", template: "CLINIC", country: "TR", timezone: "Europe/Istanbul" });
+    const ctx = await requireWorkspaceContext(headers);
+    expect(await getWorkspaceProfile(ctx)).toEqual({ template: "CLINIC", country: "TR", timeZone: "Europe/Istanbul" });
   });
 });
