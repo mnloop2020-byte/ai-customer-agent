@@ -22,7 +22,9 @@ function asciiDigits(value: string): string {
  */
 export function normalizePhone(raw: string, defaultCountry: string): string | null {
   const value = asciiDigits(raw).trim();
-  if (!value) return null;
+  // Digits and separators only: libphonenumber would read letters as an extension ("ext 12") or a keypad
+  // word and drop them, silently saving a different number than the one typed.
+  if (!/^[\d\s+\-().]+$/.test(value)) return null;
 
   const attempts = [value];
   const digits = value.replace(/\D/g, "");

@@ -9,6 +9,7 @@ import {
 } from "@/generated/prisma/client";
 import { activityOf, recordActivity, type ActivityEntry, type Tx } from "@/modules/crm/activity";
 import { currentConsent, recordConsentInTx, type CurrentConsent } from "@/modules/crm/consent";
+import { requireId } from "@/modules/crm/ids";
 import { normalizeEmail, normalizePhone, normalizeQuery, toSearchText } from "@/modules/crm/normalize";
 import { startOfNextDayIn } from "@/modules/crm/time";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
@@ -106,6 +107,8 @@ const OPEN_STATUSES: LeadStatus[] = ["NEW", "QUALIFIED"];
 const LEAD_STATUSES: LeadStatus[] = ["NEW", "QUALIFIED", "CONVERTED", "LOST"];
 const PAGE_DEFAULT = 50;
 const PAGE_MAX = 100;
+const SEARCH_MAX_CHARS = 100;
+const SEARCH_MAX_WORDS = 5;
 
 // ───────────────────────────── Helpers ─────────────────────────────
 
@@ -244,6 +247,7 @@ export async function updateContact(
   contactId: string,
   input: { displayName?: string; phone?: string | null; email?: string | null; preferredLocale?: "ar" | "en" | null },
 ): Promise<void> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const data = parse(updateInput, input);
   const { country } = await workspaceSettings(ctx);
@@ -303,6 +307,8 @@ export async function updateContact(
 
 /** Sets (or clears, with null) the staff member responsible for a customer. Not a current member → NOT_FOUND. */
 export async function setAssignee(headers: Headers, contactId: string, memberId: string | null): Promise<void> {
+  requireId(contactId);
+  if (memberId !== null) requireId(memberId);
   const ctx = await requireWorkspaceContext(headers);
   await scopedDb(ctx).$transaction(async (tx) => {
     const current = await requireContact(tx, contactId);
@@ -322,6 +328,7 @@ export async function setAssignee(headers: Headers, contactId: string, memberId:
 
 /** Sets the reminder ("next step") of a customer. */
 export async function setNextStep(headers: Headers, contactId: string, input: { text: string; dueAt: Date }): Promise<void> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const data = parse(nextStepInput, input);
   await scopedDb(ctx).$transaction(async (tx) => {
@@ -336,13 +343,20 @@ export async function setNextStep(headers: Headers, contactId: string, input: { 
   });
 }
 
-/** Marks the reminder done. No reminder set → CONFLICT. */
+/**
+ * Marks the reminder done. No reminder set → CONFLICT. The "is there a reminder" condition is part of the
+ * UPDATE itself, so of two simultaneous completions exactly one wins and only one is logged.
+ */
 export async function completeNextStep(headers: Headers, contactId: string): Promise<void> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   await scopedDb(ctx).$transaction(async (tx) => {
-    const current = await requireContact(tx, contactId);
-    if (!current.nextStepText) throw new AppError("CONFLICT");
-    await tx.contact.update({ where: { id: contactId }, data: { nextStepText: null, nextStepDueAt: null } });
+    await requireContact(tx, contactId);
+    const { count } = await tx.contact.updateMany({
+      where: { id: contactId, nextStepText: { not: null } },
+      data: { nextStepText: null, nextStepDueAt: null },
+    });
+    if (count === 0) throw new AppError("CONFLICT");
     await recordActivity(tx, { contactId, type: "NEXT_STEP_DONE", actor: actorOf(ctx) });
   });
 }
@@ -355,9 +369,12 @@ function leadStatusWhere(status: LeadStatus): Prisma.ContactWhereInput {
   return { AND: [{ leads: { some: { status } } }, { leads: { none: { status: { in: OPEN_STATUSES } } } }] };
 }
 
-/** Search words → conditions on the folded searchText. A query that is only a phone number matches its digits. */
+/**
+ * Search words → conditions on the folded searchText. A query that is only a phone number matches its digits.
+ * Only the first SEARCH_MAX_CHARS characters and SEARCH_MAX_WORDS words count (q comes from the URL).
+ */
 function searchWhere(q: string | undefined): Prisma.ContactWhereInput[] {
-  const folded = normalizeQuery(q ?? "");
+  const folded = normalizeQuery(typeof q === "string" ? q.slice(0, SEARCH_MAX_CHARS) : "");
   if (!folded) return [];
   if (/^[\d\s+\-().]+$/.test(folded)) {
     const digits = folded.replace(/\D/g, "");
@@ -367,6 +384,7 @@ function searchWhere(q: string | undefined): Prisma.ContactWhereInput[] {
     .split(" ")
     .map((word) => word.replace(/^\+/, ""))
     .filter(Boolean)
+    .slice(0, SEARCH_MAX_WORDS)
     .map((word) => ({ searchText: { contains: word } }));
 }
 
@@ -379,6 +397,8 @@ export async function listContacts(
   headers: Headers,
   opts: { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; cursor?: string; take?: number },
 ): Promise<ContactList> {
+  if (opts.cursor !== undefined) requireId(opts.cursor);
+  if (opts.leadStatus !== undefined && !LEAD_STATUSES.includes(opts.leadStatus)) throw new AppError("VALIDATION");
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const { timezone } = await workspaceSettings(ctx);
@@ -453,6 +473,7 @@ export async function listContacts(
 
 /** Everything the customer page shows. Another workspace's contact → NOT_FOUND. */
 export async function getContact(headers: Headers, contactId: string): Promise<ContactDetail> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const row = await db.contact.findFirst({

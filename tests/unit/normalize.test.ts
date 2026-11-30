@@ -9,6 +9,15 @@ describe("normalizePhone", () => {
     },
   );
 
+  // libphonenumber reads "ext 12" as an extension and letters as a keypad word (1-800-FLOWERS);
+  // Gulf mobiles have neither, so any letter means a typo and the number is refused.
+  test.each(["0551234567 ext 12", "0551234567x12", "055123abc4567", "05512345٦٧ب", "055-FLOWERS"])(
+    "%s (letters) → null",
+    (raw) => {
+      expect(normalizePhone(raw, "SA")).toBeNull();
+    },
+  );
+
   test("a local Turkish number in a Turkish workspace", () => {
     expect(normalizePhone("0532 123 45 67", "TR")).toBe("+905321234567");
   });

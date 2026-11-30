@@ -38,6 +38,10 @@ export const TENANT_RELATIONS = [
 ] as const;
 
 const TENANT_MODEL_NAMES = new Set<string>(TENANT_MODELS.map((m) => m.charAt(0).toUpperCase() + m.slice(1)));
+
+/** Tenant tables whose rows are evidence (consent proof for PDPL): new rows only, never changed or removed. */
+const APPEND_ONLY_MODELS = new Set<string>(["ContactConsent"]);
+const CHANGING_OPERATIONS = new Set(["update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);
 const TENANT_RELATION_NAMES = new Set<string>(TENANT_RELATIONS);
 
 /** The relation field on tenant tables that points at the workspace. Writes must use `workspaceId`. */
@@ -113,7 +117,8 @@ function refuseTenantRelations(shape: unknown): void {
  * - reads/updates/deletes get `AND workspaceId = <this workspace>` added to `where`;
  * - creates get `workspaceId` filled in; a different value or a `workspace` relation write throws;
  * - updates/upserts may not change `workspaceId` or write the `workspace` relation;
- * - non-tenant models may not include/select relations that lead to tenant rows.
+ * - non-tenant models may not include/select relations that lead to tenant rows;
+ * - append-only tables (the consent log) refuse update/upsert/delete.
  * Rows of other workspaces therefore behave as if they do not exist.
  */
 export function scopedDb(scope: WorkspaceScope) {
@@ -130,6 +135,9 @@ export function scopedDb(scope: WorkspaceScope) {
             return query(args);
           }
 
+          if (APPEND_ONLY_MODELS.has(model) && CHANGING_OPERATIONS.has(operation)) {
+            throw new Error(`Refusing ${operation} on ${model}: the table is append-only`);
+          }
           if (WHERE_OPERATIONS.has(operation)) a.where = scopeWhere(a.where, workspaceId);
 
           switch (operation) {

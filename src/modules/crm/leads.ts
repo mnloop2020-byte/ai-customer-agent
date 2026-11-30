@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Prisma, type LeadStatus } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
+import { requireId } from "@/modules/crm/ids";
 import { currencyForCountry, factsInputSchema } from "@/modules/crm/templates";
 import { getWorkspaceTemplate } from "@/modules/crm/workspace-template";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
@@ -32,6 +33,7 @@ const updateInput = z.object({
   expectedCloseAt: validDate.nullish(),
 });
 const lostReason = z.string().trim().min(1).max(300);
+const leadStatus = z.enum(["NEW", "QUALIFIED", "CONVERTED", "LOST"]);
 
 function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -66,6 +68,7 @@ export async function openLead(
   contactId: string,
   input: { title: string; valueAmount?: number; expectedCloseAt?: Date },
 ): Promise<{ leadId: string }> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const data = parse(openInput, input);
   const db = scopedDb(ctx);
@@ -104,6 +107,7 @@ export async function updateLead(
   leadId: string,
   input: { title?: string; valueAmount?: number | null; expectedCloseAt?: Date | null },
 ): Promise<void> {
+  requireId(leadId);
   const ctx = await requireWorkspaceContext(headers);
   const data = parse(updateInput, input);
   await scopedDb(ctx).$transaction(async (tx) => {
@@ -124,6 +128,8 @@ export async function updateLead(
  * Closing sets closedAt; a closed lead never changes again (CONFLICT): open a new one instead.
  */
 export async function setLeadStatus(headers: Headers, leadId: string, status: LeadStatus, reason?: string): Promise<void> {
+  requireId(leadId);
+  parse(leadStatus, status);
   const ctx = await requireWorkspaceContext(headers);
   const lostReasonValue = status === "LOST" ? parse(lostReason, reason ?? "") : null;
 
@@ -156,6 +162,7 @@ export async function updateLeadDetails(
   facts: Record<string, string | number | null>,
   source: FactSource,
 ): Promise<void> {
+  requireId(leadId);
   const ctx = await requireWorkspaceContext(headers);
   const template = await getWorkspaceTemplate(ctx);
   const updates = parse(factsInputSchema(template), facts) as Record<string, string | number | null | undefined>;

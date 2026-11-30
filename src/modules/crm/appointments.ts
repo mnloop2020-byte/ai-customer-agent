@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AppointmentStatus, RecordSource } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
+import { requireId } from "@/modules/crm/ids";
 import { templateAllowsAppointments } from "@/modules/crm/templates";
 import { getWorkspaceTemplate } from "@/modules/crm/workspace-template";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
@@ -27,7 +28,7 @@ const PAST_LIMIT = 50;
 const createInput = z.object({
   service: z.string().trim().min(1).max(120),
   preferredTimeText: z.string().trim().min(1).max(120),
-  leadId: z.string().min(1).optional(),
+  leadId: z.string().min(1).max(64).optional(),
   source: z.enum(["MANUAL", "AGENT"]).default("MANUAL"),
 });
 const confirmedForSchema = z.date().refine((d) => !Number.isNaN(d.getTime()));
@@ -63,6 +64,7 @@ export async function createAppointmentRequest(
   contactId: string,
   input: { service: string; preferredTimeText: string; leadId?: string; source?: "MANUAL" | "AGENT" },
 ): Promise<{ requestId: string }> {
+  requireId(contactId);
   const ctx = await requireAppointmentsContext(headers);
   const data = parse(createInput, input);
 
@@ -104,6 +106,7 @@ async function decide(
   requestId: string,
   decision: { status: "CONFIRMED"; confirmedFor: Date } | { status: "DECLINED"; reason?: string },
 ): Promise<void> {
+  requireId(requestId);
   const ctx = await requireAppointmentsContext(headers);
 
   await scopedDb(ctx).$transaction(async (tx) => {

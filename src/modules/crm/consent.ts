@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ConsentStatus, IdentitySource } from "@/generated/prisma/client";
 import { recordAuditInTx } from "@/modules/audit/record";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
+import { requireId } from "@/modules/crm/ids";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -58,6 +59,7 @@ export async function recordConsent(
   status: "GRANTED" | "REVOKED",
   source: "MANUAL" | "WHATSAPP" | "WEB_CHAT",
 ): Promise<void> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const parsed = consentInput.safeParse({ status, source });
   if (!parsed.success) throw new AppError("VALIDATION");

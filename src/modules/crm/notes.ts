@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
+import { requireId } from "@/modules/crm/ids";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -30,6 +31,7 @@ async function requireNote(tx: Tx, ctx: WorkspaceContext, noteId: string) {
 
 /** Adds a team note to a customer (1–2000 characters). Logged without its text. */
 export async function addNote(headers: Headers, contactId: string, body: string): Promise<{ noteId: string }> {
+  requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const text = parseBody(body);
   return scopedDb(ctx).$transaction(async (tx) => {
@@ -46,6 +48,7 @@ export async function addNote(headers: Headers, contactId: string, body: string)
 
 /** Only the author edits a note (not even the owner: it is their words). Otherwise FORBIDDEN. */
 export async function editNote(headers: Headers, noteId: string, body: string): Promise<void> {
+  requireId(noteId);
   const ctx = await requireWorkspaceContext(headers);
   const text = parseBody(body);
   await scopedDb(ctx).$transaction(async (tx) => {
@@ -57,6 +60,7 @@ export async function editNote(headers: Headers, noteId: string, body: string): 
 
 /** The author or the workspace owner deletes a note. Otherwise FORBIDDEN. */
 export async function deleteNote(headers: Headers, noteId: string): Promise<void> {
+  requireId(noteId);
   const ctx = await requireWorkspaceContext(headers);
   await scopedDb(ctx).$transaction(async (tx) => {
     const { isAuthor } = await requireNote(tx, ctx, noteId);

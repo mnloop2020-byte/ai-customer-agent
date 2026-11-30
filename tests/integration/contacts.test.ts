@@ -195,6 +195,18 @@ describe("listContacts", () => {
     expect((await ids("")).sort()).toEqual([sara, ahmad].sort());
   });
 
+  // q comes from the URL, so it is capped (not refused, which would break the page): one search box
+  // never needs more, and every word becomes a LIKE condition.
+  test("search reads the first 100 characters and the first 5 words only", async () => {
+    const { headers } = await ownerOf("o@x.com");
+    const { contactId: sara } = await createContact(headers, { displayName: "سارة العتيبي" });
+
+    const ids = async (q: string) => (await listContacts(headers, { q })).items.map((i) => i.id);
+    expect(await ids("سارة سارة سارة سارة سارة zzz")).toEqual([sara]); // 6th word ignored
+    expect(await ids(`سارة${" ".repeat(100)}zzz`)).toEqual([sara]); // past 100 characters ignored
+    expect(await ids("سارة zzz".repeat(100_000))).toEqual([]); // huge input still answers normally
+  });
+
   test("cursor pagination returns all 120 rows across 3 pages without duplicates, newest activity first", async () => {
     const { headers, ctx } = await ownerOf("o@x.com");
     const base = Date.UTC(2026, 10, 1);
@@ -340,6 +352,39 @@ describe("assignment and next step", () => {
     const types = (await listActivity(headers, contactId)).map((e) => e.type);
     expect(types).toEqual(["NEXT_STEP_DONE", "NEXT_STEP_SET", "CONTACT_CREATED"]);
     expectNoPii(await listActivity(headers, contactId), ["تأكيد الموعد"]);
+  });
+
+  test("two simultaneous completions of one reminder → one wins, the other gets CONFLICT, one entry logged", async () => {
+    const { headers } = await ownerOf("o@x.com");
+    const { contactId } = await createContact(headers, { displayName: "سارة" });
+    await setNextStep(headers, contactId, { text: "call", dueAt: new Date("2026-12-01T07:00:00Z") });
+
+    // Hold the row so both completions have read the reminder before either can write: a real overlap,
+    // not two calls that happen to run one after the other.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const holder = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "contact" WHERE id = ${contactId} FOR UPDATE`;
+        locked();
+        await gate;
+      },
+      { timeout: 15_000 },
+    );
+    await isLocked;
+    const racing = Promise.allSettled([completeNextStep(headers, contactId), completeNextStep(headers, contactId)]);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    release();
+    await holder;
+    const results = await racing;
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0].reason as AppError).code).toBe("CONFLICT");
+
+    const types = (await listActivity(headers, contactId)).map((e) => e.type);
+    expect(types.filter((t) => t === "NEXT_STEP_DONE")).toHaveLength(1);
   });
 });
 

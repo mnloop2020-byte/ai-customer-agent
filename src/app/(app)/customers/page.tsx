@@ -63,6 +63,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
             <input
               type="search"
               name="q"
+              maxLength={100}
               defaultValue={q}
               placeholder={t("customers.searchPlaceholder")}
               className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"

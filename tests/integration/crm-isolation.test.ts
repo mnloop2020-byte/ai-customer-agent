@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import type { LeadStatus } from "@/generated/prisma/client";
 import { listActivity } from "@/modules/crm/activity";
 import {
   confirmAppointment,
@@ -80,6 +81,10 @@ async function expectNotFound(promise: Promise<unknown>) {
   await expect(promise).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === "NOT_FOUND");
 }
 
+async function expectValidation(promise: Promise<unknown>) {
+  await expect(promise).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === "VALIDATION");
+}
+
 describe("CRM cross-workspace isolation", () => {
   test("every CRM function called by A with B's ids → NOT_FOUND, and B's data is unchanged", async () => {
     const a = await clinic("a");
@@ -151,5 +156,66 @@ describe("CRM cross-workspace isolation", () => {
       prisma.lead.create({ data: { workspaceId: a.ctx.workspaceId, contactId: b.contactId, title: "x", currency: "SAR" } }),
     ).rejects.toThrow();
     expect(await prisma.contact.count({ where: { displayName: "planted" } })).toBe(0);
+  });
+
+  test("the consent log is append-only: scopedDb refuses to update or delete its rows", async () => {
+    const a = await clinic("a");
+    const db = scopedDb(a.ctx);
+    const before = await crmSnapshot(a.ctx.workspaceId);
+    const consentId = before.consents[0].id;
+
+    await expect(db.contactConsent.update({ where: { id: consentId }, data: { status: "REVOKED" } })).rejects.toThrow(/append-only/);
+    await expect(db.contactConsent.updateMany({ data: { status: "REVOKED" } })).rejects.toThrow(/append-only/);
+    await expect(db.contactConsent.delete({ where: { id: consentId } })).rejects.toThrow(/append-only/);
+    await expect(db.contactConsent.deleteMany({})).rejects.toThrow(/append-only/);
+    await expect(
+      db.contactConsent.upsert({ where: { id: consentId }, create: { workspaceId: a.ctx.workspaceId, contactId: a.contactId, status: "REVOKED", source: "MANUAL" }, update: { status: "REVOKED" } }),
+    ).rejects.toThrow(/append-only/);
+
+    expect(await crmSnapshot(a.ctx.workspaceId)).toEqual(before);
+  });
+});
+
+describe("CRM input from the screen", () => {
+  // Server actions accept any serializable value, so a crafted request can send an object where an id
+  // belongs; Prisma would read `{ not: "" }` as a filter. Ids must be plain non-empty strings.
+  test("an id that is not a plain string → VALIDATION, and nothing changes", async () => {
+    const a = await clinic("a");
+    const before = await crmSnapshot(a.ctx.workspaceId);
+    const soon = new Date(Date.now() + DAY);
+
+    for (const bad of [{ not: "" } as unknown as string, "", "x".repeat(200)]) {
+      await expectValidation(getContact(a.headers, bad));
+      await expectValidation(updateContact(a.headers, bad, { displayName: "x" }));
+      await expectValidation(setAssignee(a.headers, bad, a.staffMemberId));
+      await expectValidation(setAssignee(a.headers, a.contactId, bad));
+      await expectValidation(setNextStep(a.headers, bad, { text: "x", dueAt: soon }));
+      await expectValidation(completeNextStep(a.headers, bad));
+      await expectValidation(listContacts(a.headers, { cursor: bad }));
+      await expectValidation(openLead(a.headers, bad, { title: "x" }));
+      await expectValidation(updateLead(a.headers, bad, { title: "x" }));
+      await expectValidation(setLeadStatus(a.headers, bad, "QUALIFIED"));
+      await expectValidation(updateLeadDetails(a.headers, bad, { service: "x" }, { type: "STAFF" }));
+      await expectValidation(createAppointmentRequest(a.headers, bad, { service: "x", preferredTimeText: "x" }));
+      await expectValidation(confirmAppointment(a.headers, bad, soon));
+      await expectValidation(declineAppointment(a.headers, bad, "x"));
+      await expectValidation(addNote(a.headers, bad, "x"));
+      await expectValidation(editNote(a.headers, bad, "x"));
+      await expectValidation(deleteNote(a.headers, bad));
+      await expectValidation(recordConsent(a.headers, bad, "REVOKED", "MANUAL"));
+    }
+
+    expect(await crmSnapshot(a.ctx.workspaceId)).toEqual(before);
+  });
+
+  test("an unknown lead status → VALIDATION (setting it or filtering by it)", async () => {
+    const a = await clinic("a");
+    const before = await crmSnapshot(a.ctx.workspaceId);
+    const bogus = "WON" as unknown as LeadStatus;
+
+    await expectValidation(setLeadStatus(a.headers, a.leadId, bogus));
+    await expectValidation(listContacts(a.headers, { leadStatus: bogus }));
+
+    expect(await crmSnapshot(a.ctx.workspaceId)).toEqual(before);
   });
 });
