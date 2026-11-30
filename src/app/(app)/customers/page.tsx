@@ -1,12 +1,15 @@
 import { Plus, Search, Users } from "lucide-react";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { cache } from "react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { LeadStatus } from "@/generated/prisma/enums";
 import { listContacts } from "@/modules/crm/contacts";
 import { Button } from "@/shared/ui/components/button";
 import { cn } from "@/shared/ui/cn";
 import { CustomerTable } from "./customer-table";
+import { ListRefresher } from "./list-refresher";
 
 const STATUSES: LeadStatus[] = ["NEW", "QUALIFIED", "CONVERTED", "LOST"];
 
@@ -16,30 +19,48 @@ function one(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** /customers?q=…&status=NEW|QUALIFIED|CONVERTED|LOST&due=today */
-export default async function CustomersPage({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
-  const q = one(params.q)?.trim().slice(0, 100) || undefined;
+function filtersOf(params: Awaited<SearchParams>) {
   const statusParam = one(params.status);
-  const leadStatus = STATUSES.find((s) => s === statusParam);
-  const dueToday = one(params.due) === "today";
+  return {
+    q: one(params.q)?.trim().slice(0, 100) || undefined,
+    leadStatus: STATUSES.find((s) => s === statusParam),
+    dueToday: one(params.due) === "today",
+    awaitingReply: one(params.awaiting) === "1",
+  };
+}
 
-  const list = await listContacts(await headers(), { q, leadStatus, dueToday });
+/** One query per request, shared by the page and its title. */
+const loadList = cache(async (q?: string, leadStatus?: LeadStatus, dueToday?: boolean, awaitingReply?: boolean) =>
+  listContacts(await headers(), { q, leadStatus, dueToday, awaitingReply }),
+);
+
+/** "(n) …" in the tab title while n customers await a reply; refreshed with the list every 30 s. */
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const { q, leadStatus, dueToday, awaitingReply } = filtersOf(await searchParams);
+  const [list, t] = await Promise.all([loadList(q, leadStatus, dueToday, awaitingReply), getTranslations("app")]);
+  return { title: list.awaitingReplyCount > 0 ? `(${list.awaitingReplyCount}) ${t("name")}` : t("name") };
+}
+
+/** /customers?q=…&status=NEW|QUALIFIED|CONVERTED|LOST&due=today&awaiting=1 */
+export default async function CustomersPage({ searchParams }: { searchParams: SearchParams }) {
+  const { q, leadStatus, dueToday, awaitingReply } = filtersOf(await searchParams);
+  const list = await loadList(q, leadStatus, dueToday, awaitingReply);
   const t = await getTranslations();
   const format = await getFormatter();
 
   /** Filter links keep the search text; choosing a filter replaces the other one. */
-  const hrefFor = (filter: { status?: LeadStatus; due?: boolean }) => {
+  const hrefFor = (filter: { status?: LeadStatus; due?: boolean; awaiting?: boolean }) => {
     const search = new URLSearchParams();
     if (q) search.set("q", q);
     if (filter.status) search.set("status", filter.status);
     if (filter.due) search.set("due", "today");
+    if (filter.awaiting) search.set("awaiting", "1");
     const query = search.toString();
     return query ? `/customers?${query}` : "/customers";
   };
 
   const chips = [
-    { key: "all", label: t("customers.all"), count: list.totalCount, href: hrefFor({}), on: !leadStatus && !dueToday },
+    { key: "all", label: t("customers.all"), count: list.totalCount, href: hrefFor({}), on: !leadStatus && !dueToday && !awaitingReply },
     ...STATUSES.map((s) => ({
       key: s,
       label: t(`leadStatus.${s}`),
@@ -48,15 +69,25 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
       on: leadStatus === s,
     })),
     { key: "due", label: t("customers.dueToday"), count: list.dueTodayCount, href: hrefFor({ due: true }), on: dueToday, attention: true },
+    {
+      key: "awaiting",
+      label: t("customers.awaitingReply"),
+      count: list.awaitingReplyCount,
+      href: hrefFor({ awaiting: true }),
+      on: awaitingReply,
+      attention: true,
+    },
   ];
 
   return (
     <div className="grid gap-4 px-4 py-5 sm:px-6.5">
+      <ListRefresher />
       <header className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex-1 text-xl font-semibold">{t("customers.title")}</h1>
         <form action="/customers" role="search" className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-95">
           {leadStatus && <input type="hidden" name="status" value={leadStatus} />}
           {dueToday && <input type="hidden" name="due" value="today" />}
+          {awaitingReply && <input type="hidden" name="awaiting" value="1" />}
           <label className="flex h-9 items-center gap-2 rounded-[10px] border border-black/7 bg-white px-3 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">{t("customers.searchLabel")}</span>
@@ -121,7 +152,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
             </div>
           ) : (
             // key: a new search/filter starts the "Show more" list over.
-            <CustomerTable key={`${q}|${leadStatus}|${dueToday}`} initial={list} query={{ q, leadStatus, dueToday }} now={new Date()} />
+            <CustomerTable
+              key={`${q}|${leadStatus}|${dueToday}|${awaitingReply}`}
+              initial={list}
+              query={{ q, leadStatus, dueToday, awaitingReply }}
+              now={new Date()}
+            />
           )}
         </>
       )}

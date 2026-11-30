@@ -8,7 +8,7 @@ import { cn } from "@/shared/ui/cn";
 /**
  * A conversation as bubbles. Bodies are plain text inside <bdi> (never HTML; mixed Arabic/English keeps its
  * own direction). The viewer's own messages sit on the end side. Each bubble shows its sender and time.
- * Scrolls to the newest message when one arrives.
+ * Scrolls its scrollable parent (not the page) to the newest message when one arrives.
  */
 export function MessageList({
   messages,
@@ -27,15 +27,16 @@ export function MessageList({
 }) {
   const t = useTranslations("chat");
   const format = useFormatter();
-  const end = useRef<HTMLLIElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const count = messages.length;
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    const box = list.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [count]);
 
   return (
-    <ol className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
+    <ol ref={list} className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
       {messages.map((m) => {
         const mine = m.pending || m.failed || m.direction === own;
         const sender = mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
@@ -73,7 +74,6 @@ export function MessageList({
           </li>
         );
       })}
-      <li ref={end} aria-hidden />
     </ol>
   );
 }

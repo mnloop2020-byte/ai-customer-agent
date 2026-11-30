@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getContact, type ContactDetail } from "@/modules/crm/contacts";
+import { getContactConversation } from "@/modules/messaging/staff";
 import { TEMPLATES, templateAllowsAppointments } from "@/modules/crm/templates";
 import { startOfNextDayIn } from "@/modules/crm/time";
 import { getWorkspaceProfile } from "@/modules/crm/workspace-template";
@@ -11,6 +12,7 @@ import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { listMembers } from "@/modules/workspaces/members";
 import { AppError } from "@/shared/errors/app-error";
 import { AppointmentCard } from "./appointment-card";
+import { ConversationPanel } from "./conversation-panel";
 import { CustomerHeader } from "./customer-header";
 import { FactsCard } from "./facts-card";
 import { LeadCard } from "./lead-card";
@@ -31,9 +33,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ conta
   }
   if (!contact) notFound(); // outside try/catch: notFound() throws
 
-  const [profile, members, t, locale] = await Promise.all([
+  const [profile, members, conversation, t, locale] = await Promise.all([
     getWorkspaceProfile(ctx),
     listMembers(requestHeaders),
+    getContactConversation(requestHeaders, contact.id),
     getTranslations(),
     getLocale(),
   ]);
@@ -56,6 +59,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ conta
 
       <CustomerHeader
         contact={contact}
+        hasConversation={conversation !== null}
         assigneeMemberId={contact.assignee?.memberId ?? null}
         members={memberOptions}
         consent={contact.consent.status}
@@ -65,6 +69,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ conta
 
       <div className="grid gap-3.5 lg:grid-cols-[1.6fr_1fr]">
         <div className="grid content-start gap-3.5">
+          {conversation && <ConversationPanel key={conversation.conversationId} conversation={conversation} />}
           <LeadCard contactId={contact.id} lead={lead} timeZone={profile.timeZone} />
           {templateAllowsAppointments(profile.template) && (
             <AppointmentCard

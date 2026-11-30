@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquare, Phone } from "lucide-react";
+import { Globe, MessageSquare, Phone } from "lucide-react";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -14,7 +14,9 @@ import { cn } from "@/shared/ui/cn";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Props = {
-  contact: { id: string; displayName: string; primaryPhone: string | null; email: string | null; createdAt: Date };
+  contact: { id: string; displayName: string; primaryPhone: string | null; email: string | null; createdAt: Date; webVisitor: boolean };
+  /** The customer has a conversation: the "Conversation" button jumps to its panel. */
+  hasConversation: boolean;
   assigneeMemberId: string | null;
   members: Array<{ memberId: string; name: string }>;
   consent: "GRANTED" | "REVOKED" | "NONE";
@@ -27,7 +29,7 @@ const CONSENT_TONE = {
   NONE: "bg-black/5 text-ink-2",
 } as const;
 
-export function CustomerHeader({ contact, assigneeMemberId, members, consent, now }: Props) {
+export function CustomerHeader({ contact, hasConversation, assigneeMemberId, members, consent, now }: Props) {
   const t = useTranslations("customer");
   const tCommon = useTranslations("common");
   const format = useFormatter();
@@ -57,6 +59,7 @@ export function CustomerHeader({ contact, assigneeMemberId, members, consent, no
           <h1 className="truncate text-xl font-semibold">
             <bdi>{contact.displayName}</bdi>
           </h1>
+          {contact.webVisitor && <WebVisitorBadge className="mt-1" />}
           <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12.5px] text-muted-foreground">
             {phone && (
               <span>
@@ -113,18 +116,32 @@ export function CustomerHeader({ contact, assigneeMemberId, members, consent, no
           </div>
         </div>
         <div className="flex gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events; the wrapper keeps the tooltip reachable. */}
-              <span tabIndex={0} className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
-                <Button variant="outline" className="h-8 bg-white" disabled>
-                  <MessageSquare aria-hidden />
-                  {t("conversation")}
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{t("conversationSoon")}</TooltipContent>
-          </Tooltip>
+          {hasConversation ? (
+            <Button
+              variant="outline"
+              className="h-8 bg-white"
+              onClick={() => {
+                document.getElementById("conversation")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                document.getElementById("staff-draft")?.focus({ preventScroll: true });
+              }}
+            >
+              <MessageSquare aria-hidden />
+              {t("conversation")}
+            </Button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* A disabled button gets no pointer events; the wrapper keeps the tooltip reachable. */}
+                <span tabIndex={0} className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+                  <Button variant="outline" className="h-8 bg-white" disabled>
+                    <MessageSquare aria-hidden />
+                    {t("conversation")}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{t("noConversationYet")}</TooltipContent>
+            </Tooltip>
+          )}
           {contact.primaryPhone && (
             <Button asChild variant="outline" className="h-8 bg-white">
               <a href={`tel:${contact.primaryPhone}`}>
@@ -164,5 +181,19 @@ export function CustomerHeader({ contact, assigneeMemberId, members, consent, no
         </form>
       )}
     </div>
+  );
+}
+
+/** "Website visitor · unverified": the customer came through Web Chat and has no phone or email yet. */
+export function WebVisitorBadge({ className }: { className?: string }) {
+  const t = useTranslations("customer");
+  return (
+    <span
+      title={t("webVisitorHint")}
+      className={cn("inline-flex items-center gap-1 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold text-ink-2", className)}
+    >
+      <Globe className="size-3" aria-hidden />
+      {t("webVisitor")}
+    </span>
   );
 }
