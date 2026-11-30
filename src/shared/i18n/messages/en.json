@@ -32,7 +32,8 @@
     "appointments": "Appointment requests",
     "knowledge": "Knowledge",
     "performance": "Performance",
-    "settings": "Settings"
+    "settings": "Settings",
+    "unansweredDot": "Unanswered questions waiting"
   },
   "account": {
     "menu": "Your account",
@@ -456,5 +457,69 @@
       "GUARD_BLOCKED": "Blocked: the reply had a number that is not in your knowledge, so the customer gets this text instead",
       "FAILED": "The AI service did not respond, so the customer gets this text instead"
     }
+  },
+  "knowledge": {
+    "title": "Knowledge",
+    "subtitle": "Everything the agent may tell customers. It answers from these items only; archived items are never used.",
+    "unansweredLink": "Unanswered questions ({count})",
+    "sections": {
+      "SERVICE": "Services",
+      "BRANCH": "Branches",
+      "POLICY": "Policies",
+      "FAQ": "Frequent questions"
+    },
+    "empty": {
+      "SERVICE": "No services yet. Add each service with its price.",
+      "BRANCH": "No branches yet. Add the address and directions of each branch.",
+      "POLICY": "No policies yet, for example cancellation or payment.",
+      "FAQ": "No questions yet. Questions you answer from the unanswered list appear here."
+    },
+    "add": "Add",
+    "edit": "Edit",
+    "archive": "Archive",
+    "confirmArchive": "Archive this item? The agent will stop using it.",
+    "archived": "Archived.",
+    "saved": "Saved.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "titleLabel": {
+      "SERVICE": "Service name",
+      "BRANCH": "Branch name",
+      "POLICY": "Policy name",
+      "FAQ": "Question"
+    },
+    "bodyLabel": {
+      "SERVICE": "Details (optional)",
+      "BRANCH": "Address and directions",
+      "POLICY": "Policy text",
+      "FAQ": "Answer"
+    },
+    "price": "Price",
+    "currency": "Currency",
+    "priceFrom": "Starting price (\"from\")",
+    "priceFromShort": "From {price}",
+    "noPrice": "No price",
+    "invalid": "Check the fields: a name is required, the text is required except for services, and the price is a number with up to 2 decimals.",
+    "limit": "You have reached 300 active items. Archive some before adding more."
+  },
+  "unanswered": {
+    "title": "Unanswered questions",
+    "subtitle": "Questions the agent could not answer from your knowledge. Add an answer once and the agent will use it next time.",
+    "back": "Knowledge",
+    "emptyTitle": "No open questions",
+    "emptyBody": "When the agent does not know an answer, the question appears here.",
+    "asked": "Asked {when}",
+    "openConversation": "Open conversation",
+    "answer": "Add an answer",
+    "dismiss": "Dismiss",
+    "confirmDismiss": "Dismiss this question? It will not be added to your knowledge.",
+    "dismissed": "Dismissed.",
+    "answered": "Added to your knowledge. Resume the agent in the conversation if you want it to reply there.",
+    "questionLabel": "Question (as it will appear in your knowledge)",
+    "answerLabel": "Answer",
+    "save": "Add to knowledge",
+    "cancel": "Cancel",
+    "invalid": "Write the question and the answer (up to 200 and 1000 characters).",
+    "conflict": "This question was already answered or dismissed."
   }
 }
