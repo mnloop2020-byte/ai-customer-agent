@@ -86,16 +86,17 @@ model Verification {
 // ──────────────────── Better Auth: organization plugin (= Workspace) ────────────────────
 
 model Organization {
-  id            String            @id
-  name          String
-  slug          String            @unique
-  logo          String?
-  metadata      String?
-  country       String            @default("SA")
-  timezone      String            @default("Asia/Riyadh")
-  defaultLocale String            @default("ar")
-  template      WorkspaceTemplate @default(GENERAL) // business type; see src/modules/crm/templates.ts
-  createdAt     DateTime          @default(now())
+  id             String            @id
+  name           String
+  slug           String            @unique
+  logo           String?
+  metadata       String?
+  country        String            @default("SA")
+  timezone       String            @default("Asia/Riyadh")
+  defaultLocale  String            @default("ar")
+  template       WorkspaceTemplate @default(GENERAL) // business type; see src/modules/crm/templates.ts
+  webChatEnabled Boolean           @default(false) // public /chat/<slug> page; only the owner toggles it (not a Better Auth field)
+  createdAt      DateTime          @default(now())
 
   members                   Member[]
   invitations               Invitation[]
@@ -107,6 +108,8 @@ model Organization {
   tenantContactNotes        ContactNote[]
   tenantContactConsents     ContactConsent[]
   tenantContactActivities   ContactActivity[]
+  tenantConversations       Conversation[]
+  tenantMessages            Message[]
 
   @@map("organization")
 }
@@ -243,6 +246,7 @@ enum ActivityType {
   NEXT_STEP_SET
   NEXT_STEP_DONE
   CONSENT_CHANGED
+  CONVERSATION_STARTED
 }
 
 /// A person the business talks to. One per real person per workspace.
@@ -266,12 +270,13 @@ model Contact {
   // crm_core migration to SET NULL ("<column>") only (PostgreSQL 15+); see CLAUDE.md.
   assignee  Member?      @relation(fields: [workspaceId, assigneeMemberId], references: [organizationId, id], onDelete: SetNull)
 
-  identities   ContactIdentity[]
-  leads        Lead[]
-  appointments AppointmentRequest[]
-  notes        ContactNote[]
-  consents     ContactConsent[]
-  activities   ContactActivity[]
+  identities    ContactIdentity[]
+  leads         Lead[]
+  appointments  AppointmentRequest[]
+  notes         ContactNote[]
+  consents      ContactConsent[]
+  activities    ContactActivity[]
+  conversations Conversation[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, lastActivityAt])
@@ -288,6 +293,7 @@ model ContactIdentity {
   value       String // normalized (E.164 / lowercased email)
   verified    Boolean        @default(false)
   source      IdentitySource
+  lastUsedAt  DateTime? // WEB_VISITOR tokens expire after 90 days without use; null for other kinds
   createdAt   DateTime       @default(now())
 
   workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -403,4 +409,79 @@ model ContactActivity {
 
   @@index([workspaceId, contactId, createdAt])
   @@map("contact_activity")
+}
+
+// ──────────────────── Messaging (Part 3) ────────────────────
+
+enum ConversationChannel {
+  WEB_CHAT
+  WHATSAPP
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageSenderType {
+  CONTACT
+  USER
+  AI
+  SYSTEM
+}
+
+enum MessageStatus {
+  RECEIVED
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+/// One long-running thread per customer and channel (like WhatsApp), not tickets.
+model Conversation {
+  id             String              @id @default(cuid())
+  workspaceId    String
+  contactId      String
+  channel        ConversationChannel
+  lastSeq        Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
+  awaitingReply  Boolean             @default(false) // last message is inbound; kept in the same locked transaction
+  lastMessageAt  DateTime            @default(now())
+  lastInboundAt  DateTime?
+  lastOutboundAt DateTime?
+  createdAt      DateTime            @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  messages  Message[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, contactId, channel])
+  @@index([workspaceId, awaitingReply])
+  @@map("conversation")
+}
+
+model Message {
+  id                String            @id @default(cuid())
+  workspaceId       String
+  conversationId    String
+  seq               Int // 1, 2, 3… per conversation, gap-free and commit-ordered
+  direction         MessageDirection
+  senderType        MessageSenderType
+  senderUserId      String? // USER senders; no FK (like contact_activity.actorId)
+  body              String
+  status            MessageStatus
+  clientMessageId   String? // browser-generated UUID: a retried send is stored once
+  providerMessageId String? // WhatsApp message id (Part 3b), for de-duplicating webhooks
+  createdAt         DateTime          @default(now())
+
+  workspace    Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([conversationId, seq])
+  @@unique([conversationId, clientMessageId])
+  @@unique([workspaceId, providerMessageId])
+  @@map("message")
 }

@@ -198,7 +198,9 @@
     "emptyBody": "Add your first customer by hand. Once WhatsApp is connected, everyone who messages you is added automatically.",
     "emptyAction": "Add your first customer",
     "noResults": "No customers match this search or filter.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "awaitingReply": "Awaiting reply",
+    "awaitingReplyRow": "Waiting for a reply"
   },
   "newCustomer": {
     "title": "Add a customer",
@@ -231,7 +233,6 @@
       "confirmGrant": "Did the customer explicitly agree to receive marketing messages? This is saved with the time and your name."
     },
     "conversation": "Conversation",
-    "conversationSoon": "Available once WhatsApp is connected",
     "call": "Call",
     "edit": "Edit",
     "save": "Save",
@@ -311,7 +312,10 @@
       "title": "Activity",
       "agent": "The agent",
       "system": "System"
-    }
+    },
+    "noConversationYet": "No conversation yet",
+    "webVisitor": "Website visitor · unverified",
+    "webVisitorHint": "Came through website chat; phone or email not verified yet."
   },
   "activity": {
     "CONTACT_CREATED": "Customer added",
@@ -328,7 +332,8 @@
     "ASSIGNEE_CHANGED": "Assignee changed",
     "NEXT_STEP_SET": "Next step set",
     "NEXT_STEP_DONE": "Next step done",
-    "CONSENT_CHANGED": "{status, select, GRANTED {Agreed to marketing messages} other {Withdrew marketing consent}}"
+    "CONSENT_CHANGED": "{status, select, GRANTED {Agreed to marketing messages} other {Withdrew marketing consent}}",
+    "CONVERSATION_STARTED": "Conversation started"
   },
   "appointments": {
     "title": "Appointment requests",
@@ -349,5 +354,50 @@
     "title": "Page not found",
     "body": "The link may have changed, or this page is not available for your type of business.",
     "back": "Back to home"
+  },
+  "chat": {
+    "you": "You",
+    "sending": "Sending…",
+    "failed": "Not sent",
+    "retry": "Retry",
+    "placeholder": "Type your message…",
+    "send": "Send"
+  },
+  "webChat": {
+    "readBy": "Your messages are read by the {name} team",
+    "startTitle": "Start a conversation",
+    "startSubtitle": "Tell us your name and your question; the team will answer here.",
+    "nameLabel": "Your name",
+    "messageLabel": "Your message",
+    "start": "Send",
+    "unavailable": "This chat is not available right now.",
+    "notFoundTitle": "Chat not available",
+    "notFoundBody": "The link may be wrong, or the chat is turned off right now."
+  },
+  "conversation": {
+    "title": "Conversation",
+    "channel_WEB_CHAT": "Website chat",
+    "channel_WHATSAPP": "WhatsApp",
+    "whatsappSoon": "Replying on WhatsApp is available once it is connected.",
+    "empty": "No messages yet.",
+    "unavailable": "Couldn't load the conversation. Refresh the page."
+  },
+  "settingsNav": {
+    "label": "Settings sections",
+    "members": "Members",
+    "webChat": "Website chat"
+  },
+  "webChatSettings": {
+    "title": "Website chat",
+    "subtitle": "A public page where your website visitors message you; their messages reach the customer page.",
+    "enabled": "Turn on website chat",
+    "enabledOn": "On: anyone with the link can message you.",
+    "enabledOff": "Off: the link shows a \"not available\" page.",
+    "link": "Chat link",
+    "copy": "Copy link",
+    "copied": "Link copied.",
+    "open": "Open page",
+    "ownerOnly": "Only the owner can turn website chat on or off.",
+    "confirmEnable": "Anyone with the link will be able to message you and will be added as a customer. Turn it on?"
   }
 }

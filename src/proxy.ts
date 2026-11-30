@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password"];
-const PUBLIC_PREFIXES = ["/invite/", "/api/"]; // API handlers return 401 themselves; no HTML redirects for API calls
+const PUBLIC_PREFIXES = ["/invite/", "/chat/", "/api/"]; // API handlers return 401 themselves; no HTML redirects for API calls
 
 export function securityHeaders(production: boolean): Record<string, string> {
   const headers: Record<string, string> = {
@@ -41,7 +41,10 @@ export function proxy(request: NextRequest): NextResponse {
     return withSecurityHeaders(NextResponse.redirect(signIn));
   }
 
-  return withSecurityHeaders(NextResponse.next());
+  const response = withSecurityHeaders(NextResponse.next());
+  // The public chat page shows one visitor's messages: no browser, proxy or CDN may keep a copy.
+  if (pathname.startsWith("/chat/")) response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 export const config = {

@@ -9,11 +9,12 @@ import { listContactsAction } from "@/modules/crm/actions";
 import type { ContactList, ContactListItem } from "@/modules/crm/contacts";
 import { Button } from "@/shared/ui/components/button";
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
+import { WebVisitorBadge } from "./[contactId]/customer-header";
 import { LeadStatusChip } from "@/shared/ui/crm/lead-status-chip";
 import { cn } from "@/shared/ui/cn";
 import { toast } from "sonner";
 
-type Query = { q?: string; leadStatus?: LeadStatus; dueToday?: boolean };
+type Query = { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; awaitingReply?: boolean };
 
 function displayPhone(e164: string): string {
   return parsePhoneNumberFromString(e164)?.formatInternational() ?? e164;
@@ -29,11 +30,19 @@ function Row({ item, dueBefore, timeZone, now }: { item: ContactListItem; dueBef
     <tr className="border-b border-black/5 last:border-0 hover:bg-black/[0.015]">
       <td className="px-4 py-3">
         <Link href={`/customers/${item.id}`} className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-ring">
-          <CustomerAvatar id={item.id} name={item.displayName} />
+          <span className="relative shrink-0">
+            <CustomerAvatar id={item.id} name={item.displayName} />
+            {item.awaitingReply && (
+              <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-attention" title={t("awaitingReplyRow")}>
+                <span className="sr-only">{t("awaitingReplyRow")}</span>
+              </span>
+            )}
+          </span>
           <span className="min-w-0">
             <span className="block truncate font-semibold text-foreground">
               <bdi>{item.displayName}</bdi>
             </span>
+            {item.webVisitor && <WebVisitorBadge className="mt-0.5" />}
             {(item.primaryPhone || item.email) && (
               <span className="block truncate text-xs text-muted-foreground" dir="ltr" style={{ textAlign: "start" }}>
                 {item.primaryPhone ? displayPhone(item.primaryPhone) : item.email}
@@ -87,6 +96,16 @@ export function CustomerTable({ initial, query, now }: { initial: ContactList; q
   const t = useTranslations();
   const [items, setItems] = useState(initial.items);
   const [cursor, setCursor] = useState(initial.nextCursor);
+  const [shownInitial, setShownInitial] = useState(initial);
+
+  // The list refreshes itself (router.refresh): take the fresh first page, keep rows loaded with "Show more".
+  if (initial !== shownInitial) {
+    setShownInitial(initial);
+    const fresh = new Set(initial.items.map((i) => i.id));
+    const extra = items.slice(shownInitial.items.length).filter((i) => !fresh.has(i.id));
+    setItems([...initial.items, ...extra]);
+    if (extra.length === 0) setCursor(initial.nextCursor);
+  }
   const [pending, startTransition] = useTransition();
 
   function loadMore() {

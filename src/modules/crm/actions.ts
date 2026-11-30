@@ -38,6 +38,7 @@ export async function listContactsAction(opts: {
   q?: string;
   leadStatus?: LeadStatus;
   dueToday?: boolean;
+  awaitingReply?: boolean;
   cursor?: string;
 }): Promise<ActionValueResult<ContactList>> {
   return runAction(async () => listContacts(await headers(), opts));
