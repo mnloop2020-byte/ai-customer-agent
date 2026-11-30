@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { MessageView } from "@/modules/messaging/conversations";
-import { hasVisitorChat, resolvePublicChat, visitorCookieName, visitorMessages } from "@/modules/messaging/visitor";
+import { hasVisitorChat, resolvePublicChat, visitorCookieName, visitorLatestMessages } from "@/modules/messaging/visitor";
 import { AppError } from "@/shared/errors/app-error";
 import { VisitorChat } from "./visitor-chat";
 
@@ -26,7 +26,7 @@ export default async function PublicChatPage({ params }: Props) {
   let initial: { messages: MessageView[]; lastSeq: number } | null = null;
   if (token && (await hasVisitorChat(scope, token))) {
     try {
-      initial = await visitorMessages(scope, token, 0);
+      initial = await visitorLatestMessages(scope, token);
     } catch (error) {
       // Reloading very fast can hit the read limit: show the chat and let polling catch up.
       if (!(error instanceof AppError && error.code === "RATE_LIMITED")) throw error;

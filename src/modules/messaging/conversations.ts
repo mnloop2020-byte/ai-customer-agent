@@ -160,6 +160,22 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
 }
 
 /**
+ * The first message (seq 1) of a WEB_CHAT conversation with this clientMessageId, sent by the customer
+ * after `since`, with its contact. Used to recognise a retried "start" whose response (and cookie) was lost.
+ */
+export async function findStartMessage(
+  db: ScopedTx,
+  clientMessageId: string,
+  since: Date,
+): Promise<{ message: MessageView; contactId: string } | null> {
+  const row = await db.message.findFirst({
+    where: { clientMessageId, seq: 1, senderType: "CONTACT", createdAt: { gt: since }, conversation: { channel: "WEB_CHAT" } },
+    select: { ...VIEW_SELECT, conversation: { select: { contactId: true } } },
+  });
+  return row ? { message: toView(row), contactId: row.conversation.contactId } : null;
+}
+
+/**
  * Messages with seq > after, oldest first (at most `take`, clamped to 1..100), and the conversation's
  * lastSeq. lastSeq is read first and messages are capped at it, so the two always agree.
  * Another workspace's conversation → NOT_FOUND.

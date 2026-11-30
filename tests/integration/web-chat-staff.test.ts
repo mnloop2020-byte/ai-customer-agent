@@ -110,6 +110,17 @@ describe("staff side of web chat", () => {
     expect(result!.lastSeq).toBe(120);
   });
 
+  test("staff do not see the visitor's clientMessageIds, only their own", async () => {
+    const c = await clinic("a");
+    const v = await visitor(c.scope);
+    const conv = (await getContactConversation(c.staff, v.contactId))!;
+    expect(conv.messages[0].clientMessageId).toBeNull();
+    const reply = await sendStaffMessage(c.staff, conv.conversationId, { clientMessageId: randomUUID(), body: "أهلاً" });
+    expect(reply.clientMessageId).not.toBeNull();
+    const after = await staffMessagesAfter(c.staff, conv.conversationId, 0);
+    expect(after.messages.map((m) => m.clientMessageId === null)).toEqual([true, false]);
+  });
+
   test("contact without a conversation → getContactConversation returns null", async () => {
     const c = await clinic("a");
     const { contactId } = await createContact(c.owner, { displayName: "بلا محادثة" });

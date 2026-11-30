@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageView } from "@/modules/messaging/conversations";
-import { mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
+import { initialCursor, mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
 
 type Send = (msg: { clientMessageId: string; body: string }) => Promise<Response>;
 
@@ -16,7 +16,6 @@ type Send = (msg: { clientMessageId: string; body: string }) => Promise<Response
  */
 export function useMessagePolling(opts: {
   initial: MessageView[];
-  initialLastSeq: number;
   fetchAfter: (after: number) => Promise<Response>;
   send: Send;
 }): {
@@ -28,7 +27,8 @@ export function useMessagePolling(opts: {
   const [messages, setMessages] = useState<ChatMessage[]>(() => mergeMessages([], opts.initial));
   const [unavailable, setUnavailable] = useState(false);
 
-  const cursor = useRef(opts.initialLastSeq);
+  const cursor = useRef(initialCursor(opts.initial));
+  const startEmpty = useRef(opts.initial.length === 0);
   const lastNewMessageAt = useRef(0); // set when polling starts
   const retryAfterSec = useRef<number | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,7 +99,7 @@ export function useMessagePolling(opts: {
     };
 
     document.addEventListener("visibilitychange", onVisibility);
-    schedule();
+    schedule(startEmpty.current ? 0 : undefined); // nothing on screen yet: fetch at once
     return () => {
       stopped.current = true;
       document.removeEventListener("visibilitychange", onVisibility);

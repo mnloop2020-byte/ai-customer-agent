@@ -27,8 +27,16 @@ async function requireConversation(db: ScopedTx, conversationId: string) {
   return conversation;
 }
 
-/** Fills senderName for staff: USER → the user's current name, CONTACT → the customer's name. */
-async function withStaffNames(db: ScopedTx, contactId: string, messages: MessageView[]): Promise<MessageView[]> {
+/**
+ * Fills senderName for staff (USER → the user's current name, CONTACT → the customer's name) and hides
+ * clientMessageIds other than the viewer's own (only a message's sender may know its id).
+ */
+async function withStaffNames(
+  db: ScopedTx,
+  viewerUserId: string,
+  contactId: string,
+  messages: MessageView[],
+): Promise<MessageView[]> {
   if (messages.length === 0) return messages;
   const ids = await db.message.findMany({
     where: { id: { in: messages.map((m) => m.id) }, senderType: "USER" },
@@ -43,12 +51,11 @@ async function withStaffNames(db: ScopedTx, contactId: string, messages: Message
   const userNames = new Map(users.map((u) => [u.id, u.name]));
 
   return messages.map((m) => {
-    if (m.senderType === "CONTACT") return { ...m, senderName: contact?.displayName ?? null };
-    if (m.senderType === "USER") {
-      const userId = userIdOf.get(m.id);
-      return { ...m, senderName: userId ? (userNames.get(userId) ?? null) : null };
-    }
-    return m;
+    const userId = m.senderType === "USER" ? userIdOf.get(m.id) : undefined;
+    const clientMessageId = userId && userId === viewerUserId ? m.clientMessageId : null;
+    if (m.senderType === "CONTACT") return { ...m, clientMessageId, senderName: contact?.displayName ?? null };
+    if (m.senderType === "USER") return { ...m, clientMessageId, senderName: userId ? (userNames.get(userId) ?? null) : null };
+    return { ...m, clientMessageId };
   });
 }
 
@@ -75,7 +82,7 @@ export async function getContactConversation(
   return {
     conversationId: conversation.id,
     channel: conversation.channel,
-    messages: await withStaffNames(db, contactId, page.messages),
+    messages: await withStaffNames(db, ctx.userId, contactId, page.messages),
     lastSeq: page.lastSeq,
   };
 }
@@ -91,7 +98,7 @@ export async function staffMessagesAfter(
   const db = scopedDb(ctx);
   const conversation = await requireConversation(db, conversationId);
   const page = await messagesAfter(db, conversationId, after);
-  return { messages: await withStaffNames(db, conversation.contactId, page.messages), lastSeq: page.lastSeq };
+  return { messages: await withStaffNames(db, ctx.userId, conversation.contactId, page.messages), lastSeq: page.lastSeq };
 }
 
 /** A staff reply. WhatsApp sending arrives in Part 3b; until then a WhatsApp conversation → VALIDATION. */
@@ -119,6 +126,6 @@ export async function sendStaffMessage(
       status: "SENT",
     }),
   );
-  const [named] = await withStaffNames(db, conversation.contactId, [message]);
+  const [named] = await withStaffNames(db, ctx.userId, conversation.contactId, [message]);
   return named;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
+import { initialCursor, mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
 
 describe("nextPollDelay", () => {
   test("hidden tab → null", () => expect(nextPollDelay({ hidden: true, lastNewMessageAt: 0, now: 1 })).toBeNull());
@@ -49,5 +49,16 @@ describe("mergeMessages", () => {
     const merged = mergeMessages([], [{ ...msg(1), createdAt: "2026-11-30T10:00:00.000Z" as unknown as Date }]);
     expect(merged[0].createdAt).toBeInstanceOf(Date);
     expect(merged[0].createdAt.toISOString()).toBe("2026-11-30T10:00:00.000Z");
+  });
+});
+
+describe("initialCursor", () => {
+  test("starts after the newest message on screen, not at a lastSeq the page did not include", () => {
+    // The page showed 1..100 but the conversation is at 250: polling must fetch 101.. next.
+    expect(initialCursor([msg(99), msg(100)])).toBe(100);
+  });
+
+  test("an empty first page starts from 0 (fetching again is safe: duplicates are merged away)", () => {
+    expect(initialCursor([])).toBe(0);
   });
 });

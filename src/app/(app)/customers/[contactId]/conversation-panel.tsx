@@ -33,7 +33,6 @@ export function ConversationPanel({ conversation }: { conversation: PanelConvers
   const { conversationId, channel } = conversation;
   const { messages, send, retry, unavailable } = useMessagePolling({
     initial: conversation.messages,
-    initialLastSeq: conversation.lastSeq,
     fetchAfter: (after) => fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}`, { cache: "no-store" }),
     send: (msg) => sendViaAction(conversationId, msg),
   });

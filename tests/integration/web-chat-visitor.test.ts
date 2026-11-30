@@ -7,6 +7,7 @@ import {
   resolvePublicChat,
   startVisitorChat,
   visitorCookieName,
+  visitorLatestMessages,
   visitorMessages,
   VISITOR_COOKIE_MAX_AGE,
   type PublicChatScope,
@@ -258,5 +259,89 @@ describe("web chat visitor", () => {
     const id = "ws-123";
     expect(visitorCookieName(id)).toBe(`wc_${sha256(id).slice(0, 12)}`);
     expect(visitorCookieName("other")).not.toBe(visitorCookieName(id));
+  });
+
+  test("a returning visitor with 150 messages gets the latest 100, and the cursor matches them", async () => {
+    const scope = await scopeOf("a");
+    const { token } = await start(scope);
+    const conv = await prisma.conversation.findFirstOrThrow();
+    await prisma.message.createMany({
+      data: Array.from({ length: 149 }, (_, i) => ({
+        workspaceId: scope.workspaceId,
+        conversationId: conv.id,
+        seq: i + 2,
+        direction: i % 2 ? ("OUTBOUND" as const) : ("INBOUND" as const),
+        senderType: i % 2 ? ("USER" as const) : ("CONTACT" as const),
+        body: `m${i + 2}`,
+        status: i % 2 ? ("SENT" as const) : ("RECEIVED" as const),
+      })),
+    });
+    await prisma.conversation.update({ where: { id: conv.id }, data: { lastSeq: 150 } });
+
+    const page = await visitorLatestMessages(scope, token);
+    expect(page.lastSeq).toBe(150);
+    expect(page.messages).toHaveLength(100);
+    expect(page.messages[0].seq).toBe(51);
+    expect(page.messages.at(-1)!.seq).toBe(150); // the newest reply is on screen
+    expect(page.messages.find((m) => m.direction === "OUTBOUND")!.senderName).toBe("عيادة a");
+    await expectAppError(visitorLatestMessages(scope, "forged"), "NOT_FOUND");
+  });
+
+  test("a start retried after a lost response (same clientMessageId, no cookie) returns the same customer and message", async () => {
+    const scope = await scopeOf("a");
+    const clientMessageId = randomUUID();
+    const first = await start(scope, { clientMessageId });
+    const retry = await start(scope, { clientMessageId }); // the browser never got the cookie
+
+    expect(retry.created).toBe(false);
+    expect(retry.message).toEqual(first.message);
+    expect(retry.token).not.toBe(first.token); // a fresh token for the same visitor
+    expect(await prisma.contact.count()).toBe(1);
+    expect(await prisma.message.count()).toBe(1);
+    expect((await visitorMessages(scope, retry.token, 0)).messages).toHaveLength(1);
+    await expectAppError(visitorMessages(scope, first.token, 0), "NOT_FOUND"); // the lost token is retired
+  });
+
+  test("the start retry only matches a recent first message of this workspace", async () => {
+    const a = await scopeOf("a");
+    const b = await scopeOf("b");
+    const clientMessageId = randomUUID();
+    const first = await start(a, { clientMessageId });
+
+    expect((await start(b, { clientMessageId })).created).toBe(true); // another workspace: unrelated
+
+    await postVisitorMessage(a, first.token, { clientMessageId: (await randomUUID()), body: "ثانية" });
+    const second = await prisma.message.findFirstOrThrow({ where: { seq: 2 } });
+    expect((await start(a, { clientMessageId: second.clientMessageId! })).created).toBe(true); // not a first message
+
+    await prisma.message.updateMany({ where: { clientMessageId }, data: { createdAt: new Date(Date.now() - 11 * 60 * 1000) } });
+    expect((await start(a, { clientMessageId })).created).toBe(true); // older than 10 minutes
+  });
+
+  test("each side sees only its own clientMessageIds", async () => {
+    const scope = await scopeOf("a");
+    const { token } = await start(scope);
+    const conv = await prisma.conversation.findFirstOrThrow();
+    await scopedDb(scope).$transaction((tx) =>
+      appendMessageInTx(tx, conv.id, {
+        direction: "OUTBOUND",
+        senderType: "USER",
+        senderUserId: "user-1",
+        body: "رد",
+        clientMessageId: randomUUID(),
+        status: "SENT",
+      }),
+    );
+    const seen = (await visitorMessages(scope, token, 0)).messages;
+    expect(seen[0].clientMessageId).not.toBeNull(); // the visitor's own
+    expect(seen[1].clientMessageId).toBeNull(); // the staff reply's id is not shown
+  });
+
+  test("with no known client IP (TRUST_PROXY off), one workspace's flood does not block another's chat", async () => {
+    const a = await scopeOf("a");
+    const b = await scopeOf("b");
+    for (let i = 0; i < 20; i++) await start(a, { ip: "unknown" });
+    await expectAppError(start(a, { ip: "unknown" }), "RATE_LIMITED");
+    expect((await start(b, { ip: "unknown" })).created).toBe(true);
   });
 });

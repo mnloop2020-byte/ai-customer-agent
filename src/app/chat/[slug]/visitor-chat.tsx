@@ -2,7 +2,7 @@
 
 import { SendHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { MessageView } from "@/modules/messaging/conversations";
 import { LanguageToggle } from "@/shared/ui/auth/language-toggle";
 import { MessageList } from "@/shared/ui/chat/message-list";
@@ -50,7 +50,9 @@ export function VisitorChat({ slug, workspaceName, initial }: { slug: string; wo
       ) : (
         <StartForm
           slug={slug}
-          onStarted={(message) => setStarted({ messages: [message], lastSeq: message.seq })}
+          // A brand-new chat starts with this message. If another tab had already started one (seq > 1), start
+          // empty and let polling load the whole conversation instead of skipping its earlier messages.
+          onStarted={(message) => setStarted({ messages: message.seq === 1 ? [message] : [], lastSeq: 0 })}
           onUnavailable={() => setUnavailable(true)}
         />
       )}
@@ -79,6 +81,9 @@ function StartForm({
   const t = useTranslations();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // One id per first message: pressing "Send" again after a lost response reuses it, so the server
+  // recognises the retry instead of creating a second customer.
+  const clientMessageId = useRef<string | null>(null);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,11 +94,12 @@ function StartForm({
 
     setPending(true);
     setError(null);
+    clientMessageId.current ??= crypto.randomUUID();
     try {
       const res = await jsonPost(`/api/public/chat/${encodeURIComponent(slug)}/start`, {
         name,
         body,
-        clientMessageId: crypto.randomUUID(),
+        clientMessageId: clientMessageId.current,
       });
       if (res.ok) return onStarted(((await res.json()) as { message: MessageView }).message);
       if (res.status === 404) return onUnavailable();
@@ -135,7 +141,6 @@ function Conversation({ slug, initial }: { slug: string; initial: NonNullable<In
   const base = `/api/public/chat/${encodeURIComponent(slug)}/messages`;
   const { messages, send, retry, unavailable } = useMessagePolling({
     initial: initial.messages,
-    initialLastSeq: initial.lastSeq,
     fetchAfter: (after) => fetch(`${base}?after=${after}`, { cache: "no-store" }),
     send: (msg) => jsonPost(base, msg),
   });

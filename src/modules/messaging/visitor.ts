@@ -6,6 +6,7 @@ import { toSearchText } from "@/modules/crm/normalize";
 import { clientMessageId as clientMessageIdSchema, messageBody, visitorName } from "@/modules/messaging/body";
 import {
   appendMessageInTx,
+  findStartMessage,
   messagesAfter,
   openConversationInTx,
   type MessageView,
@@ -29,6 +30,8 @@ export type PublicChatScope = { readonly kind: "public-chat"; workspaceId: strin
 export const VISITOR_COOKIE_MAX_AGE = 7776000;
 const TOKEN_MAX_IDLE_MS = VISITOR_COOKIE_MAX_AGE * 1000;
 const LAST_USED_WRITE_EVERY_MS = 24 * 60 * 60 * 1000;
+/** How long a "start" can be retried with the same clientMessageId after its response was lost. */
+const START_RETRY_WINDOW_MS = 10 * 60 * 1000;
 
 const LIMITS = {
   startPerIp: { limit: 20, windowSec: 3600 },
@@ -170,7 +173,23 @@ export async function startVisitorChat(
     return { token: input.token, message, created: false };
   }
 
-  await enforce(scope, "startPerIp", `webchat:start-ip:${input.ip}`);
+  // A retry whose first attempt was stored but whose response (and cookie) never arrived: hand the same
+  // visitor a fresh token instead of creating a second customer. Only the sender knows a clientMessageId
+  // (neither side is shown the other's), it is a random UUID, and the window is short.
+  const retried = await findStartMessage(scopedDb(scope), clientMessageId, new Date(Date.now() - START_RETRY_WINDOW_MS));
+  if (retried) {
+    const token = randomBytes(32).toString("base64url");
+    await scopedDb(scope).contactIdentity.updateMany({
+      where: { contactId: retried.contactId, kind: "WEB_VISITOR" },
+      data: { value: sha256(token), lastUsedAt: new Date() },
+    });
+    return { token, message: retried.message, created: false };
+  }
+
+  // Without a trusted client IP every visitor shares "unknown": keep that bucket per workspace, or one
+  // workspace's flood would stop new chats on every workspace for an hour.
+  const ipKey = input.ip === "unknown" ? `unknown:${scope.workspaceId}` : input.ip;
+  await enforce(scope, "startPerIp", `webchat:start-ip:${ipKey}`);
   await enforce(scope, "startPerWorkspace", `webchat:start-ws:${scope.workspaceId}`);
 
   const token = randomBytes(32).toString("base64url");
@@ -229,22 +248,44 @@ export async function visitorMessages(
   token: string,
   after: number,
 ): Promise<{ messages: MessageView[]; lastSeq: number }> {
+  return readVisitorMessages(scope, token, () => after);
+}
+
+/**
+ * The newest 100 messages (oldest first) for opening the chat page, so a long conversation shows its latest
+ * replies and the returned lastSeq matches the last message on screen (polling continues from there).
+ */
+export async function visitorLatestMessages(
+  scope: PublicChatScope,
+  token: string,
+): Promise<{ messages: MessageView[]; lastSeq: number }> {
+  return readVisitorMessages(scope, token, (lastSeq) => Math.max(lastSeq - LATEST_TAKE, 0));
+}
+
+const LATEST_TAKE = 100;
+
+async function readVisitorMessages(
+  scope: PublicChatScope,
+  token: string,
+  afterFor: (lastSeq: number) => number,
+): Promise<{ messages: MessageView[]; lastSeq: number }> {
   const visitor = await requireVisitor(scope, token);
   await enforce(scope, "readPerVisitor", `webchat:read:${visitor.identityId}`);
 
   const db = scopedDb(scope);
   const conversation = await db.conversation.findFirst({
     where: { contactId: visitor.contactId, channel: "WEB_CHAT" },
-    select: { id: true },
+    select: { id: true, lastSeq: true },
   });
   if (!conversation) throw new AppError("NOT_FOUND");
 
-  const page = await messagesAfter(db, conversation.id, after);
+  const page = await messagesAfter(db, conversation.id, afterFor(conversation.lastSeq), LATEST_TAKE);
   return {
     lastSeq: page.lastSeq,
     messages: page.messages.map((m) => ({
       ...m,
       senderName: m.direction === "OUTBOUND" ? scope.workspaceName : null,
+      clientMessageId: m.direction === "INBOUND" ? m.clientMessageId : null, // only the visitor's own
     })),
   };
 }

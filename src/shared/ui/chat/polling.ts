@@ -38,3 +38,12 @@ export function mergeMessages(current: ChatMessage[], incoming: MessageView[]): 
   );
   return [...[...stored.values()].sort((a, b) => a.seq - b.seq), ...stillPending];
 }
+
+/**
+ * Where polling starts: after the newest message actually on screen. A page may report a lastSeq beyond its
+ * last message (capped at 100, or a message arrived between two reads); starting there would skip messages.
+ * The poll's "fetch the rest now" loop catches up from here.
+ */
+export function initialCursor(initial: MessageView[]): number {
+  return initial.reduce((max, m) => Math.max(max, m.seq), 0);
+}
