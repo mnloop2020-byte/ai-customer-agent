@@ -1,7 +1,7 @@
 # Part 3a — Messaging Core + Web Chat Design
 
 > **Date:** 2026-11-30
-> **Status:** Draft — awaiting owner approval
+> **Status:** Approved by owner (2026-11-30)
 > **Depends on:** [Product decisions](2026-11-20-product-decisions-design.md), [Foundation](2026-11-20-foundation-design.md), [CRM core](2026-11-20-crm-design.md) (branch `feat/crm`, PR #2)
 > **Branch:** `feat/messaging` from `feat/crm` (PRs #1/#2 not merged yet; rebase after they are)
 > **Next step after approval:** implementation plan, then step-by-step execution with the owner.
