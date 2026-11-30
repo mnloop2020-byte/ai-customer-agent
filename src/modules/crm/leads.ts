@@ -55,7 +55,7 @@ async function lockLead(tx: Tx, ctx: WorkspaceContext, leadId: string) {
   if (locked.length === 0) throw new AppError("NOT_FOUND");
   return tx.lead.findFirstOrThrow({
     where: { id: leadId },
-    select: { id: true, contactId: true, status: true, valueAmount: true, details: true },
+    select: { id: true, contactId: true, status: true, title: true, valueAmount: true, expectedCloseAt: true, details: true },
   });
 }
 
@@ -101,7 +101,10 @@ export async function openLead(
   }
 }
 
-/** Edits title, value and expected close date. A value change is logged (without the amount). */
+/**
+ * Edits title, value and expected close date. A value change is logged as LEAD_VALUE_CHANGED;
+ * title/close-date changes as LEAD_UPDATED with the changed keys. Never the values themselves.
+ */
 export async function updateLead(
   headers: Headers,
   leadId: string,
@@ -119,6 +122,14 @@ export async function updateLead(
     const before = lead.valueAmount?.toNumber() ?? null;
     if (data.valueAmount !== undefined && data.valueAmount !== before) {
       await recordActivity(tx, { contactId: lead.contactId, type: "LEAD_VALUE_CHANGED", actor: actorOf(ctx), data: { leadId } });
+    }
+    const changed: string[] = [];
+    if (data.expectedCloseAt !== undefined && (data.expectedCloseAt?.getTime() ?? null) !== (lead.expectedCloseAt?.getTime() ?? null)) {
+      changed.push("expectedCloseAt");
+    }
+    if (data.title !== undefined && data.title !== lead.title) changed.push("title");
+    if (changed.length > 0) {
+      await recordActivity(tx, { contactId: lead.contactId, type: "LEAD_UPDATED", actor: actorOf(ctx), data: { leadId, changed: changed.join(",") } });
     }
   });
 }

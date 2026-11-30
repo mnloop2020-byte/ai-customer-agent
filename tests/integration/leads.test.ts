@@ -121,6 +121,28 @@ describe("updateLead", () => {
     const entries = (await listActivity(headers, contactId)).filter((e) => e.type === "LEAD_VALUE_CHANGED");
     expect(entries.map((e) => e.data)).toEqual([{ leadId }, { leadId }]);
   });
+
+  test("title and close date changes are logged as changed keys only, without values", async () => {
+    const { headers, contactId } = await workspace("o@x.com");
+    const closeAt = new Date("2026-12-15T00:00:00Z");
+    const { leadId } = await openLead(headers, contactId, { title: "a", expectedCloseAt: closeAt });
+    const updates = async () =>
+      (await listActivity(headers, contactId)).filter((e) => e.type === "LEAD_UPDATED").map((e) => e.data);
+
+    await updateLead(headers, leadId, { title: "a", expectedCloseAt: new Date(closeAt) }); // same values
+    await updateLead(headers, leadId, { valueAmount: 500 }); // value has its own entry
+    expect(await updates()).toEqual([]);
+
+    await updateLead(headers, leadId, { title: "تقويم شفاف" });
+    await updateLead(headers, leadId, { title: "تقويم", expectedCloseAt: null });
+    await updateLead(headers, leadId, { expectedCloseAt: closeAt });
+    expect(await updates()).toEqual([
+      { leadId, changed: "expectedCloseAt" },
+      { leadId, changed: "expectedCloseAt,title" },
+      { leadId, changed: "title" },
+    ]);
+    expectNoPii(await listActivity(headers, contactId), ["تقويم"]);
+  });
 });
 
 describe("updateLeadDetails", () => {

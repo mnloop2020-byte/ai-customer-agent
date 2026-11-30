@@ -227,7 +227,8 @@
       "REVOKED": "سحب موافقته على الرسائل",
       "NONE": "لم يوافق على الرسائل",
       "grant": "سجّل موافقته",
-      "revoke": "سحب الموافقة"
+      "revoke": "سحب الموافقة",
+      "confirmGrant": "هل وافق العميل صراحةً على استقبال رسائل تسويقية؟ سيُحفظ هذا مع وقته واسمك."
     },
     "conversation": "المحادثة",
     "conversationSoon": "تتوفر بعد ربط واتساب",
@@ -318,6 +319,7 @@
     "LEAD_OPENED": "فُتح اهتمام جديد",
     "LEAD_STATUS_CHANGED": "أصبح الاهتمام: {to}",
     "LEAD_VALUE_CHANGED": "تغيّرت قيمة الاهتمام",
+    "LEAD_UPDATED": "عُدّل عنوان الاهتمام أو موعد إغلاقه المتوقع",
     "DETAILS_UPDATED": "تحدّث ما عرفناه عنه",
     "APPOINTMENT_REQUESTED": "طُلب موعد",
     "APPOINTMENT_CONFIRMED": "تأكد الموعد: {when}",

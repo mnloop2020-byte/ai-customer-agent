@@ -100,7 +100,7 @@
 - سجل **إلحاقي فقط** (لا تعديل ولا حذف): `id`, `workspaceId`, `contactId`, `purpose` = `MARKETING`, `status` = `GRANTED` | `REVOKED`, `source` = `MANUAL` | `WHATSAPP` | `WEB_CHAT`, `recordedByMemberId` (اختياري), `createdAt`. الحالة الحالية = آخر سجل. لا سجل = غير موافق.
 
 **ContactActivity (سجل العميل)**
-- `id`, `workspaceId`, `contactId`, `type` (مثل `CONTACT_CREATED`, `LEAD_OPENED`, `LEAD_STATUS_CHANGED`, `LEAD_VALUE_CHANGED`, `DETAILS_UPDATED`, `APPOINTMENT_REQUESTED`, `APPOINTMENT_CONFIRMED`, `APPOINTMENT_DECLINED`, `NOTE_ADDED`, `ASSIGNEE_CHANGED`, `NEXT_STEP_SET`, `NEXT_STEP_DONE`, `CONSENT_CHANGED`), `actorType` (`USER` | `AI` | `SYSTEM`), `actorId`, `data` (JSON صغير، بدون بيانات شخصية زائدة)، `createdAt`.
+- `id`, `workspaceId`, `contactId`, `type` (مثل `CONTACT_CREATED`, `LEAD_OPENED`, `LEAD_STATUS_CHANGED`, `LEAD_VALUE_CHANGED`, `LEAD_UPDATED` (العنوان أو موعد الإغلاق المتوقع: المفاتيح فقط), `DETAILS_UPDATED`, `APPOINTMENT_REQUESTED`, `APPOINTMENT_CONFIRMED`, `APPOINTMENT_DECLINED`, `NOTE_ADDED`, `ASSIGNEE_CHANGED`, `NEXT_STEP_SET`, `NEXT_STEP_DONE`, `CONSENT_CHANGED`), `actorType` (`USER` | `AI` | `SYSTEM`), `actorId`, `data` (JSON صغير، بدون بيانات شخصية زائدة)، `createdAt`.
 - يُكتب في نفس الـ transaction مع التغيير الذي يصفه.
 - منفصل عن `AuditLog`: هذا "ماذا حدث مع العميل" للعرض، وذاك "من فعل ماذا" للأمان. تغييرات الموافقة تُكتب في الاثنين.
 

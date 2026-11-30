@@ -227,7 +227,8 @@
       "REVOKED": "Withdrew marketing consent",
       "NONE": "No marketing consent",
       "grant": "Record consent",
-      "revoke": "Withdraw consent"
+      "revoke": "Withdraw consent",
+      "confirmGrant": "Did the customer explicitly agree to receive marketing messages? This is saved with the time and your name."
     },
     "conversation": "Conversation",
     "conversationSoon": "Available once WhatsApp is connected",
@@ -318,6 +319,7 @@
     "LEAD_OPENED": "New interest opened",
     "LEAD_STATUS_CHANGED": "Interest is now: {to}",
     "LEAD_VALUE_CHANGED": "Interest value changed",
+    "LEAD_UPDATED": "Interest title or expected close date changed",
     "DETAILS_UPDATED": "What we know was updated",
     "APPOINTMENT_REQUESTED": "Appointment requested",
     "APPOINTMENT_CONFIRMED": "Appointment confirmed: {when}",
