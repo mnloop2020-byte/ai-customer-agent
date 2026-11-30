@@ -78,7 +78,7 @@ async function enforce(
         workspaceId: scope.workspaceId,
         actorType: "SYSTEM",
         action: "webchat.daily_limit_reached",
-        entityType: "workspace",
+        entityType: "Workspace",
         entityId: scope.workspaceId,
         metadata: { limit: LIMITS.startPerWorkspace.limit },
       });
