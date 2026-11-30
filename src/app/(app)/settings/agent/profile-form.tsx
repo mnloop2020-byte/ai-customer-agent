@@ -1,0 +1,72 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { saveAgentProfileAction } from "@/modules/agent/actions";
+import type { OpeningHours } from "@/modules/agent/hours";
+import { Button } from "@/shared/ui/components/button";
+import { HoursEditor } from "./hours-editor";
+
+const textarea =
+  "min-h-24 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+
+/** The business description and opening hours (owner and staff). A VALIDATION failure is explained in the form. */
+export function ProfileForm(props: { businessDescription: string; openingHours: OpeningHours }) {
+  const t = useTranslations();
+  const [description, setDescription] = useState(props.businessDescription);
+  const [hours, setHours] = useState(props.openingHours);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await saveAgentProfileAction({ businessDescription: description, openingHours: hours });
+      if (result.ok) toast.success(t("agentSettings.saved"));
+      else if (result.code === "VALIDATION") setError(t("agentSettings.invalidProfile"));
+      else toast.error(t(`errors.${result.code}`));
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-5 rounded-xl border border-black/7 bg-white/70 p-5">
+      <h2 className="text-base font-semibold">{t("agentSettings.profileTitle")}</h2>
+
+      <div className="grid gap-1.5">
+        <label htmlFor="agent-description" className="text-sm font-medium">
+          {t("agentSettings.description")}
+        </label>
+        <textarea
+          id="agent-description"
+          value={description}
+          maxLength={1000}
+          onChange={(e) => setDescription(e.target.value)}
+          aria-describedby="agent-description-hint"
+          className={textarea}
+        />
+        <p id="agent-description-hint" className="text-xs text-muted-foreground">
+          {t("agentSettings.descriptionHint")}
+        </p>
+      </div>
+
+      <fieldset className="grid gap-1.5">
+        <legend className="text-sm font-medium">{t("agentSettings.hoursTitle")}</legend>
+        <p className="text-xs text-muted-foreground">{t("agentSettings.hoursHint")}</p>
+        <HoursEditor value={hours} onChange={setHours} />
+      </fieldset>
+
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div>
+        <Button type="submit" className="h-9 px-5" disabled={pending}>
+          {t("agentSettings.save")}
+        </Button>
+      </div>
+    </form>
+  );
+}

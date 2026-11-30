@@ -385,7 +385,8 @@
   "settingsNav": {
     "label": "Settings sections",
     "members": "Members",
-    "webChat": "Website chat"
+    "webChat": "Website chat",
+    "agent": "AI agent"
   },
   "webChatSettings": {
     "title": "Website chat",
@@ -403,5 +404,57 @@
   "agentReplies": {
     "guardBlocked": "Let me check that with the team and get back to you.",
     "failed": "We got your message. The team will reply to you shortly."
+  },
+  "agentSettings": {
+    "title": "AI agent",
+    "subtitle": "The agent answers website chat customers from your business information only. When it does not know, it says so and hands the conversation to your team.",
+    "enabled": "Turn on the agent",
+    "enabledOn": "On: the agent replies to new website chat messages.",
+    "enabledOff": "Off: only your team replies.",
+    "ownerOnly": "Only the owner can turn the agent on or off.",
+    "notConfigured": "Not set up: the server has no AI model key yet, so the agent cannot be turned on.",
+    "emptyCatalog": "Your knowledge is empty: the agent will not be able to answer anything until you add services, branches, policies or questions.",
+    "confirmEmptyCatalog": "Your knowledge is empty, so the agent will only tell customers that the team will get back to them. Turn it on anyway?",
+    "profileTitle": "About your business",
+    "description": "Business description",
+    "descriptionHint": "What you do and anything customers often ask. Up to 1000 characters.",
+    "hoursTitle": "Opening hours",
+    "hoursHint": "In your workspace time zone. Up to two periods a day; a period cannot run past midnight.",
+    "open": "Open",
+    "closed": "Closed",
+    "from": "From",
+    "to": "To",
+    "addPeriod": "Add a period",
+    "removePeriod": "Remove period",
+    "save": "Save",
+    "saved": "Saved.",
+    "invalidProfile": "Check the description and the hours: each period must end after it starts, and periods must not overlap.",
+    "days": {
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday"
+    },
+    "tryTitle": "Try the agent",
+    "tryHint": "Chat as a customer would. Nothing is saved and no customer sees this. Works whether the agent is on or off.",
+    "tryPlaceholder": "Write as a customer…",
+    "trySend": "Send",
+    "tryStartOver": "Start over",
+    "tryEmpty": "Ask something a customer would ask, for example the price of a service.",
+    "tryLimit": "This test chat is full. Start over to try again.",
+    "you": "Customer",
+    "agent": "Agent",
+    "sources": "From: {titles}",
+    "blocked": "Blocked number: {number}",
+    "outcome": {
+      "ANSWERED": "Answered from your knowledge",
+      "UNKNOWN": "Did not know: this would go to your unanswered questions",
+      "HANDOFF": "Handed to your team",
+      "GUARD_BLOCKED": "Blocked: the reply had a number that is not in your knowledge, so the customer gets this text instead",
+      "FAILED": "The AI service did not respond, so the customer gets this text instead"
+    }
   }
 }
