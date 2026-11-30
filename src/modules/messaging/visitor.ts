@@ -10,6 +10,7 @@ import {
   openConversationInTx,
   type MessageView,
 } from "@/modules/messaging/conversations";
+import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -41,6 +42,16 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
 /** Per-workspace cookie name: "wc_" + 12 hex chars of sha256(workspaceId), so the id itself is not exposed. */
 export function visitorCookieName(workspaceId: string): string {
   return `wc_${sha256(workspaceId).slice(0, 12)}`;
+}
+
+/**
+ * The Set-Cookie value for a visitor token: HttpOnly (scripts cannot read it), SameSite=Lax, 90 days,
+ * Secure in production. Re-sent on every page visit so an active visitor's cookie never runs out.
+ */
+export function visitorSetCookie(workspaceId: string, token: string): string {
+  const parts = [`${visitorCookieName(workspaceId)}=${token}`, "Path=/", `Max-Age=${VISITOR_COOKIE_MAX_AGE}`, "HttpOnly", "SameSite=Lax"];
+  if (env.NODE_ENV === "production") parts.push("Secure");
+  return parts.join("; ");
 }
 
 function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
