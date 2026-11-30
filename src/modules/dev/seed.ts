@@ -6,6 +6,7 @@ import { auth } from "@/modules/identity/auth";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { acceptInvitation, inviteMember, listMembers } from "@/modules/workspaces/members";
+import { switchWorkspace } from "@/modules/workspaces/switch";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { scopedDb } from "@/shared/db/scoped";
@@ -135,14 +136,19 @@ export async function seedDevelopment(opts: { nodeEnv?: string } = {}): Promise<
       where: { name: ws.name, members: { some: { user: { email: ws.owner.email }, role: "owner" } } },
       select: { id: true },
     });
+    let workspaceId: string;
     if (existing) {
       // Workspaces seeded before templates existed get their business type set.
       await prisma.organization.update({ where: { id: existing.id }, data: { template: ws.template } });
+      workspaceId = existing.id;
     } else {
-      await createWorkspace(ownerHeaders, { name: ws.name, template: ws.template });
+      workspaceId = (await createWorkspace(ownerHeaders, { name: ws.name, template: ws.template })).id;
       const { invitationId } = await inviteMember(ownerHeaders, { email: ws.staff.email });
       await acceptInvitation(staffHeaders, invitationId);
     }
+    // CRM functions write to the session's active workspace; a fresh sign-in may pick another one the
+    // owner created, so name the seeded workspace explicitly.
+    await switchWorkspace(ownerHeaders, workspaceId);
     await seedCustomers(ownerHeaders, DEMO[ws.template]);
   }
 }

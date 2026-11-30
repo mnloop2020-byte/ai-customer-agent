@@ -261,6 +261,8 @@ model Contact {
   updatedAt        DateTime  @updatedAt
 
   workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Composite SetNull FKs (here and on AppointmentRequest/ContactNote/ContactConsent) are hand-edited in the
+  // crm_core migration to SET NULL ("<column>") only (PostgreSQL 15+); see CLAUDE.md.
   assignee  Member?      @relation(fields: [workspaceId, assigneeMemberId], references: [organizationId, id], onDelete: SetNull)
 
   identities   ContactIdentity[]

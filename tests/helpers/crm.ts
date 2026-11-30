@@ -10,7 +10,10 @@ const PHONE_DIGITS = /(?<![A-Za-z0-9])\+?\d(?:[\s-]?\d){6,}(?![A-Za-z0-9])/;
  */
 export function expectNoPii(entries: Array<{ data: unknown }>, forbidden: string[] = []): void {
   for (const entry of entries) {
-    const json = JSON.stringify(entry.data ?? null);
+    // Arabic-Indic (٠-٩) and Persian (۰-۹) digits as ASCII, so "٠٥٥…" is caught like "055…".
+    const json = JSON.stringify(entry.data ?? null)
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
     expect(json, "activity data contains an email").not.toMatch(EMAIL);
     expect(json, "activity data contains a phone number").not.toMatch(PHONE_DIGITS);
     for (const value of forbidden) expect(json).not.toContain(value);

@@ -10,7 +10,7 @@ Next.js 16 · React 19 · TypeScript 5.9 · PostgreSQL + Prisma 7 · Better Auth
 
 ## Getting started
 
-Requirements: Node.js 22, PostgreSQL 16+ (with pgvector for later parts), Redis 7+, and Mailpit to catch emails locally. With Docker, `npm run db:up` starts all three (PostgreSQL on port 5433).
+Requirements: Node.js 22, PostgreSQL 16+ (15+ is a hard minimum: the CRM migration uses `ON DELETE SET NULL (column)`; pgvector for later parts), Redis 7+, and Mailpit to catch emails locally. With Docker, `npm run db:up` starts all three (PostgreSQL on port 5433).
 
 ```bash
 npm install

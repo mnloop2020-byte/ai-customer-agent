@@ -3,6 +3,7 @@ import { DEMO_CUSTOMERS, SEED_ACCOUNTS, SEED_PASSWORD, seedDevelopment } from "@
 import { listAppointmentRequests } from "@/modules/crm/appointments";
 import { listContacts } from "@/modules/crm/contacts";
 import { getWorkspaceContext } from "@/modules/workspaces/context";
+import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { prisma } from "@/shared/db/client";
 import { clearMemoryOutbox } from "@/shared/email/send";
 import { redis } from "@/shared/redis/client";
@@ -58,6 +59,16 @@ describe("seedDevelopment", () => {
     const clinic = await signIn(SEED_ACCOUNTS.clinicOwner, SEED_PASSWORD);
     expect((await listAppointmentRequests(clinic)).pending).toHaveLength(1);
     expect(await prisma.contactNote.count()).toBeGreaterThanOrEqual(2);
+  });
+
+  test("customers go to the seeded workspace, not whichever one the owner has active", async () => {
+    await seedDevelopment();
+    const owner = await signIn(SEED_ACCOUNTS.clinicOwner, SEED_PASSWORD);
+    const { id: personalId } = await createWorkspace(owner, { name: "Personal" }); // now active and newest
+
+    await seedDevelopment();
+    expect(await prisma.contact.count({ where: { workspaceId: personalId } })).toBe(0);
+    expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS);
   });
 
   test("refuses to run in production", async () => {

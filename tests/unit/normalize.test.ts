@@ -48,6 +48,14 @@ describe("search folding", () => {
     expect(normalizeQuery("احمد")).toBe(normalizeQuery("أحمد"));
   });
 
+  // Tatweel (ـ) only stretches a word on screen ("محـــمد"); alef wasla (ٱ) appears in names pasted from
+  // formal text ("عبدٱلله"). Neither changes the word, so both must match the plain spelling.
+  test("tatweel is dropped and alef wasla folds to alef", () => {
+    expect(normalizeQuery("محـــمد")).toBe(normalizeQuery("محمد"));
+    expect(normalizeQuery("عبدٱلله")).toBe(normalizeQuery("عبدالله"));
+    expect(toSearchText("ٱلعتيـبي")).toBe("العتيبي");
+  });
+
   test("Latin text is lowercased and phone numbers keep their digits", () => {
     const text = toSearchText("Sara", "+966551234567", null, undefined);
     expect(text).toContain("sara");

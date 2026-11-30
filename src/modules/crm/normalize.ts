@@ -45,12 +45,13 @@ export function normalizeEmail(raw: string): string | null {
   return emailSchema.safeParse(value).success ? value : null;
 }
 
-/** Folds text for matching: lowercase, ASCII digits, no Arabic diacritics, unified alef/ta marbuta/ya, single spaces. */
+/** Folds text for matching: lowercase, ASCII digits, no Arabic diacritics or tatweel, unified alef/ta marbuta/ya, single spaces. */
 function fold(value: string): string {
   return asciiDigits(value)
     .toLowerCase()
     .replace(/[ً-ْٰ]/g, "") // tashkeel
-    .replace(/[آأإ]/g, "ا") // آ أ إ → ا
+    .replace(/ـ/g, "") // tatweel (stretching only)
+    .replace(/[آأإٱ]/g, "ا") // آ أ إ ٱ → ا
     .replace(/ة/g, "ه") // ة → ه
     .replace(/ى/g, "ي") // ى → ي
     .replace(/\s+/g, " ")
