@@ -190,7 +190,7 @@ export function WebVisitorBadge({ className }: { className?: string }) {
   return (
     <span
       title={t("webVisitorHint")}
-      className={cn("inline-flex items-center gap-1 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold text-ink-2", className)}
+      className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-ink-2", className)}
     >
       <Globe className="size-3" aria-hidden />
       {t("webVisitor")}
