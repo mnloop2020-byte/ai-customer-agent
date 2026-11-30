@@ -14,7 +14,7 @@ import { LeadStatusChip } from "@/shared/ui/crm/lead-status-chip";
 import { cn } from "@/shared/ui/cn";
 import { toast } from "sonner";
 
-type Query = { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; awaitingReply?: boolean };
+type Query = { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; awaitingReply?: boolean; needsHuman?: boolean };
 
 function displayPhone(e164: string): string {
   return parsePhoneNumberFromString(e164)?.formatInternational() ?? e164;
@@ -32,10 +32,17 @@ function Row({ item, dueBefore, timeZone, now }: { item: ContactListItem; dueBef
         <Link href={`/customers/${item.id}`} className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-ring">
           <span className="relative shrink-0">
             <CustomerAvatar id={item.id} name={item.displayName} />
-            {item.awaitingReply && (
-              <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-attention" title={t("awaitingReplyRow")}>
-                <span className="sr-only">{t("awaitingReplyRow")}</span>
+            {/* "Needs you" (the agent handed over) outranks "awaiting reply" and has its own colour. */}
+            {item.needsHuman ? (
+              <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-destructive" title={t("needsHumanRow")}>
+                <span className="sr-only">{t("needsHumanRow")}</span>
               </span>
+            ) : (
+              item.awaitingReply && (
+                <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-attention" title={t("awaitingReplyRow")}>
+                  <span className="sr-only">{t("awaitingReplyRow")}</span>
+                </span>
+              )
             )}
           </span>
           <span className="min-w-0">

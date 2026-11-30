@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import type { LeadStatus } from "@/generated/prisma/client";
+import { archiveKnowledgeItem, createKnowledgeItem, listKnowledgeItems, updateKnowledgeItem } from "@/modules/agent/knowledge";
+import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listActivity } from "@/modules/crm/activity";
 import {
   confirmAppointment,
@@ -20,7 +22,7 @@ import {
 import { openLead, setLeadStatus, updateLead, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote, deleteNote, editNote } from "@/modules/crm/notes";
 import { appendMessageInTx, openConversationInTx } from "@/modules/messaging/conversations";
-import { getContactConversation, sendStaffMessage, staffMessagesAfter } from "@/modules/messaging/staff";
+import { getContactConversation, resumeAgent, sendStaffMessage, staffMessagesAfter } from "@/modules/messaging/staff";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { acceptInvitation, inviteMember, listMembers } from "@/modules/workspaces/members";
@@ -174,6 +176,35 @@ describe("CRM cross-workspace isolation", () => {
     await expectNotFound(sendStaffMessage(b.headers, conversationId, { clientMessageId: crypto.randomUUID(), body: "x" }));
     expect(await prisma.message.count({ where: { conversationId } })).toBe(1);
     expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).awaitingReply).toBe(true);
+  });
+
+  test("agent: workspace B cannot read/answer/dismiss A's questions, edit A's items, resume A's conversation", async () => {
+    const a = await clinic("a");
+    const b = await clinic("b");
+    const item = await createKnowledgeItem(a.headers, { kind: "FAQ", title: "parking", body: "free parking" });
+    const { conversationId, questionId } = await scopedDb(a.ctx).$transaction(async (tx) => {
+      const { conversationId } = await openConversationInTx(tx, { contactId: a.contactId, channel: "WEB_CHAT" });
+      const message = await appendMessageInTx(tx, conversationId, { direction: "INBOUND", senderType: "CONTACT", body: "parking?", status: "RECEIVED" });
+      await tx.conversation.updateMany({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true } });
+      const question = await tx.unansweredQuestion.create({
+        data: { workspaceId: a.ctx.workspaceId, conversationId, messageId: message.id, question: "parking?" },
+      });
+      return { conversationId, questionId: question.id };
+    });
+
+    expect(await listOpenUnanswered(b.headers)).toEqual([]);
+    expect(await countOpenUnanswered(b.headers)).toBe(0);
+    expect(await listKnowledgeItems(b.headers)).toEqual([]);
+    await expectNotFound(answerUnanswered(b.headers, questionId, { title: "x", body: "y" }));
+    await expectNotFound(dismissUnanswered(b.headers, questionId));
+    await expectNotFound(updateKnowledgeItem(b.headers, item.id, { kind: "FAQ", title: "x", body: "y" }));
+    await expectNotFound(archiveKnowledgeItem(b.headers, item.id));
+    await expectNotFound(resumeAgent(b.headers, conversationId));
+
+    expect((await prisma.unansweredQuestion.findUniqueOrThrow({ where: { id: questionId } })).status).toBe("OPEN");
+    expect(await prisma.knowledgeItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ title: "parking", status: "ACTIVE" });
+    expect(await prisma.knowledgeItem.count({ where: { workspaceId: b.ctx.workspaceId } })).toBe(0);
+    expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ needsHuman: true, agentPaused: true });
   });
 
   test("the consent log is append-only: scopedDb refuses to update or delete its rows", async () => {

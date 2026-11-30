@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { OpeningHours } from "@/modules/agent/hours";
+import { createKnowledgeItem, type KnowledgeItemInput } from "@/modules/agent/knowledge";
+import { saveAgentProfile } from "@/modules/agent/settings";
 import { createAppointmentRequest } from "@/modules/crm/appointments";
 import { createContact, setAssignee, setNextStep } from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLeadDetails } from "@/modules/crm/leads";
@@ -31,6 +34,7 @@ const WORKSPACES = [
     owner: { email: SEED_ACCOUNTS.clinicOwner, name: "سارة العتيبي" },
     staff: { email: SEED_ACCOUNTS.clinicStaff, name: "أحمد الاستقبال" },
     webChat: true,
+    catalog: true,
   },
   {
     name: "مكتب الرياض العقاري",
@@ -38,6 +42,7 @@ const WORKSPACES = [
     owner: { email: SEED_ACCOUNTS.realEstateOwner, name: "خالد الدوسري" },
     staff: { email: SEED_ACCOUNTS.realEstateStaff, name: "نورة المسوّقة" },
     webChat: false,
+    catalog: false,
   },
 ] as const;
 
@@ -93,6 +98,57 @@ export const DEMO_CUSTOMERS = DEMO.CLINIC.length + DEMO.REAL_ESTATE.length;
 /** The website visitor seeded in each workspace with Web Chat on (one: the clinic). */
 const DEMO_VISITOR = { name: "ريم من الموقع", body: "السلام عليكم، هل عندكم موعد لتبييض الأسنان هذا الأسبوع؟ وكم السعر؟" };
 export const DEMO_WEB_VISITORS = WORKSPACES.filter((w) => w.webChat).length;
+
+/** The clinic's demo catalog (the agent answers from it once the owner turns the agent on). */
+const DEMO_PROFILE = {
+  businessDescription:
+    "عيادة أسنان في الرياض: تنظيف وتبييض وتقويم وحشوات. الحجز عبر محادثة الموقع أو الهاتف، ونرد خلال ساعات العمل.",
+  openingHours: {
+    sun: [{ open: "09:00", close: "21:00" }],
+    mon: [{ open: "09:00", close: "21:00" }],
+    tue: [{ open: "09:00", close: "21:00" }],
+    wed: [{ open: "09:00", close: "21:00" }],
+    thu: [{ open: "09:00", close: "21:00" }],
+    fri: [],
+    sat: [{ open: "16:00", close: "22:00" }],
+  } satisfies OpeningHours,
+};
+
+const DEMO_CATALOG: KnowledgeItemInput[] = [
+  { kind: "SERVICE", title: "تبييض", body: "جلسة تبييض في العيادة، مدتها ساعة تقريباً.", price: { amount: "800" } },
+  { kind: "SERVICE", title: "تنظيف", body: "تنظيف وتلميع مع فحص.", price: { amount: "350" } },
+  { kind: "SERVICE", title: "تقويم الأسنان", body: "يحدد الطبيب نوع التقويم والمدة بعد الكشف.", price: { amount: "8000", from: true } },
+  { kind: "BRANCH", title: "فرع حي الياسمين", body: "الرياض، حي الياسمين، طريق الملك عبدالعزيز. يوجد مواقف أمام العيادة." },
+  { kind: "POLICY", title: "إلغاء المواعيد", body: "يمكن إلغاء الموعد أو تغييره دون رسوم إذا أبلغتنا قبل الموعد بيوم على الأقل." },
+  { kind: "FAQ", title: "هل يوجد مواقف سيارات؟", body: "نعم، المواقف مجانية أمام العيادة." },
+  { kind: "FAQ", title: "هل تقبلون الدفع بالبطاقة؟", body: "نعم، نقبل مدى والبطاقات الائتمانية والدفع النقدي." },
+];
+
+/** What the agent could not have answered from the catalog: availability is not in it. */
+const DEMO_QUESTION = "هل يوجد موعد لتبييض الأسنان هذا الأسبوع؟";
+
+/**
+ * Profile, hours and catalog through the agent module (same rules as the screens), then one open
+ * unanswered question on the demo visitor's message. Skipped when the workspace already has items.
+ * The agent stays off: turning it on needs an OpenRouter key and is the owner's decision.
+ */
+async function seedCatalog(ownerHeaders: Headers, workspaceId: string): Promise<void> {
+  const db = scopedDb({ workspaceId });
+  if ((await db.knowledgeItem.count()) === 0) {
+    await saveAgentProfile(ownerHeaders, DEMO_PROFILE);
+    for (const item of DEMO_CATALOG) await createKnowledgeItem(ownerHeaders, item);
+  }
+  if ((await db.unansweredQuestion.count()) > 0) return;
+  const message = await db.message.findFirst({
+    where: { direction: "INBOUND", senderType: "CONTACT", conversation: { channel: "WEB_CHAT" } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, conversationId: true },
+  });
+  if (!message) return;
+  await db.unansweredQuestion.create({
+    data: { workspaceId, conversationId: message.conversationId, messageId: message.id, question: DEMO_QUESTION },
+  });
+}
 
 /**
  * Turns Web Chat on and adds one visitor whose first message awaits a reply, through the same functions
@@ -174,5 +230,6 @@ export async function seedDevelopment(opts: { nodeEnv?: string } = {}): Promise<
     await switchWorkspace(ownerHeaders, workspaceId);
     await seedCustomers(ownerHeaders, DEMO[ws.template]);
     if (ws.webChat) await seedWebChat(ownerHeaders, workspaceId);
+    if (ws.catalog) await seedCatalog(ownerHeaders, workspaceId);
   }
 }

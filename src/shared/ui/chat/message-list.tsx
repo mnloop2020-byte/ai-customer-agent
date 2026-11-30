@@ -14,6 +14,7 @@ export function MessageList({
   messages,
   own,
   ownLabel,
+  aiLabel,
   onRetry,
   className,
 }: {
@@ -22,6 +23,8 @@ export function MessageList({
   own: "INBOUND" | "OUTBOUND";
   /** Shown as the sender of the viewer's own messages when they have no name (e.g. "You"). */
   ownLabel: string;
+  /** Staff screen: AI replies are labelled with this (and their sources) instead of looking like a staff reply. */
+  aiLabel?: string;
   onRetry: (clientMessageId: string) => void;
   className?: string;
 }) {
@@ -39,13 +42,14 @@ export function MessageList({
     <ol ref={list} className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
       {messages.map((m) => {
         const mine = m.pending || m.failed || m.direction === own;
-        const sender = mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
+        const agent = Boolean(aiLabel) && m.senderType === "AI";
+        const sender = agent ? aiLabel : mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
         return (
           <li key={m.id} className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
             <div
               className={cn(
                 "rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
-                mine ? "bg-primary text-primary-foreground" : "bg-black/5 text-foreground",
+                agent ? "bg-agent text-foreground" : mine ? "bg-primary text-primary-foreground" : "bg-black/5 text-foreground",
                 m.pending && "opacity-70",
                 m.failed && "bg-destructive/10 text-destructive",
               )}
@@ -71,6 +75,11 @@ export function MessageList({
                 <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
               )}
             </div>
+            {agent && m.sources && m.sources.length > 0 && (
+              <p className="px-1 text-xs text-muted-foreground">
+                {t("sources", { titles: m.sources.map((s) => `\u2068${s}\u2069`).join(" · ") })}
+              </p>
+            )}
           </li>
         );
       })}

@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { DEMO_CUSTOMERS, DEMO_WEB_VISITORS, SEED_ACCOUNTS, SEED_PASSWORD, seedDevelopment } from "@/modules/dev/seed";
+import { getAgentSettings } from "@/modules/agent/settings";
+import { listKnowledgeItems } from "@/modules/agent/knowledge";
+import { listOpenUnanswered } from "@/modules/agent/unanswered";
 import { getContactConversation } from "@/modules/messaging/staff";
 import { getWebChatSettings } from "@/modules/messaging/web-chat-settings";
 import { listAppointmentRequests } from "@/modules/crm/appointments";
@@ -10,9 +13,11 @@ import { prisma } from "@/shared/db/client";
 import { clearMemoryOutbox } from "@/shared/email/send";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
+import { clearAfter, simulateOutsideRequest } from "../helpers/after-queue";
 import { signIn } from "../helpers/auth";
 
 beforeEach(async () => {
+  clearAfter();
   await resetDatabase();
   await resetRedis();
   clearMemoryOutbox();
@@ -91,6 +96,46 @@ describe("seedDevelopment", () => {
     await seedDevelopment();
     expect(await prisma.contact.count({ where: { workspaceId: personalId } })).toBe(0);
     expect(await prisma.contact.count()).toBe(DEMO_CUSTOMERS + DEMO_WEB_VISITORS);
+  });
+
+  test("the clinic has a demo catalog, opening hours and one open question; the agent stays off", async () => {
+    await seedDevelopment();
+    await seedDevelopment(); // idempotent
+    const clinic = await signIn(SEED_ACCOUNTS.clinicOwner, SEED_PASSWORD);
+
+    const settings = await getAgentSettings(clinic);
+    expect(settings.enabled).toBe(false);
+    expect(settings.businessDescription).not.toBe("");
+    expect(settings.openingHours).toEqual({
+      sun: [{ open: "09:00", close: "21:00" }],
+      mon: [{ open: "09:00", close: "21:00" }],
+      tue: [{ open: "09:00", close: "21:00" }],
+      wed: [{ open: "09:00", close: "21:00" }],
+      thu: [{ open: "09:00", close: "21:00" }],
+      fri: [],
+      sat: [{ open: "16:00", close: "22:00" }],
+    });
+
+    const items = await listKnowledgeItems(clinic);
+    const count = (kind: string) => items.filter((i) => i.kind === kind).length;
+    expect(count("SERVICE")).toBeGreaterThanOrEqual(2);
+    expect([count("BRANCH"), count("POLICY"), count("FAQ")]).toEqual([1, 1, 2]);
+    expect(items.find((i) => i.title === "تبييض")?.price).toMatchObject({ amount: "800", currency: "SAR" });
+
+    const questions = await listOpenUnanswered(clinic);
+    expect(questions).toHaveLength(1);
+    const visitor = (await listContacts(clinic, { awaitingReply: true })).items[0];
+    expect(questions[0].contactId).toBe(visitor.id);
+
+    // The office gets no catalog.
+    const office = await signIn(SEED_ACCOUNTS.realEstateOwner, SEED_PASSWORD);
+    expect(await listKnowledgeItems(office)).toEqual([]);
+  });
+
+  test("runs from the command line on an empty database (after() is unavailable outside a request)", async () => {
+    simulateOutsideRequest(true);
+    await seedDevelopment();
+    expect(await prisma.message.count()).toBe(DEMO_WEB_VISITORS);
   });
 
   test("refuses to run in production", async () => {

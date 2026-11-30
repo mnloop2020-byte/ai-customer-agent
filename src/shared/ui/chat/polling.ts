@@ -1,7 +1,12 @@
 import type { MessageView } from "@/modules/messaging/conversations";
 
 /** A message on screen: stored ones, plus the user's own sends that are still pending or failed. */
-export type ChatMessage = MessageView & { pending?: boolean; failed?: boolean };
+export type ChatMessage = MessageView & {
+  pending?: boolean;
+  failed?: boolean;
+  /** Staff only: titles of the catalog items an AI reply used. */
+  sources?: string[];
+};
 
 const ACTIVE_DELAY_MS = 3000;
 const IDLE_DELAY_MS = 15000;

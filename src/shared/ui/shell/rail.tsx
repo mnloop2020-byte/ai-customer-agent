@@ -16,7 +16,7 @@ const PRIMARY: NavItem[] = [
   { key: "inbox", href: "/", icon: Inbox },
   { key: "customers", href: "/customers", icon: Users },
   { key: "appointments", href: "/appointments", icon: CalendarClock },
-  { key: "knowledge", href: "/", icon: BookOpen },
+  { key: "knowledge", href: "/knowledge", icon: BookOpen },
   { key: "performance", href: "/", icon: ChartColumn },
 ];
 const SETTINGS: NavItem = { key: "settings", href: "/settings/members", icon: Settings };
@@ -25,10 +25,12 @@ function isActive(item: NavItem, pathname: string): boolean {
   if (item.key === "settings") return pathname.startsWith("/settings");
   if (item.key === "customers") return pathname.startsWith("/customers");
   if (item.key === "appointments") return pathname.startsWith("/appointments");
+  if (item.key === "knowledge") return pathname.startsWith("/knowledge");
   return item.key === "inbox" && pathname === "/";
 }
 
-function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
+/** `dot`: something there waits for the team (e.g. open unanswered questions). */
+function RailLink({ item, pathname, dot = false }: { item: NavItem; pathname: string; dot?: boolean }) {
   const t = useTranslations("nav");
   const active = isActive(item, pathname);
   const Icon = item.icon;
@@ -42,11 +44,16 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
           aria-label={t(item.key)}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "grid size-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-black/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            "relative grid size-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-black/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             active && "bg-black/6 text-foreground",
           )}
         >
           <Icon className="size-4.5" strokeWidth={1.8} aria-hidden />
+          {dot && (
+            <span className="absolute end-1.5 top-1.5 size-2 rounded-full border border-white bg-attention">
+              <span className="sr-only">{t("unansweredDot")}</span>
+            </span>
+          )}
         </Link>
       </TooltipTrigger>
       <TooltipContent side={towardContent}>{t(item.key)}</TooltipContent>
@@ -54,8 +61,15 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
   );
 }
 
-/** showAppointments: only business types with appointment requests (clinics) get the item. */
-export function Rail({ showAppointments, ...props }: AccountMenuProps & { showAppointments: boolean }) {
+/**
+ * showAppointments: only business types with appointment requests (clinics) get the item.
+ * openQuestions: open unanswered questions; any → a dot on Knowledge.
+ */
+export function Rail({
+  showAppointments,
+  openQuestions,
+  ...props
+}: AccountMenuProps & { showAppointments: boolean; openQuestions: number }) {
   const t = useTranslations();
   const pathname = usePathname();
   return (
@@ -67,7 +81,7 @@ export function Rail({ showAppointments, ...props }: AccountMenuProps & { showAp
         {t("app.name").charAt(0)}
       </span>
       {PRIMARY.filter((item) => item.key !== "appointments" || showAppointments).map((item) => (
-        <RailLink key={item.key} item={item} pathname={pathname} />
+        <RailLink key={item.key} item={item} pathname={pathname} dot={item.key === "knowledge" && openQuestions > 0} />
       ))}
       <div className="flex-1" />
       <RailLink item={SETTINGS} pathname={pathname} />

@@ -22,6 +22,13 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(1),
   TRUST_PROXY: booleanString,
   LOG_LEVEL: z.string().default("info"),
+  // AI provider (Part 5a). Without a key the agent cannot be turned on; the model is then required.
+  OPENROUTER_API_KEY: optionalString,
+  OPENROUTER_MODEL: optionalString,
+}).superRefine((value, ctx) => {
+  if (value.OPENROUTER_API_KEY && !value.OPENROUTER_MODEL) {
+    ctx.addIssue({ code: "custom", path: ["OPENROUTER_MODEL"], message: "required when OPENROUTER_API_KEY is set" });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

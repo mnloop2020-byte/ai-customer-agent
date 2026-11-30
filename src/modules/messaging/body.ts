@@ -5,6 +5,11 @@ import { z } from "zod";
 // are kept: Arabic and Persian spelling and emoji rely on them.
 const UNSAFE_CHARS = /(?!\n)\p{Cc}|[‪-‮⁦-⁩]/gu;
 
+/** A string schema with the same cleaning as messages, then min..max characters (reused by the agent catalog). */
+export function cleanedText(min: number, max: number): z.ZodType<string, unknown> {
+  return cleaned(min, max);
+}
+
 function cleaned(min: number, max: number) {
   return z
     .string()

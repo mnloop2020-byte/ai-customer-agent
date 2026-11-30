@@ -15,6 +15,10 @@ export const TENANT_MODELS = [
   "contactActivity",
   "conversation",
   "message",
+  "agentSettings",
+  "knowledgeItem",
+  "unansweredQuestion",
+  "agentRun",
 ] as const;
 
 /**
@@ -34,6 +38,10 @@ export const TENANT_RELATIONS = [
   "tenantContactActivities",
   "tenantConversations",
   "tenantMessages",
+  "tenantAgentSettings",
+  "tenantKnowledgeItems",
+  "tenantUnansweredQuestions",
+  "tenantAgentRuns",
   // Member →
   "assignedContacts",
   "decidedAppointments",

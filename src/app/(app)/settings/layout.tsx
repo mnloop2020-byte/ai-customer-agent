@@ -11,6 +11,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
         items={[
           { href: "/settings/members", label: t("members") },
           { href: "/settings/web-chat", label: t("webChat") },
+          { href: "/settings/agent", label: t("agent") },
         ]}
       />
       {children}

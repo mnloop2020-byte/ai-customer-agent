@@ -1,0 +1,165 @@
+import { describe, expect, test } from "vitest";
+import { agentReplySchema, allowedNumbers, checkReply, numbersIn, priceNumbers, pricedNumbersIn } from "@/modules/agent/guard";
+import { EMPTY_HOURS } from "@/modules/agent/hours";
+import type { KnowledgeItemView } from "@/modules/agent/knowledge";
+
+function service(id: string, title: string, amount: string): KnowledgeItemView {
+  return { id, kind: "SERVICE", title, body: null, price: { amount, currency: "SAR", from: false }, status: "ACTIVE", updatedAt: new Date(0) };
+}
+
+const items = [service("i1", "تبييض", "800"), service("i2", "تنظيف", "1500")];
+const hours = { ...EMPTY_HOURS, mon: [{ open: "09:00", close: "21:00" }] };
+const now = new Date("2026-11-30T16:00:00Z"); // 19:00 in Riyadh, Monday 30 Nov 2026
+
+function allowed(customerTexts: string[] = [], staffTexts: string[] = []) {
+  return allowedNumbers({ items, businessDescription: "", openingHours: hours, timeZone: "Asia/Riyadh", now, customerTexts, staffTexts });
+}
+
+const prices = (staffTexts: string[] = []) => priceNumbers({ items, businessDescription: "", staffTexts });
+const ctx = (customerTexts: string[] = []) => ({ allowed: allowed(customerTexts), prices: prices(), activeIds: new Set(["i1", "i2"]) });
+const reply = (text: string, extra: Record<string, unknown> = {}) => ({ outcome: "ANSWERED", reply: text, sourceIds: ["i1"], ...extra });
+
+describe("numbersIn", () => {
+  test("reads ASCII, Arabic-Indic and Persian digits", () => {
+    expect(numbersIn("800 و ٨٠٠ و ۸۰۰")).toEqual(["800", "800", "800"]);
+  });
+
+  test("drops thousands separators and trailing decimal zeros", () => {
+    expect(numbersIn("1,500 و ١٬٥٠٠ و 800.00 و 12.50 و ١٢٫٥")).toEqual(["1500", "1500", "800", "12.5", "12.5"]);
+  });
+
+  test("keeps times together and drops a leading zero of the hour", () => {
+    expect(numbersIn("من 09:00 إلى 21:30")).toEqual(["9:00", "21:30"]);
+  });
+
+  test("a list marker is just a number; text without digits gives nothing", () => {
+    expect(numbersIn("1. تبييض")).toEqual(["1"]);
+    expect(numbersIn("بدون أرقام")).toEqual([]);
+  });
+});
+
+describe("checkReply: number guard", () => {
+  test.each([
+    ["التبييض بـ 800 ريال", true],
+    ["التنظيف ١٬٥٠٠ ريال", true], // Review Focus 4
+    ["التنظيف 1,500 ريال", true],
+    ["التبييض بـ 800.00 ريال", true],
+    ["نفتح 9 الصبح ونقفل 9 بالليل", true], // 12 h form of 21:00
+    ["نقفل الساعة 21:00", true],
+    ["We close at 9:00 pm", true],
+    ["الحين الساعة 7 المسا", true], // current time 19:00
+    ["باقي ساعتين… نقفل بعد 2 ساعات", true], // 21 − 19
+    ["اليوم 30 نوفمبر 2026", true],
+    ["التبييض بـ 750 ريال", false],
+    ["1. تبييض\n2. تنظيف", false], // Review Focus 1: list markers are not exempt
+    ["خلال 24 ساعة", false],
+    ["نفتح الساعة 10", false],
+    // Numbers written as words are not checkable, so they are blocked (final review).
+    ["التبييض بخمسمية ريال", false],
+    ["Whitening is five hundred riyals", false],
+    ["السعر بألف ريال", false],
+    ["التنظيف بثلاثمائة", false],
+    ["Fifty riyals only", false],
+    // Ordinary words that look like number words stay allowed.
+    ["أهمية التنظيف كل ستة أشهر", true],
+    ["الفرع الرئيسي في الياسمين", true],
+    ["عندنا كمية محدودة", true],
+    ["لكمية أكبر تواصل معنا، وتسمية الخدمة رسمية", true],
+    ["بمية ريال", false],
+    ["We have hundreds of happy customers", false], // "hundreds" is a number word: blocked, safe side
+  ])("%s → allowed=%s", (text, ok) => {
+    const result = checkReply(reply(text), ctx());
+    expect(result.ok).toBe(ok);
+  });
+
+  test("numbers the customer wrote are allowed", () => {
+    expect(checkReply(reply("سعره 800 مو 650"), ctx(["هل سعره 650؟"])).ok).toBe(true);
+    expect(checkReply(reply("سعره 800 مو 650"), ctx()).ok).toBe(false);
+  });
+
+  test("numbers staff wrote are allowed", () => {
+    const withStaff = { allowed: allowed([], ["الموعد المتاح الساعة 5"]), prices: prices(), activeIds: new Set(["i1"]) };
+    expect(checkReply(reply("مثل ما قال الفريق الموعد 5"), withStaff).ok).toBe(true);
+  });
+
+  test("a price (number next to a currency word) must come from the catalog or staff, not the customer or the clock", () => {
+    // The customer suggests a price and the model agrees: blocked (final review).
+    expect(checkReply(reply("إيه، بـ 300 ريال"), ctx(["سمعت التبييض بـ 300، صح؟"]))).toEqual({
+      ok: false,
+      outcome: "GUARD_BLOCKED",
+      blockedNumber: "300",
+    });
+    expect(checkReply(reply("SAR 300"), ctx(["300?"])).ok).toBe(false);
+    expect(checkReply(reply("٣٠٠ ر.س"), ctx(["٣٠٠"])).ok).toBe(false);
+    expect(checkReply(reply("Whitening is 300 riyals"), ctx(["is it 300"])).ok).toBe(false);
+    expect(checkReply(reply("الحشوة بـ 30 ريال"), ctx()).ok).toBe(false); // today's date is not a price
+    // Catalog prices in every written form still pass.
+    for (const text of ["التبييض بـ 800 ريال", "التنظيف ١٬٥٠٠ ر.س", "SAR 1,500", "800﷼", "800 SR", "800.00 riyals"]) {
+      expect(checkReply(reply(text), ctx()).ok, text).toBe(true);
+    }
+    // A price a staff member gave may be repeated.
+    const staffPrice = { allowed: allowed([], ["عرض خاص اليوم 650 ريال"]), prices: prices(["عرض خاص اليوم 650 ريال"]), activeIds: new Set(["i1"]) };
+    expect(checkReply(reply("العرض 650 ريال"), staffPrice).ok).toBe(true);
+    // Customer numbers without a currency word stay allowed (dates, counts, their own phone digits…).
+    expect(checkReply(reply("تمام، يوم 5 الساعة 7"), ctx(["أبي يوم 5"])).ok).toBe(true);
+  });
+
+  test("pricedNumbersIn finds numbers next to a currency word, before or after", () => {
+    expect(pricedNumbersIn("بـ 800 ريال أو SAR 1,500 أو ٣٠٠ ر.س، والموعد 5")).toEqual(["800", "1500", "300"]);
+    expect(pricedNumbersIn("الساعة 9 والفرع 2")).toEqual([]);
+  });
+
+  test("blockedNumber names the first offending number", () => {
+    expect(checkReply(reply("بـ 800 أو 750 أو 600"), ctx())).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "750" });
+  });
+
+  test("the guard also applies to UNKNOWN and HANDOFF", () => {
+    expect(checkReply({ outcome: "UNKNOWN", reply: "ما عندي سعر، تقريباً 300", sourceIds: [], question: "سعر الحشوة" }, ctx())).toMatchObject({
+      outcome: "GUARD_BLOCKED",
+    });
+    expect(checkReply({ outcome: "HANDOFF", reply: "بيكلمك أحد خلال 10 دقائق", sourceIds: [], handoffReason: "CUSTOMER_REQUEST" }, ctx())).toMatchObject({
+      outcome: "GUARD_BLOCKED",
+    });
+  });
+
+  test("hours of other days and the business description count as catalog numbers", () => {
+    const set = allowedNumbers({
+      items: [],
+      businessDescription: "تأسسنا عام 2010",
+      openingHours: { ...EMPTY_HOURS, sat: [{ open: "16:00", close: "24:00" }] },
+      timeZone: "Asia/Riyadh",
+      now,
+      customerTexts: [],
+      staffTexts: [],
+    });
+    for (const n of ["2010", "16", "4", "16:00", "4:00", "24", "12"]) expect(set.has(n)).toBe(true);
+  });
+});
+
+describe("checkReply: shape", () => {
+  test("a valid reply passes through, trimmed; null optional fields are dropped", () => {
+    const result = checkReply({ outcome: "ANSWERED", reply: "  التبييض بـ 800 ريال ", sourceIds: ["i1"], question: null, handoffReason: null }, ctx());
+    expect(result).toEqual({ ok: true, reply: { outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sourceIds: ["i1"] } });
+  });
+
+  test("an invented sourceId → FAILED", () => {
+    expect(checkReply(reply("التبييض بـ 800", { sourceIds: ["not-in-prompt"] }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+  });
+
+  test("missing, empty or 1001-char reply → FAILED", () => {
+    expect(checkReply({ outcome: "ANSWERED", sourceIds: [] }, ctx())).toEqual({ ok: false, outcome: "FAILED" });
+    expect(checkReply(reply("   "), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+    expect(checkReply(reply("ا".repeat(1001)), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+  });
+
+  test("unknown outcome, non-object or question over 300 chars → FAILED", () => {
+    expect(checkReply(reply("مرحبا", { outcome: "GUARD_BLOCKED" }), ctx()).ok).toBe(false);
+    expect(checkReply("مرحبا", ctx())).toEqual({ ok: false, outcome: "FAILED" });
+    expect(checkReply(null, ctx())).toEqual({ ok: false, outcome: "FAILED" });
+    expect(checkReply(reply("مرحبا", { outcome: "UNKNOWN", question: "س".repeat(301) }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+  });
+
+  test("agentReplySchema rejects an unknown handoff reason", () => {
+    expect(agentReplySchema.safeParse(reply("مرحبا", { outcome: "HANDOFF", handoffReason: "BORED" })).success).toBe(false);
+  });
+});
