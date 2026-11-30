@@ -56,12 +56,53 @@ function canonical(token: string): string {
  * separators ("," or "٬" before a group of exactly 3 digits) removed, times kept as "H:MM".
  */
 export function numbersIn(text: string): string[] {
-  const ascii = text
+  return (asciiDigits(text).match(/\d+(?:[.:]\d+)?/g) ?? []).map(canonical);
+}
+
+function asciiDigits(text: string): string {
+  return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/٫/g, ".")
     .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, "$1");
-  return (ascii.match(/\d+(?:[.:]\d+)?/g) ?? []).map(canonical);
+}
+
+// A currency word right before or after a number makes it a price: "800 ريال", "SAR 1,500", "٣٠٠ ر.س", "800﷼".
+const CURRENCY = String.raw`(?:ريال|ر\.?\s?س|﷼|\b(?:SAR|SR|riyals?|rials?)\b)`;
+const NUMBER = String.raw`\d+(?:[.:]\d+)?`;
+const PRICE_AFTER = new RegExp(String.raw`(${NUMBER})\s*${CURRENCY}`, "giu");
+const PRICE_BEFORE = new RegExp(String.raw`${CURRENCY}\s*(${NUMBER})`, "giu");
+
+/** Numbers written as prices (next to a currency word), canonical, in reading order. */
+export function pricedNumbersIn(text: string): string[] {
+  const ascii = asciiDigits(text);
+  const found: Array<{ at: number; n: string }> = [];
+  for (const m of ascii.matchAll(PRICE_AFTER)) found.push({ at: m.index, n: m[1] });
+  for (const m of ascii.matchAll(PRICE_BEFORE)) found.push({ at: m.index + m[0].length - m[1].length, n: m[1] });
+  const seen = new Set<number>();
+  return found
+    .sort((a, b) => a.at - b.at)
+    .filter((f) => !seen.has(f.at) && seen.add(f.at))
+    .map((f) => canonical(f.n));
+}
+
+/**
+ * The numbers a price may use: the catalog (items and business description) and what staff wrote. Not
+ * the customer's numbers or the clock: otherwise "سمعت التبييض بـ 300، صح؟" → "إيه، بـ 300 ريال" passes.
+ */
+export function priceNumbers(input: { items: KnowledgeItemView[]; businessDescription: string; staffTexts: string[] }): Set<string> {
+  const set = new Set<string>();
+  const addText = (text: string | null | undefined) => {
+    if (text) for (const n of numbersIn(text)) set.add(n);
+  };
+  for (const item of input.items) {
+    addText(item.title);
+    addText(item.body);
+    addText(item.price?.amount);
+  }
+  addText(input.businessDescription);
+  for (const text of input.staffTexts) addText(text);
+  return set;
 }
 
 // Numbers written as words ("بخمسمية", "five hundred") cannot be checked against the catalog, so a reply
@@ -163,17 +204,23 @@ export function allowedNumbers(input: {
 
 /**
  * Validates a model reply: shape (else FAILED), sourceIds limited to the items sent in this prompt (else
- * FAILED), every number in the reply text allowed and no number written as a word (else GUARD_BLOCKED
- * with the first offender).
+ * FAILED), every number in the reply text allowed, every price from the catalog or staff, and no number
+ * written as a word (else GUARD_BLOCKED with the first offender).
  * The number check applies to every outcome, UNKNOWN and HANDOFF included.
  */
-export function checkReply(raw: unknown, ctx: { allowed: Set<string>; activeIds: Set<string> }): CheckResult {
+export function checkReply(
+  raw: unknown,
+  ctx: { allowed: Set<string>; prices: Set<string>; activeIds: Set<string> },
+): CheckResult {
   const parsed = agentReplySchema.safeParse(raw);
   if (!parsed.success) return { ok: false, outcome: "FAILED" };
   const reply = parsed.data as AgentReply;
   if (!reply.sourceIds.every((id) => ctx.activeIds.has(id))) return { ok: false, outcome: "FAILED" };
 
-  const blocked = numbersIn(reply.reply).find((n) => !ctx.allowed.has(n)) ?? numberWordsIn(reply.reply)[0];
+  const blocked =
+    numbersIn(reply.reply).find((n) => !ctx.allowed.has(n)) ??
+    pricedNumbersIn(reply.reply).find((n) => !ctx.prices.has(n)) ??
+    numberWordsIn(reply.reply)[0];
   if (blocked !== undefined) return { ok: false, outcome: "GUARD_BLOCKED", blockedNumber: blocked };
 
   const clean: AgentReply = { outcome: reply.outcome, reply: reply.reply, sourceIds: reply.sourceIds };

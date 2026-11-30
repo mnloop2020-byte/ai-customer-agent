@@ -1,5 +1,5 @@
 import type { Tx } from "@/modules/crm/activity";
-import { allowedNumbers, checkReply } from "@/modules/agent/guard";
+import { allowedNumbers, checkReply, priceNumbers } from "@/modules/agent/guard";
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
 import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
@@ -76,7 +76,12 @@ export async function composeReply(
     customerTexts: sent.filter((m) => m.role === "customer").map((m) => m.body),
     staffTexts: sent.filter((m) => m.role === "staff").map((m) => m.body),
   });
-  const checked = checkReply(generated.json, { allowed, activeIds: new Set(context.items.map((i) => i.id)) });
+  const prices = priceNumbers({
+    items: context.items,
+    businessDescription: context.businessDescription,
+    staffTexts: sent.filter((m) => m.role === "staff").map((m) => m.body),
+  });
+  const checked = checkReply(generated.json, { allowed, prices, activeIds: new Set(context.items.map((i) => i.id)) });
 
   if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...usage, latencyMs: elapsed() };
   if (!checked.ok) {

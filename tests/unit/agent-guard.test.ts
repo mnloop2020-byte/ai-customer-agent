@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { agentReplySchema, allowedNumbers, checkReply, numbersIn } from "@/modules/agent/guard";
+import { agentReplySchema, allowedNumbers, checkReply, numbersIn, priceNumbers, pricedNumbersIn } from "@/modules/agent/guard";
 import { EMPTY_HOURS } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 
@@ -15,7 +15,8 @@ function allowed(customerTexts: string[] = [], staffTexts: string[] = []) {
   return allowedNumbers({ items, businessDescription: "", openingHours: hours, timeZone: "Asia/Riyadh", now, customerTexts, staffTexts });
 }
 
-const ctx = (customerTexts: string[] = []) => ({ allowed: allowed(customerTexts), activeIds: new Set(["i1", "i2"]) });
+const prices = (staffTexts: string[] = []) => priceNumbers({ items, businessDescription: "", staffTexts });
+const ctx = (customerTexts: string[] = []) => ({ allowed: allowed(customerTexts), prices: prices(), activeIds: new Set(["i1", "i2"]) });
 const reply = (text: string, extra: Record<string, unknown> = {}) => ({ outcome: "ANSWERED", reply: text, sourceIds: ["i1"], ...extra });
 
 describe("numbersIn", () => {
@@ -77,8 +78,35 @@ describe("checkReply: number guard", () => {
   });
 
   test("numbers staff wrote are allowed", () => {
-    const withStaff = { allowed: allowed([], ["الموعد المتاح الساعة 5"]), activeIds: new Set(["i1"]) };
+    const withStaff = { allowed: allowed([], ["الموعد المتاح الساعة 5"]), prices: prices(), activeIds: new Set(["i1"]) };
     expect(checkReply(reply("مثل ما قال الفريق الموعد 5"), withStaff).ok).toBe(true);
+  });
+
+  test("a price (number next to a currency word) must come from the catalog or staff, not the customer or the clock", () => {
+    // The customer suggests a price and the model agrees: blocked (final review).
+    expect(checkReply(reply("إيه، بـ 300 ريال"), ctx(["سمعت التبييض بـ 300، صح؟"]))).toEqual({
+      ok: false,
+      outcome: "GUARD_BLOCKED",
+      blockedNumber: "300",
+    });
+    expect(checkReply(reply("SAR 300"), ctx(["300?"])).ok).toBe(false);
+    expect(checkReply(reply("٣٠٠ ر.س"), ctx(["٣٠٠"])).ok).toBe(false);
+    expect(checkReply(reply("Whitening is 300 riyals"), ctx(["is it 300"])).ok).toBe(false);
+    expect(checkReply(reply("الحشوة بـ 30 ريال"), ctx()).ok).toBe(false); // today's date is not a price
+    // Catalog prices in every written form still pass.
+    for (const text of ["التبييض بـ 800 ريال", "التنظيف ١٬٥٠٠ ر.س", "SAR 1,500", "800﷼", "800 SR", "800.00 riyals"]) {
+      expect(checkReply(reply(text), ctx()).ok, text).toBe(true);
+    }
+    // A price a staff member gave may be repeated.
+    const staffPrice = { allowed: allowed([], ["عرض خاص اليوم 650 ريال"]), prices: prices(["عرض خاص اليوم 650 ريال"]), activeIds: new Set(["i1"]) };
+    expect(checkReply(reply("العرض 650 ريال"), staffPrice).ok).toBe(true);
+    // Customer numbers without a currency word stay allowed (dates, counts, their own phone digits…).
+    expect(checkReply(reply("تمام، يوم 5 الساعة 7"), ctx(["أبي يوم 5"])).ok).toBe(true);
+  });
+
+  test("pricedNumbersIn finds numbers next to a currency word, before or after", () => {
+    expect(pricedNumbersIn("بـ 800 ريال أو SAR 1,500 أو ٣٠٠ ر.س، والموعد 5")).toEqual(["800", "1500", "300"]);
+    expect(pricedNumbersIn("الساعة 9 والفرع 2")).toEqual([]);
   });
 
   test("blockedNumber names the first offending number", () => {
