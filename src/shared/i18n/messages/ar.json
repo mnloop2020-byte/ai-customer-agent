@@ -201,7 +201,9 @@
     "noResults": "لا يوجد عملاء يطابقون البحث أو التصفية.",
     "clearFilters": "إزالة التصفية",
     "awaitingReply": "بانتظار رد",
-    "awaitingReplyRow": "ينتظر رداً"
+    "awaitingReplyRow": "ينتظر رداً",
+    "needsHuman": "تحتاج تدخل",
+    "needsHumanRow": "حوّل الـ Agent هذه المحادثة لفريقك"
   },
   "newCustomer": {
     "title": "إضافة عميل",
@@ -362,7 +364,9 @@
     "failed": "لم تُرسل",
     "retry": "إعادة المحاولة",
     "placeholder": "اكتب رسالتك…",
-    "send": "إرسال"
+    "send": "إرسال",
+    "agent": "الـ Agent",
+    "sources": "من: {titles}"
   },
   "webChat": {
     "readBy": "رسائلك يقرؤها فريق {name}",
@@ -381,7 +385,17 @@
     "channel_WHATSAPP": "واتساب",
     "whatsappSoon": "الرد عبر واتساب يتوفر بعد ربطه.",
     "empty": "لا رسائل بعد.",
-    "unavailable": "تعذّر تحميل المحادثة. حدّث الصفحة."
+    "unavailable": "تعذّر تحميل المحادثة. حدّث الصفحة.",
+    "needsHumanTitle": "تحتاج تدخل",
+    "needsHumanReason": {
+      "AGENT_UNKNOWN": "لم يعرف الـ Agent الجواب، وأخبر العميل أن الفريق سيرد عليه.",
+      "CUSTOMER_REQUEST": "طلب العميل التحدث مع شخص.",
+      "MEDICAL": "سأل العميل سؤالاً طبياً، وفريقك فقط يستطيع الإجابة عنه.",
+      "AGENT_ERROR": "لم يستطع الـ Agent الرد (تعطلت خدمة الذكاء الاصطناعي)، والعميل ينتظر ردك."
+    },
+    "paused": "الـ Agent متوقف في هذه المحادثة ولن يرد حتى تعيد تشغيله.",
+    "resume": "أعد التشغيل للـ Agent",
+    "resumed": "سيرد الـ Agent على رسالة العميل التالية."
   },
   "settingsNav": {
     "label": "أقسام الإعدادات",

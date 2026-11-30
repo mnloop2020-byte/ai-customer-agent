@@ -14,10 +14,12 @@ type Send = (msg: { clientMessageId: string; body: string }) => Promise<Response
  * - A 404 from either call means the chat is gone (disabled or access lost): `unavailable` and polling stops.
  * Used by the visitor page and the staff screen; only the two fetch functions differ.
  */
-export function useMessagePolling(opts: {
+export function useMessagePolling<Page extends object = object>(opts: {
   initial: MessageView[];
   fetchAfter: (after: number) => Promise<Response>;
   send: Send;
+  /** Called with each successful poll's whole JSON (e.g. the staff route's agent flags). */
+  onPage?: (page: Page) => void;
 }): {
   messages: ChatMessage[];
   send(body: string): void;
@@ -35,9 +37,11 @@ export function useMessagePolling(opts: {
   const stopped = useRef(false);
   const fetchAfter = useRef(opts.fetchAfter);
   const sendRef = useRef(opts.send);
+  const onPage = useRef(opts.onPage);
   useEffect(() => {
     fetchAfter.current = opts.fetchAfter;
     sendRef.current = opts.send;
+    onPage.current = opts.onPage;
   });
 
   const stop = useCallback(() => {
@@ -85,6 +89,7 @@ export function useMessagePolling(opts: {
         } else if (res.ok) {
           const page = (await res.json()) as { messages: MessageView[]; lastSeq: number };
           addStored(page.messages, true);
+          onPage.current?.(page as unknown as Page);
           more = page.messages.length > 0 && cursor.current < page.lastSeq; // a capped page: fetch the rest now
         }
       } catch {

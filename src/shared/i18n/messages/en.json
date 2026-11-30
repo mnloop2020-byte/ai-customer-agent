@@ -201,7 +201,9 @@
     "noResults": "No customers match this search or filter.",
     "clearFilters": "Clear filters",
     "awaitingReply": "Awaiting reply",
-    "awaitingReplyRow": "Waiting for a reply"
+    "awaitingReplyRow": "Waiting for a reply",
+    "needsHuman": "Needs you",
+    "needsHumanRow": "The agent handed this conversation to your team"
   },
   "newCustomer": {
     "title": "Add a customer",
@@ -362,7 +364,9 @@
     "failed": "Not sent",
     "retry": "Retry",
     "placeholder": "Type your message…",
-    "send": "Send"
+    "send": "Send",
+    "agent": "AI agent",
+    "sources": "From: {titles}"
   },
   "webChat": {
     "readBy": "Your messages are read by the {name} team",
@@ -381,7 +385,17 @@
     "channel_WHATSAPP": "WhatsApp",
     "whatsappSoon": "Replying on WhatsApp is available once it is connected.",
     "empty": "No messages yet.",
-    "unavailable": "Couldn't load the conversation. Refresh the page."
+    "unavailable": "Couldn't load the conversation. Refresh the page.",
+    "needsHumanTitle": "Needs you",
+    "needsHumanReason": {
+      "AGENT_UNKNOWN": "The agent did not know the answer and told the customer the team will reply.",
+      "CUSTOMER_REQUEST": "The customer asked to talk to a person.",
+      "MEDICAL": "The customer asked a medical question; only your team can answer it.",
+      "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you."
+    },
+    "paused": "The agent is paused in this conversation and will not reply until you resume it.",
+    "resume": "Resume the agent",
+    "resumed": "The agent will reply to the customer's next message."
   },
   "settingsNav": {
     "label": "Settings sections",

@@ -26,41 +26,44 @@ function filtersOf(params: Awaited<SearchParams>) {
     leadStatus: STATUSES.find((s) => s === statusParam),
     dueToday: one(params.due) === "today",
     awaitingReply: one(params.awaiting) === "1",
+    needsHuman: one(params.needs) === "1",
   };
 }
 
 /** One query per request, shared by the page and its title. */
-const loadList = cache(async (q?: string, leadStatus?: LeadStatus, dueToday?: boolean, awaitingReply?: boolean) =>
-  listContacts(await headers(), { q, leadStatus, dueToday, awaitingReply }),
+const loadList = cache(
+  async (q?: string, leadStatus?: LeadStatus, dueToday?: boolean, awaitingReply?: boolean, needsHuman?: boolean) =>
+    listContacts(await headers(), { q, leadStatus, dueToday, awaitingReply, needsHuman }),
 );
 
-/** "(n) …" in the tab title while n customers await a reply; refreshed with the list every 30 s. */
+/** "(n) …" in the tab title while n customers await a reply or need a person; refreshed with the list every 30 s. */
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
-  const { q, leadStatus, dueToday, awaitingReply } = filtersOf(await searchParams);
-  const [list, t] = await Promise.all([loadList(q, leadStatus, dueToday, awaitingReply), getTranslations("app")]);
-  return { title: list.awaitingReplyCount > 0 ? `(${list.awaitingReplyCount}) ${t("name")}` : t("name") };
+  const { q, leadStatus, dueToday, awaitingReply, needsHuman } = filtersOf(await searchParams);
+  const [list, t] = await Promise.all([loadList(q, leadStatus, dueToday, awaitingReply, needsHuman), getTranslations("app")]);
+  return { title: list.attentionCount > 0 ? `(${list.attentionCount}) ${t("name")}` : t("name") };
 }
 
-/** /customers?q=…&status=NEW|QUALIFIED|CONVERTED|LOST&due=today&awaiting=1 */
+/** /customers?q=…&status=NEW|QUALIFIED|CONVERTED|LOST&due=today&awaiting=1&needs=1 */
 export default async function CustomersPage({ searchParams }: { searchParams: SearchParams }) {
-  const { q, leadStatus, dueToday, awaitingReply } = filtersOf(await searchParams);
-  const list = await loadList(q, leadStatus, dueToday, awaitingReply);
+  const { q, leadStatus, dueToday, awaitingReply, needsHuman } = filtersOf(await searchParams);
+  const list = await loadList(q, leadStatus, dueToday, awaitingReply, needsHuman);
   const t = await getTranslations();
   const format = await getFormatter();
 
   /** Filter links keep the search text; choosing a filter replaces the other one. */
-  const hrefFor = (filter: { status?: LeadStatus; due?: boolean; awaiting?: boolean }) => {
+  const hrefFor = (filter: { status?: LeadStatus; due?: boolean; awaiting?: boolean; needs?: boolean }) => {
     const search = new URLSearchParams();
     if (q) search.set("q", q);
     if (filter.status) search.set("status", filter.status);
     if (filter.due) search.set("due", "today");
     if (filter.awaiting) search.set("awaiting", "1");
+    if (filter.needs) search.set("needs", "1");
     const query = search.toString();
     return query ? `/customers?${query}` : "/customers";
   };
 
   const chips = [
-    { key: "all", label: t("customers.all"), count: list.totalCount, href: hrefFor({}), on: !leadStatus && !dueToday && !awaitingReply },
+    { key: "all", label: t("customers.all"), count: list.totalCount, href: hrefFor({}), on: !leadStatus && !dueToday && !awaitingReply && !needsHuman },
     ...STATUSES.map((s) => ({
       key: s,
       label: t(`leadStatus.${s}`),
@@ -77,6 +80,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
       on: awaitingReply,
       attention: true,
     },
+    {
+      key: "needs",
+      label: t("customers.needsHuman"),
+      count: list.needsHumanCount,
+      href: hrefFor({ needs: true }),
+      on: needsHuman,
+      attention: true,
+    },
   ];
 
   return (
@@ -88,6 +99,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
           {leadStatus && <input type="hidden" name="status" value={leadStatus} />}
           {dueToday && <input type="hidden" name="due" value="today" />}
           {awaitingReply && <input type="hidden" name="awaiting" value="1" />}
+          {needsHuman && <input type="hidden" name="needs" value="1" />}
           <label className="flex h-9 items-center gap-2 rounded-[10px] border border-black/7 bg-white px-3 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">{t("customers.searchLabel")}</span>
@@ -153,9 +165,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
           ) : (
             // key: a new search/filter starts the "Show more" list over.
             <CustomerTable
-              key={`${q}|${leadStatus}|${dueToday}|${awaitingReply}`}
+              key={`${q}|${leadStatus}|${dueToday}|${awaitingReply}|${needsHuman}`}
               initial={list}
-              query={{ q, leadStatus, dueToday, awaitingReply }}
+              query={{ q, leadStatus, dueToday, awaitingReply, needsHuman }}
               now={new Date()}
             />
           )}
