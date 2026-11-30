@@ -21,6 +21,27 @@ function offsetMs(timeZone: string, instant: Date): number {
   return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
 }
 
+const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+/**
+ * Reads a `datetime-local` value ("2026-11-29T17:00") as wall-clock time in `timeZone` and returns that instant.
+ * Staff type the workspace's local time, whatever zone their browser is in. Invalid or offset-carrying → null.
+ */
+export function instantFromWallClock(timeZone: string, value: string): Date | null {
+  const m = WALL_CLOCK.exec(value);
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1).map((part) => Number(part ?? 0));
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(asUtc);
+  // Date.UTC rolls over (Feb 30 → Mar 2, 24:00 → next day); reject instead of guessing.
+  if (check.getUTCDate() !== day || check.getUTCMonth() !== month - 1 || check.getUTCHours() !== hour) return null;
+  let result = asUtc - offsetMs(timeZone, check);
+  // Re-check once in case the offset differs at the target instant (daylight-saving change).
+  const corrected = asUtc - offsetMs(timeZone, new Date(result));
+  if (corrected !== result) result = corrected;
+  return new Date(result);
+}
+
 /**
  * The instant the next calendar day starts in `timeZone` (i.e. the end of "today" there).
  * "Due today" means due before this instant, so overdue items are included.

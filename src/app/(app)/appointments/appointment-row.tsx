@@ -8,6 +8,7 @@ import type { AppointmentItem } from "@/modules/crm/appointments";
 import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
+import { TimeZoneHint } from "@/shared/ui/crm/time-zone-hint";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 import { cn } from "@/shared/ui/cn";
 
@@ -29,7 +30,7 @@ export function AppointmentRow({ item, timeZone, now }: { item: AppointmentItem;
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const back = () => setMode("view");
-    if (mode === "confirm") run(() => confirmAppointmentAction(item.id, new Date(String(form.get("when") ?? ""))), back);
+    if (mode === "confirm") run(() => confirmAppointmentAction(item.id, String(form.get("when") ?? "")), back);
     else run(() => declineAppointmentAction(item.id, String(form.get("reason") ?? "") || undefined), back);
   }
 
@@ -79,7 +80,10 @@ export function AppointmentRow({ item, timeZone, now }: { item: AppointmentItem;
           <label className="grid min-w-56 flex-1 gap-1 text-xs text-muted-foreground">
             {mode === "confirm" ? t("customer.appointment.confirmFor") : t("customer.appointment.declineReason")}
             {mode === "confirm" ? (
-              <Input name="when" type="datetime-local" required dir="ltr" autoFocus className="h-9 bg-white text-sm text-foreground" />
+              <>
+                <Input name="when" type="datetime-local" required dir="ltr" autoFocus className="h-9 bg-white text-sm text-foreground" />
+                <TimeZoneHint timeZone={timeZone} />
+              </>
             ) : (
               <Input name="reason" maxLength={300} autoFocus className="h-9 bg-white text-sm text-foreground" />
             )}

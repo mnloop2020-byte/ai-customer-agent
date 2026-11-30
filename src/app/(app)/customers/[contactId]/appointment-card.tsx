@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { cn } from "@/shared/ui/cn";
 import { Section } from "./section";
+import { TimeZoneHint } from "@/shared/ui/crm/time-zone-hint";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Appointment = NonNullable<ContactDetail["latestAppointment"]>;
@@ -54,7 +55,7 @@ export function AppointmentCard({
         back,
       );
     } else if (mode === "confirm" && appointment) {
-      run(() => confirmAppointmentAction(appointment.id, new Date(String(form.get("when") ?? ""))), back);
+      run(() => confirmAppointmentAction(appointment.id, String(form.get("when") ?? "")), back);
     } else if (mode === "decline" && appointment) {
       run(() => declineAppointmentAction(appointment.id, String(form.get("reason") ?? "") || undefined), back);
     }
@@ -99,6 +100,7 @@ export function AppointmentCard({
           <label className="grid gap-1 text-xs text-muted-foreground">
             {t("appointment.confirmFor")}
             <Input name="when" type="datetime-local" required dir="ltr" className={field} />
+            <TimeZoneHint timeZone={timeZone} />
           </label>
           {buttons(t("appointment.confirm"))}
         </form>

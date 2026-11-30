@@ -20,6 +20,7 @@ import {
 } from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLead, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote, deleteNote, editNote } from "@/modules/crm/notes";
+import { workspaceInstant } from "@/modules/crm/workspace-template";
 import { run, runAction, type ActionResult, type ActionValueResult } from "@/shared/errors/action-result";
 
 /** Every customer page (list and detail) shows CRM data, so refresh them all after a change. */
@@ -70,8 +71,12 @@ export async function setAssigneeAction(contactId: string, memberId: string | nu
   return result;
 }
 
-export async function setNextStepAction(contactId: string, input: { text: string; dueAt: Date }): Promise<ActionResult> {
-  const result = await run(async () => setNextStep(await headers(), contactId, input));
+/** `dueAt` is the `datetime-local` text as typed; it is read in the workspace's time zone, not the browser's. */
+export async function setNextStepAction(contactId: string, input: { text: string; dueAt: string }): Promise<ActionResult> {
+  const result = await run(async () => {
+    const h = await headers();
+    return setNextStep(h, contactId, { text: input.text, dueAt: await workspaceInstant(h, input.dueAt) });
+  });
   refreshCustomers();
   return result;
 }
@@ -128,8 +133,12 @@ export async function createAppointmentRequestAction(
   return result;
 }
 
-export async function confirmAppointmentAction(requestId: string, confirmedFor: Date): Promise<ActionResult> {
-  const result = await run(async () => confirmAppointment(await headers(), requestId, confirmedFor));
+/** `confirmedFor` is the `datetime-local` text as typed; it is read in the workspace's time zone, not the browser's. */
+export async function confirmAppointmentAction(requestId: string, confirmedFor: string): Promise<ActionResult> {
+  const result = await run(async () => {
+    const h = await headers();
+    return confirmAppointment(h, requestId, await workspaceInstant(h, confirmedFor));
+  });
   refreshAppointments();
   return result;
 }

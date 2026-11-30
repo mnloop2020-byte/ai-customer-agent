@@ -7,6 +7,7 @@ import { completeNextStepAction, setNextStepAction } from "@/modules/crm/actions
 import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 import { cn } from "@/shared/ui/cn";
+import { TimeZoneHint } from "@/shared/ui/crm/time-zone-hint";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Props = { contactId: string; nextStep: { text: string; dueAt: Date } | null; dueBefore: Date; timeZone: string };
@@ -24,7 +25,7 @@ export function NextStepBar({ contactId, nextStep, dueBefore, timeZone }: Props)
     const form = new FormData(event.currentTarget);
     const due = String(form.get("dueAt") ?? "");
     run(
-      () => setNextStepAction(contactId, { text: String(form.get("text") ?? ""), dueAt: new Date(due) }),
+      () => setNextStepAction(contactId, { text: String(form.get("text") ?? ""), dueAt: due }),
       () => setAdding(false),
     );
   }
@@ -71,6 +72,7 @@ export function NextStepBar({ contactId, nextStep, dueBefore, timeZone }: Props)
       <label className="grid gap-1 text-xs text-muted-foreground">
         {t("due")}
         <Input name="dueAt" type="datetime-local" required className="h-9 bg-white text-sm text-foreground" dir="ltr" />
+        <TimeZoneHint timeZone={timeZone} />
       </label>
       <Button type="submit" className="h-9 px-4" disabled={pending}>
         {t("save")}
