@@ -12,13 +12,17 @@ import { Input } from "@/shared/ui/components/input";
 const textarea =
   "min-h-20 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
-/** "١٢٥٠٫٥" → "1250.5": owners may type Arabic-Indic digits; the module accepts ASCII only. */
+/**
+ * "١٬٢٥٠٫٥" → "1250.5": owners may type Arabic-Indic digits; the module accepts ASCII only.
+ * "," and "٬" are thousands separators ("1,500" is 1500, never 1.5); "٫" and "." are the decimal mark.
+ */
 function asciiAmount(value: string): string {
   return value
     .trim()
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٫,]/g, ".");
+    .replace(/[,٬\s]/g, "")
+    .replace(/٫/g, ".");
 }
 
 /** Add or edit one item. The module validates; VALIDATION and the 300-item limit are explained in the form. */
