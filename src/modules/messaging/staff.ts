@@ -1,5 +1,7 @@
 import { z } from "zod";
-import type { ConversationChannel } from "@/generated/prisma/client";
+import type { ConversationChannel, NeedsHumanReason } from "@/generated/prisma/client";
+import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { recordAuditInTx } from "@/modules/audit/record";
 import { requireId } from "@/modules/crm/ids";
 import { clientMessageId as clientMessageIdSchema, messageBody } from "@/modules/messaging/body";
 import { appendMessageInTx, messagesAfter, type MessageView } from "@/modules/messaging/conversations";
@@ -12,6 +14,14 @@ import { AppError } from "@/shared/errors/app-error";
 
 const LATEST_TAKE = 100;
 
+/** A message as staff see it: AI messages also carry the titles of the catalog items they used. */
+export type StaffMessageView = MessageView & { sources?: string[] };
+
+/** The conversation's agent flags, for the staff screen's banner and "resume" button. */
+export type AgentState = { needsHuman: boolean; needsHumanReason: NeedsHumanReason | null; agentPaused: boolean };
+
+const AGENT_STATE_SELECT = { needsHuman: true, needsHumanReason: true, agentPaused: true } as const;
+
 function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new AppError("VALIDATION");
@@ -21,10 +31,30 @@ function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
 async function requireConversation(db: ScopedTx, conversationId: string) {
   const conversation = await db.conversation.findFirst({
     where: { id: conversationId },
-    select: { id: true, contactId: true, channel: true },
+    select: { id: true, contactId: true, channel: true, ...AGENT_STATE_SELECT },
   });
   if (!conversation) throw new AppError("NOT_FOUND");
   return conversation;
+}
+
+const agentStateOf = (c: AgentState): AgentState => ({
+  needsHuman: c.needsHuman,
+  needsHumanReason: c.needsHumanReason,
+  agentPaused: c.agentPaused,
+});
+
+/** Adds `sources` to AI messages: the titles of the run's catalog items (archived ones included). */
+async function withSources(db: ScopedTx, messages: StaffMessageView[]): Promise<StaffMessageView[]> {
+  const aiIds = messages.filter((m) => m.senderType === "AI").map((m) => m.id);
+  if (aiIds.length === 0) return messages;
+  const runs = await db.agentRun.findMany({ where: { replyMessageId: { in: aiIds } }, select: { replyMessageId: true, sourceIds: true } });
+  const itemIds = [...new Set(runs.flatMap((r) => r.sourceIds))];
+  const items = itemIds.length ? await db.knowledgeItem.findMany({ where: { id: { in: itemIds } }, select: { id: true, title: true } }) : [];
+  const titles = new Map(items.map((i) => [i.id, i.title]));
+  const sourcesOf = new Map(
+    runs.map((r) => [r.replyMessageId, r.sourceIds.map((id) => titles.get(id)).filter((t): t is string => Boolean(t))]),
+  );
+  return messages.map((m) => (m.senderType === "AI" ? { ...m, sources: sourcesOf.get(m.id) ?? [] } : m));
 }
 
 /**
@@ -63,7 +93,13 @@ async function withStaffNames(
 export async function getContactConversation(
   headers: Headers,
   contactId: string,
-): Promise<{ conversationId: string; channel: ConversationChannel; messages: MessageView[]; lastSeq: number } | null> {
+): Promise<{
+  conversationId: string;
+  channel: ConversationChannel;
+  messages: StaffMessageView[];
+  lastSeq: number;
+  agent: AgentState;
+} | null> {
   requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
@@ -73,7 +109,7 @@ export async function getContactConversation(
   const conversation = await db.conversation.findFirst({
     where: { contactId },
     orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
-    select: { id: true, channel: true, lastSeq: true },
+    select: { id: true, channel: true, lastSeq: true, ...AGENT_STATE_SELECT },
   });
   if (!conversation) return null;
 
@@ -82,26 +118,35 @@ export async function getContactConversation(
   return {
     conversationId: conversation.id,
     channel: conversation.channel,
-    messages: await withStaffNames(db, ctx.userId, contactId, page.messages),
+    messages: await withSources(db, await withStaffNames(db, ctx.userId, contactId, page.messages)),
     lastSeq: page.lastSeq,
+    agent: agentStateOf(conversation),
   };
 }
 
-/** Messages after `after` (the staff screen's polling). */
+/** Messages after `after` and the agent flags (the staff screen's polling). */
 export async function staffMessagesAfter(
   headers: Headers,
   conversationId: string,
   after: number,
-): Promise<{ messages: MessageView[]; lastSeq: number }> {
+): Promise<{ messages: StaffMessageView[]; lastSeq: number; agent: AgentState }> {
   requireId(conversationId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const conversation = await requireConversation(db, conversationId);
   const page = await messagesAfter(db, conversationId, after);
-  return { messages: await withStaffNames(db, ctx.userId, conversation.contactId, page.messages), lastSeq: page.lastSeq };
+  return {
+    messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
+    lastSeq: page.lastSeq,
+    agent: agentStateOf(conversation),
+  };
 }
 
-/** A staff reply. WhatsApp sending arrives in Part 3b; until then a WhatsApp conversation → VALIDATION. */
+/**
+ * A staff reply. WhatsApp sending arrives in Part 3b; until then a WhatsApp conversation → VALIDATION.
+ * A person has now answered, so the "needs human" flag clears; when the workspace's agent is on, it also
+ * goes quiet in this conversation until staff resume it (spec §5.7). Same transaction as the message.
+ */
 export async function sendStaffMessage(
   headers: Headers,
   conversationId: string,
@@ -116,16 +161,46 @@ export async function sendStaffMessage(
   const conversation = await requireConversation(db, conversationId);
   if (conversation.channel !== "WEB_CHAT") throw new AppError("VALIDATION");
 
-  const message = await db.$transaction((tx) =>
-    appendMessageInTx(tx, conversationId, {
+  const message = await db.$transaction(async (tx) => {
+    const appended = await appendMessageInTx(tx, conversationId, {
       direction: "OUTBOUND",
       senderType: "USER",
       senderUserId: ctx.userId,
       body,
       clientMessageId,
       status: "SENT",
-    }),
-  );
+    });
+    const { enabled } = await loadAgentSettingsInTx(tx);
+    await tx.conversation.updateMany({
+      where: { id: conversationId },
+      data: { needsHuman: false, needsHumanReason: null, ...(enabled ? { agentPaused: true } : {}) },
+    });
+    return appended;
+  });
   const [named] = await withStaffNames(db, ctx.userId, conversation.contactId, [message]);
   return named;
+}
+
+/**
+ * Lets the agent answer this conversation again and clears "needs human". Messages already in the
+ * conversation stay unanswered: the agent starts with the customer's next message.
+ */
+export async function resumeAgent(headers: Headers, conversationId: string): Promise<void> {
+  requireId(conversationId);
+  const ctx = await requireWorkspaceContext(headers);
+  await scopedDb(ctx).$transaction(async (tx) => {
+    await requireConversation(tx, conversationId);
+    await tx.conversation.updateMany({
+      where: { id: conversationId },
+      data: { agentPaused: false, needsHuman: false, needsHumanReason: null },
+    });
+    await recordAuditInTx(tx, {
+      workspaceId: ctx.workspaceId,
+      actorType: "USER",
+      actorId: ctx.userId,
+      action: "agent.resumed",
+      entityType: "Conversation",
+      entityId: conversationId,
+    });
+  });
 }
