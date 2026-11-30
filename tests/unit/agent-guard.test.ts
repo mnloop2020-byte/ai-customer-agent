@@ -53,6 +53,19 @@ describe("checkReply: number guard", () => {
     ["1. تبييض\n2. تنظيف", false], // Review Focus 1: list markers are not exempt
     ["خلال 24 ساعة", false],
     ["نفتح الساعة 10", false],
+    // Numbers written as words are not checkable, so they are blocked (final review).
+    ["التبييض بخمسمية ريال", false],
+    ["Whitening is five hundred riyals", false],
+    ["السعر بألف ريال", false],
+    ["التنظيف بثلاثمائة", false],
+    ["Fifty riyals only", false],
+    // Ordinary words that look like number words stay allowed.
+    ["أهمية التنظيف كل ستة أشهر", true],
+    ["الفرع الرئيسي في الياسمين", true],
+    ["عندنا كمية محدودة", true],
+    ["لكمية أكبر تواصل معنا، وتسمية الخدمة رسمية", true],
+    ["بمية ريال", false],
+    ["We have hundreds of happy customers", false], // "hundreds" is a number word: blocked, safe side
   ])("%s → allowed=%s", (text, ok) => {
     const result = checkReply(reply(text), ctx());
     expect(result.ok).toBe(ok);

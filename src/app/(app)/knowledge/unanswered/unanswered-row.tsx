@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { answerUnansweredAction, dismissUnansweredAction } from "@/modules/agent/actions";
+import { FAQ_TITLE_MAX, faqTitleFrom } from "@/modules/agent/input";
 import type { UnansweredView } from "@/modules/agent/unanswered";
 import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
@@ -74,7 +75,14 @@ export function UnansweredRow({ question, now }: { question: UnansweredView; now
             <label htmlFor={`${id}-title`} className="text-xs text-muted-foreground">
               {t("unanswered.questionLabel")}
             </label>
-            <Input id={`${id}-title`} name="title" required maxLength={200} defaultValue={question.question} className="h-9 bg-white text-sm" />
+            <Input
+              id={`${id}-title`}
+              name="title"
+              required
+              maxLength={FAQ_TITLE_MAX}
+              defaultValue={faqTitleFrom(question.question)}
+              className="h-9 bg-white text-sm"
+            />
           </div>
           <div className="grid gap-1.5">
             <label htmlFor={`${id}-body`} className="text-xs text-muted-foreground">

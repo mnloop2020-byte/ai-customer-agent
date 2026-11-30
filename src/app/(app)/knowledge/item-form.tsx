@@ -5,25 +5,13 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { KnowledgeKind } from "@/generated/prisma/client";
 import { createKnowledgeItemAction, updateKnowledgeItemAction } from "@/modules/agent/actions";
+import { normalizePriceInput } from "@/modules/agent/input";
 import type { KnowledgeItemInput, KnowledgeItemView } from "@/modules/agent/knowledge";
 import { Button } from "@/shared/ui/components/button";
 import { Input } from "@/shared/ui/components/input";
 
 const textarea =
   "min-h-20 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
-
-/**
- * "١٬٢٥٠٫٥" → "1250.5": owners may type Arabic-Indic digits; the module accepts ASCII only.
- * "," and "٬" are thousands separators ("1,500" is 1500, never 1.5); "٫" and "." are the decimal mark.
- */
-function asciiAmount(value: string): string {
-  return value
-    .trim()
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[,٬\s]/g, "")
-    .replace(/٫/g, ".");
-}
 
 /** Add or edit one item. The module validates; VALIDATION and the 300-item limit are explained in the form. */
 export function ItemForm({ kind, item, onDone }: { kind: KnowledgeKind; item?: KnowledgeItemView; onDone: () => void }) {
@@ -35,7 +23,11 @@ export function ItemForm({ kind, item, onDone }: { kind: KnowledgeKind; item?: K
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const amount = asciiAmount(String(form.get("amount") ?? ""));
+    const amount = normalizePriceInput(String(form.get("amount") ?? ""));
+    if (amount === null) {
+      setError(t("knowledge.invalid")); // ambiguous separators ("99,5"): ask, never guess
+      return;
+    }
     const input: KnowledgeItemInput = {
       kind,
       title: String(form.get("title") ?? ""),

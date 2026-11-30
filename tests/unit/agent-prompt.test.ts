@@ -64,6 +64,7 @@ describe("buildPrompt", () => {
   test("the reply rules are present: honesty about being automated, no numbered lists, JSON outcome", () => {
     const content = system(buildPrompt(input()));
     expect(content).toMatch(/numbered list/i);
+    expect(content).toMatch(/digits/i); // numbers as digits, never words, so the guard can check them
     expect(content).toMatch(/automated/i);
     expect(content).toMatch(/UNKNOWN/);
     expect(content).toMatch(/HANDOFF/);

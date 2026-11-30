@@ -64,6 +64,47 @@ export function numbersIn(text: string): string[] {
   return (ascii.match(/\d+(?:[.:]\d+)?/g) ?? []).map(canonical);
 }
 
+// Numbers written as words ("بخمسمية", "five hundred") cannot be checked against the catalog, so a reply
+// containing one is blocked. Only 20 and above are listed: small number words ("ساعتين", "two") are
+// everyday language and an invented price is almost never that small. The prompt asks for digits.
+const AR_UNITS = ["ثلاث", "ثلث", "اربع", "خمس", "ست", "سبع", "ثمان", "ثمن", "تسع"];
+const AR_HUNDRED = ["ميه", "مئه", "مائه", "ميت"];
+const AR_NUMBER_WORDS = new Set([
+  "ميه", "مئه", "مائه", // bare "ميت" is left out: it also means "dead"
+  "ميتين", "مئتين", "مائتين", "متين",
+  ...AR_UNITS.flatMap((u) => AR_HUNDRED.map((h) => u + h)),
+  "الف", "الاف", "الفين", "الفان", "مليون", "ملايين", "مليونين", "مليار",
+  ...["عشر", "ثلاث", "ثلث", "اربع", "خمس", "ست", "سبع", "ثمان", "ثمن", "تسع"].flatMap((t) => [`${t}ين`, `${t}ون`]),
+]);
+const EN_NUMBER_WORDS = new Set([
+  "hundred", "hundreds", "thousand", "thousands", "million", "millions", "billion", "billions",
+  "twenty", "thirty", "forty", "fourty", "fifty", "sixty", "seventy", "eighty", "ninety",
+]);
+
+/** Alef/hamza forms as bare alef, alef maqsura as ya, ta marbuta as ha: one spelling per word. */
+const normalizeArabic = (word: string) => word.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ـ/g, "");
+
+/**
+ * The word without its attached prefixes: و/ف, then ب, then ال ("وبالألف" → "الف" → found). ك and ل are
+ * not stripped: "كمية" (quantity) would become "مية" (hundred), and prices are not written with them.
+ */
+function arabicCandidates(word: string): string[] {
+  const out = new Set([word]);
+  for (const w of [...out]) if (/^[وف]/.test(w) && w.length > 3) out.add(w.slice(1));
+  for (const w of [...out]) if (w.startsWith("ب") && w.length > 3) out.add(w.slice(1));
+  for (const w of [...out]) if (w.startsWith("ال") && w.length > 4) out.add(w.slice(2));
+  return [...out];
+}
+
+/** Number words in `text` (Arabic and English, 20 and above), as written. */
+export function numberWordsIn(text: string): string[] {
+  const words = text.split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+  return words.filter((word) => {
+    if (/^[a-z]+$/i.test(word)) return EN_NUMBER_WORDS.has(word.toLowerCase());
+    return arabicCandidates(normalizeArabic(word)).some((w) => AR_NUMBER_WORDS.has(w));
+  });
+}
+
 /** A clock time in the forms people write it: 24 h and 12 h, with and without minutes. */
 function addTime(set: Set<string>, hour: number, minute: number): void {
   const mm = String(minute).padStart(2, "0");
@@ -122,7 +163,8 @@ export function allowedNumbers(input: {
 
 /**
  * Validates a model reply: shape (else FAILED), sourceIds limited to the items sent in this prompt (else
- * FAILED), and every number in the reply text allowed (else GUARD_BLOCKED with the first offender).
+ * FAILED), every number in the reply text allowed and no number written as a word (else GUARD_BLOCKED
+ * with the first offender).
  * The number check applies to every outcome, UNKNOWN and HANDOFF included.
  */
 export function checkReply(raw: unknown, ctx: { allowed: Set<string>; activeIds: Set<string> }): CheckResult {
@@ -131,7 +173,7 @@ export function checkReply(raw: unknown, ctx: { allowed: Set<string>; activeIds:
   const reply = parsed.data as AgentReply;
   if (!reply.sourceIds.every((id) => ctx.activeIds.has(id))) return { ok: false, outcome: "FAILED" };
 
-  const blocked = numbersIn(reply.reply).find((n) => !ctx.allowed.has(n));
+  const blocked = numbersIn(reply.reply).find((n) => !ctx.allowed.has(n)) ?? numberWordsIn(reply.reply)[0];
   if (blocked !== undefined) return { ok: false, outcome: "GUARD_BLOCKED", blockedNumber: blocked };
 
   const clean: AgentReply = { outcome: reply.outcome, reply: reply.reply, sourceIds: reply.sourceIds };

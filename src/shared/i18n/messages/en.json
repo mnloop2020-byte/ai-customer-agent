@@ -528,7 +528,7 @@
     "dismiss": "Dismiss",
     "confirmDismiss": "Dismiss this question? It will not be added to your knowledge.",
     "dismissed": "Dismissed.",
-    "answered": "Added to your knowledge. Resume the agent in the conversation if you want it to reply there.",
+    "answered": "Added to your knowledge. The agent will use it from now on; reply to this customer yourself in the conversation.",
     "questionLabel": "Question (as it will appear in your knowledge)",
     "answerLabel": "Answer",
     "save": "Add to knowledge",
