@@ -3,7 +3,7 @@ import { z } from "zod";
 import { recordAudit } from "@/modules/audit/record";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { toSearchText } from "@/modules/crm/normalize";
-import { messageBody, visitorName } from "@/modules/messaging/body";
+import { clientMessageId as clientMessageIdSchema, messageBody, visitorName } from "@/modules/messaging/body";
 import {
   appendMessageInTx,
   messagesAfter,
@@ -35,8 +35,6 @@ const LIMITS = {
   sendPerVisitor: { limit: 20, windowSec: 60 },
   readPerVisitor: { limit: 60, windowSec: 60 },
 } as const;
-
-const clientMessageIdSchema = z.uuid();
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 

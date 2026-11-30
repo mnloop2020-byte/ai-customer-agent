@@ -17,3 +17,6 @@ export const messageBody: z.ZodType<string, unknown> = cleaned(1, 2000);
 
 /** The name a web visitor gives: same cleaning, 1–60 characters. */
 export const visitorName: z.ZodType<string, unknown> = cleaned(1, 60);
+
+/** The browser-generated id of a send (a UUID), so a retried send is stored once. */
+export const clientMessageId: z.ZodType<string, unknown> = z.uuid();

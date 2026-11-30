@@ -29,6 +29,8 @@ export type ContactListItem = {
   nextStepText: string | null;
   nextStepDueAt: Date | null;
   lastActivityAt: Date;
+  awaitingReply: boolean; // the customer's last message has no reply yet
+  webVisitor: boolean; // came through Web Chat and has no phone/email yet (unverified)
 };
 
 export type ContactList = {
@@ -36,6 +38,7 @@ export type ContactList = {
   nextCursor: string | null;
   counts: Record<LeadStatus, number>;
   dueTodayCount: number;
+  awaitingReplyCount: number; // customers with a conversation awaiting a reply
   totalCount: number; // all customers of the workspace
   dueBefore: Date; // "due today" = next step due before this instant (start of tomorrow in timeZone)
   timeZone: string; // the workspace time zone, for showing dates
@@ -74,6 +77,7 @@ export type ContactDetail = {
   consent: CurrentConsent;
   notes: Array<{ id: string; body: string; authorMemberId: string | null; authorName: string | null; createdAt: Date; updatedAt: Date }>;
   activity: ActivityEntry[];
+  webVisitor: boolean;
   lastActivityAt: Date;
   createdAt: Date;
 };
@@ -141,6 +145,13 @@ async function workspaceSettings(ctx: WorkspaceContext) {
     select: { country: true, timezone: true },
   });
 }
+
+/** A Web Chat visitor not yet identified by phone or email. */
+function isWebVisitor(identityKinds: IdentityKind[]): boolean {
+  return identityKinds.includes("WEB_VISITOR") && !identityKinds.includes("PHONE") && !identityKinds.includes("EMAIL");
+}
+
+const awaitingReplyWhere: Prisma.ContactWhereInput = { conversations: { some: { awaitingReply: true } } };
 
 const actorOf = (ctx: WorkspaceContext) => ({ type: "USER" as const, id: ctx.userId });
 
@@ -395,9 +406,10 @@ function searchWhere(q: string | undefined): Prisma.ContactWhereInput[] {
  */
 export async function listContacts(
   headers: Headers,
-  opts: { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; cursor?: string; take?: number },
+  opts: { q?: string; leadStatus?: LeadStatus; dueToday?: boolean; awaitingReply?: boolean; cursor?: string; take?: number },
 ): Promise<ContactList> {
   if (opts.cursor !== undefined) requireId(opts.cursor);
+  if (opts.awaitingReply !== undefined && typeof opts.awaitingReply !== "boolean") throw new AppError("VALIDATION");
   if (opts.leadStatus !== undefined && !LEAD_STATUSES.includes(opts.leadStatus)) throw new AppError("VALIDATION");
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
@@ -411,10 +423,11 @@ export async function listContacts(
       ...searchWhere(opts.q),
       ...(opts.leadStatus ? [leadStatusWhere(opts.leadStatus)] : []),
       ...(opts.dueToday ? [dueWhere] : []),
+      ...(opts.awaitingReply ? [awaitingReplyWhere] : []),
     ],
   };
 
-  const [rows, dueTodayCount, totalCount, ...statusCounts] = await Promise.all([
+  const [rows, dueTodayCount, awaitingReplyCount, totalCount, ...statusCounts] = await Promise.all([
     db.contact.findMany({
       where,
       orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
@@ -434,9 +447,12 @@ export async function listContacts(
           take: 1,
           select: { status: true, title: true, valueAmount: true, currency: true },
         },
+        conversations: { where: { awaitingReply: true }, take: 1, select: { id: true } },
+        identities: { select: { kind: true } },
       },
     }),
     db.contact.count({ where: dueWhere }),
+    db.contact.count({ where: awaitingReplyWhere }),
     db.contact.count(),
     ...LEAD_STATUSES.map((status) => db.contact.count({ where: leadStatusWhere(status) })),
   ]);
@@ -461,10 +477,13 @@ export async function listContacts(
       nextStepText: r.nextStepText,
       nextStepDueAt: r.nextStepDueAt,
       lastActivityAt: r.lastActivityAt,
+      awaitingReply: r.conversations.length > 0,
+      webVisitor: isWebVisitor(r.identities.map((i) => i.kind)),
     })),
     nextCursor: rows.length > take ? page[page.length - 1].id : null,
     counts: Object.fromEntries(LEAD_STATUSES.map((s, i) => [s, statusCounts[i]])) as Record<LeadStatus, number>,
     dueTodayCount,
+    awaitingReplyCount,
     totalCount,
     dueBefore,
     timeZone: timezone,
@@ -539,6 +558,7 @@ export async function getContact(headers: Headers, contactId: string): Promise<C
       updatedAt: n.updatedAt,
     })),
     activity,
+    webVisitor: isWebVisitor(row.identities.map((i) => i.kind)),
     lastActivityAt: row.lastActivityAt,
     createdAt: row.createdAt,
   };

@@ -19,6 +19,8 @@ import {
 } from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLead, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote, deleteNote, editNote } from "@/modules/crm/notes";
+import { appendMessageInTx, openConversationInTx } from "@/modules/messaging/conversations";
+import { getContactConversation, sendStaffMessage, staffMessagesAfter } from "@/modules/messaging/staff";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
 import { acceptInvitation, inviteMember, listMembers } from "@/modules/workspaces/members";
@@ -156,6 +158,22 @@ describe("CRM cross-workspace isolation", () => {
       prisma.lead.create({ data: { workspaceId: a.ctx.workspaceId, contactId: b.contactId, title: "x", currency: "SAR" } }),
     ).rejects.toThrow();
     expect(await prisma.contact.count({ where: { displayName: "planted" } })).toBe(0);
+  });
+
+  test("messaging: B's staff on A's conversation → NOT_FOUND for every staff function, nothing written", async () => {
+    const a = await clinic("a");
+    const b = await clinic("b");
+    const conversationId = await scopedDb(a.ctx).$transaction(async (tx) => {
+      const { conversationId } = await openConversationInTx(tx, { contactId: a.contactId, channel: "WEB_CHAT" });
+      await appendMessageInTx(tx, conversationId, { direction: "INBOUND", senderType: "CONTACT", body: "hi", status: "RECEIVED" });
+      return conversationId;
+    });
+
+    await expectNotFound(getContactConversation(b.headers, a.contactId));
+    await expectNotFound(staffMessagesAfter(b.headers, conversationId, 0));
+    await expectNotFound(sendStaffMessage(b.headers, conversationId, { clientMessageId: crypto.randomUUID(), body: "x" }));
+    expect(await prisma.message.count({ where: { conversationId } })).toBe(1);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).awaitingReply).toBe(true);
   });
 
   test("the consent log is append-only: scopedDb refuses to update or delete its rows", async () => {
