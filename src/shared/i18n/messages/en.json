@@ -399,5 +399,9 @@
     "open": "Open page",
     "ownerOnly": "Only the owner can turn website chat on or off.",
     "confirmEnable": "Anyone with the link will be able to message you and will be added as a customer. Turn it on?"
+  },
+  "agentReplies": {
+    "guardBlocked": "Let me check that with the team and get back to you.",
+    "failed": "We got your message. The team will reply to you shortly."
   }
 }

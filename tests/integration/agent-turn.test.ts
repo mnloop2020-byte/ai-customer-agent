@@ -1,0 +1,351 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createKnowledgeItem } from "@/modules/agent/knowledge";
+import { fixedReply } from "@/modules/agent/replies";
+import { setAgentEnabled } from "@/modules/agent/settings";
+import { runAgentTurn } from "@/modules/agent/turn";
+import { sendStaffMessage } from "@/modules/messaging/staff";
+import { postVisitorMessage, resolvePublicChat, startVisitorChat, type PublicChatScope } from "@/modules/messaging/visitor";
+import { requireWorkspaceContext } from "@/modules/workspaces/context";
+import { createWorkspace } from "@/modules/workspaces/create-workspace";
+import { acceptInvitation, inviteMember } from "@/modules/workspaces/members";
+import { env } from "@/shared/config/env";
+import { prisma } from "@/shared/db/client";
+import { clearMemoryOutbox } from "@/shared/email/send";
+import { logger } from "@/shared/logging/logger";
+import { redis } from "@/shared/redis/client";
+import { resetDatabase, resetRedis } from "../setup/db";
+import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
+import { answer, fakeModel, handoff, unknown } from "../helpers/agent";
+import { signUpVerified } from "../helpers/auth";
+import { expectNoPii } from "../helpers/crm";
+
+const originalKey = env.OPENROUTER_API_KEY;
+
+beforeEach(async () => {
+  await resetDatabase();
+  await resetRedis();
+  clearMemoryOutbox();
+  clearAfter();
+  env.OPENROUTER_API_KEY = "test-key"; // lets the owner enable the agent; no OPENROUTER_MODEL, so no real client exists
+});
+
+afterEach(() => {
+  env.OPENROUTER_API_KEY = originalKey;
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await redis.quit();
+});
+
+/** A workspace with Web Chat and the agent on, a "تبييض 800" service, an owner and a staff member. */
+async function business(prefix = "a", template: "GENERAL" | "CLINIC" = "GENERAL") {
+  const owner = await signUpVerified(`owner@${prefix}.test`, undefined, "المالكة");
+  await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template });
+  const ctx = await requireWorkspaceContext(owner.headers);
+  const staff = await signUpVerified(`staff@${prefix}.test`, undefined, "أحمد");
+  const { invitationId } = await inviteMember(owner.headers, { email: `staff@${prefix}.test` });
+  await acceptInvitation(staff.headers, invitationId);
+  const org = await prisma.organization.update({ where: { id: ctx.workspaceId }, data: { webChatEnabled: true } });
+  const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
+  const whitening = await createKnowledgeItem(owner.headers, { kind: "SERVICE", title: `تبييض ${prefix}`, price: { amount: "800" } });
+  await setAgentEnabled(owner.headers, true);
+  return { owner: owner.headers, staff: staff.headers, workspaceId: ctx.workspaceId, scope, whiteningId: whitening.id };
+}
+
+async function visitor(scope: PublicChatScope, body = "كم التبييض؟") {
+  const { token, message } = await startVisitorChat(scope, {
+    token: null,
+    name: "سارة",
+    clientMessageId: randomUUID(),
+    body,
+    ip: `203.0.113.${Math.floor(Math.random() * 200)}`,
+  });
+  const row = await prisma.message.findUniqueOrThrow({ where: { id: message.id }, select: { conversationId: true } });
+  clearAfter(); // tests run turns explicitly unless they test the scheduling itself
+  return { token, messageId: message.id, conversationId: row.conversationId };
+}
+
+const post = (scope: PublicChatScope, token: string, body: string) =>
+  postVisitorMessage(scope, token, { clientMessageId: randomUUID(), body });
+
+const aiMessages = (conversationId: string) =>
+  prisma.message.findMany({ where: { conversationId, senderType: "AI" }, orderBy: { seq: "asc" } });
+
+const conversationOf = (id: string) => prisma.conversation.findUniqueOrThrow({ where: { id } });
+const runOf = (triggerMessageId: string) => prisma.agentRun.findUnique({ where: { triggerMessageId } });
+
+describe("runAgentTurn", () => {
+  test("'كم التبييض؟' with 'تبييض 800' → ANSWERED, AI message mentions 800, run has sourceIds", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("ANSWERED");
+
+    const [reply] = await aiMessages(v.conversationId);
+    expect(reply).toMatchObject({ direction: "OUTBOUND", senderType: "AI", status: "SENT", body: "التبييض بـ 800 ريال" });
+    expect(await runOf(v.messageId)).toMatchObject({
+      outcome: "ANSWERED",
+      replyMessageId: reply.id,
+      sourceIds: [b.whiteningId],
+      model: "fake/model",
+      inputTokens: 100,
+      outputTokens: 20,
+    });
+    expect((await runOf(v.messageId))?.latencyMs).toBeGreaterThanOrEqual(0);
+    const c = await conversationOf(v.conversationId);
+    expect([c.awaitingReply, c.needsHuman, c.agentPaused]).toEqual([false, false, false]);
+  });
+
+  test("a visitor message schedules exactly one turn via after()", async () => {
+    const b = await business();
+    await startVisitorChat(b.scope, { token: null, name: "سارة", clientMessageId: randomUUID(), body: "مرحبا", ip: "203.0.113.9" });
+    expect(pendingAfter()).toBe(1);
+    // The scheduled turn uses the configured client; there is none in tests (no OPENROUTER_MODEL).
+    await flushAfter();
+    const [run] = await prisma.agentRun.findMany();
+    expect(run).toMatchObject({ outcome: "SKIPPED", skipReason: "not_configured" });
+    expect(await prisma.message.count({ where: { senderType: "AI" } })).toBe(0);
+  });
+
+  test("a further visitor message schedules a turn too", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await post(b.scope, v.token, "وكم التنظيف؟");
+    expect(pendingAfter()).toBe(1);
+  });
+
+  test("UNKNOWN → honest reply, needsHuman AGENT_UNKNOWN, paused, one OPEN question; the next message gets no reply", async () => {
+    const b = await business();
+    const v = await visitor(b.scope, "هل عندكم مواقف؟");
+    const model = fakeModel(() => unknown("خلني أتأكد لك من الفريق", "هل يوجد مواقف سيارات؟"));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("UNKNOWN");
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual(["خلني أتأكد لك من الفريق"]);
+    const c = await conversationOf(v.conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", true]);
+    const questions = await prisma.unansweredQuestion.findMany();
+    expect(questions).toEqual([
+      expect.objectContaining({ conversationId: v.conversationId, messageId: v.messageId, question: "هل يوجد مواقف سيارات؟", status: "OPEN" }),
+    ]);
+
+    const next = await post(b.scope, v.token, "طيب؟");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model })).toBe("SKIPPED");
+    expect(await runOf(next.id)).toMatchObject({ skipReason: "paused" });
+    expect(await aiMessages(v.conversationId)).toHaveLength(1);
+    expect(model.calls).toHaveLength(1);
+  });
+
+  test("UNKNOWN without a question falls back to the customer's message, cut to 300 characters", async () => {
+    const b = await business();
+    const long = "س".repeat(400);
+    const v = await visitor(b.scope, long);
+    const model = fakeModel(() => ({ ...unknown("خلني أتأكد", "x"), question: null }));
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model });
+    const [q] = await prisma.unansweredQuestion.findMany();
+    expect(q.question).toBe("س".repeat(300));
+  });
+
+  test("an invented price → the fixed text in the workspace language, flag and question", async () => {
+    const b = await business();
+    const v = await visitor(b.scope, "كم الحشوة؟");
+    const model = fakeModel(() => answer("الحشوة بـ 350 ريال", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("GUARD_BLOCKED");
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([fixedReply("ar", "guardBlocked")]);
+    expect(fixedReply("ar", "guardBlocked")).not.toMatch(/\d/);
+    const c = await conversationOf(v.conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", true]);
+    expect((await prisma.unansweredQuestion.findFirstOrThrow()).question).toBe("كم الحشوة؟");
+    expect(await runOf(v.messageId)).toMatchObject({ outcome: "GUARD_BLOCKED", sourceIds: [] });
+  });
+
+  test("an English workspace gets the English fixed text", async () => {
+    const b = await business();
+    await prisma.organization.update({ where: { id: b.workspaceId }, data: { defaultLocale: "en" } });
+    const v = await visitor(b.scope, "price?");
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: fakeModel(() => answer("It is 999")) });
+    expect((await aiMessages(v.conversationId))[0].body).toBe(fixedReply("en", "guardBlocked"));
+  });
+
+  test("the model throws or returns bad JSON → the fixed failed text, AGENT_ERROR; runAgentTurn does not throw", async () => {
+    const b = await business();
+    for (const respond of [
+      () => {
+        throw new Error("provider down");
+      },
+      () => "not an object",
+    ]) {
+      const v = await visitor(b.scope, "مرحبا");
+      await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: false, agentPaused: false } });
+      const fresh = await post(b.scope, v.token, "هل أنتم موجودين؟");
+      expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: fresh.id }, { model: fakeModel(respond) })).toBe("FAILED");
+      expect((await aiMessages(v.conversationId)).at(-1)?.body).toBe(fixedReply("ar", "failed"));
+      const c = await conversationOf(v.conversationId);
+      expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_ERROR", true]);
+    }
+    expect(await prisma.unansweredQuestion.count()).toBe(0);
+  });
+
+  test("HANDOFF MEDICAL in a CLINIC → the handoff reply, reason MEDICAL, no question", async () => {
+    const b = await business("c", "CLINIC");
+    const v = await visitor(b.scope, "عندي ألم في ضرسي، وش آخذ؟");
+    const model = fakeModel(() => handoff("بيتواصل معك أحد من الفريق", "MEDICAL"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("HANDOFF");
+    expect(model.calls[0][0].content).toMatch(/MEDICAL/);
+    const c = await conversationOf(v.conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "MEDICAL", true]);
+    expect(await prisma.unansweredQuestion.count()).toBe(0);
+  });
+
+  test("HANDOFF without a reason counts as a customer request", async () => {
+    const b = await business();
+    const v = await visitor(b.scope, "أبي أكلم موظف");
+    await runAgentTurn(
+      { workspaceId: b.workspaceId, triggerMessageId: v.messageId },
+      { model: fakeModel(() => ({ ...handoff("أبشر", "CUSTOMER_REQUEST"), handoffReason: null })) },
+    );
+    expect((await conversationOf(v.conversationId)).needsHumanReason).toBe("CUSTOMER_REQUEST");
+  });
+
+  test("agent disabled → no run row and no reply; no model → SKIPPED not_configured", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await setAgentEnabled(b.owner, false);
+    const model = fakeModel(() => answer("التبييض بـ 800"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBeNull();
+    expect(await prisma.agentRun.count()).toBe(0);
+
+    await setAgentEnabled(b.owner, true);
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: null })).toBe("SKIPPED");
+    expect(await runOf(v.messageId)).toMatchObject({ skipReason: "not_configured" });
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  test("the same trigger twice (also concurrently) → one run, one reply", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const model = fakeModel(() => answer("التبييض بـ 800", [b.whiteningId]));
+    const input = { workspaceId: b.workspaceId, triggerMessageId: v.messageId };
+    const outcomes = await Promise.all([runAgentTurn(input, { model }), runAgentTurn(input, { model })]);
+    expect(outcomes.sort()).toEqual(["ANSWERED", null]);
+    expect(await runAgentTurn(input, { model })).toBeNull();
+    expect(await prisma.agentRun.count()).toBe(1);
+    expect(await aiMessages(v.conversationId)).toHaveLength(1);
+  });
+
+  test("two quick customer messages → the first run is SKIPPED superseded, the second answers both", async () => {
+    const b = await business();
+    const v = await visitor(b.scope, "السلام عليكم");
+    const second = await post(b.scope, v.token, "كم التبييض؟");
+    const model = fakeModel(() => answer("وعليكم السلام، التبييض بـ 800", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("SKIPPED");
+    expect(await runOf(v.messageId)).toMatchObject({ skipReason: "superseded" });
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: second.id }, { model })).toBe("ANSWERED");
+    expect(await aiMessages(v.conversationId)).toHaveLength(1);
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0].filter((m) => m.role === "user").map((m) => m.content)).toEqual(["السلام عليكم", "كم التبييض؟"]);
+  });
+
+  test("the customer writes while the model is thinking → SKIPPED superseded, no reply", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const model = fakeModel(async () => {
+      await post(b.scope, v.token, "وكم التنظيف؟");
+      return answer("التبييض بـ 800", [b.whiteningId]);
+    });
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("SKIPPED");
+    expect(await runOf(v.messageId)).toMatchObject({ skipReason: "superseded" });
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+  });
+
+  test("staff reply while the model is thinking → SKIPPED staff_replied, no reply", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const model = fakeModel(async () => {
+      await sendStaffMessage(b.staff, v.conversationId, { clientMessageId: randomUUID(), body: "أهلاً، التبييض بـ 800" });
+      return answer("التبييض بـ 800", [b.whiteningId]);
+    });
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("SKIPPED");
+    expect(await runOf(v.messageId)).toMatchObject({ skipReason: "staff_replied" });
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+  });
+
+  test("the owner turns the agent off while the model is thinking → SKIPPED disabled", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const model = fakeModel(async () => {
+      await setAgentEnabled(b.owner, false);
+      return answer("التبييض بـ 800", [b.whiteningId]);
+    });
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("SKIPPED");
+    expect(await runOf(v.messageId)).toMatchObject({ skipReason: "disabled" });
+  });
+
+  test("over the daily limit → SKIPPED daily_limit, one audit entry and a warning", async () => {
+    const b = await business();
+    await redis.set(`rl:agent:daily:${b.workspaceId}`, "500", "EX", 3600);
+    const warn = vi.spyOn(logger, "warn");
+    const model = fakeModel(() => answer("التبييض بـ 800", [b.whiteningId]));
+
+    const v = await visitor(b.scope);
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("SKIPPED");
+    const next = await post(b.scope, v.token, "؟");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model })).toBe("SKIPPED");
+
+    expect(await runOf(next.id)).toMatchObject({ skipReason: "daily_limit" });
+    expect(await prisma.auditLog.count({ where: { action: "agent.daily_limit_reached" } })).toBe(1);
+    expect(warn).toHaveBeenCalled();
+    expect(model.calls).toHaveLength(0);
+  });
+
+  test("skipped runs do not use up the daily quota", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: null });
+    expect(await redis.get(`rl:agent:daily:${b.workspaceId}`)).toBeNull();
+  });
+
+  test("the prompt contains only this workspace's items", async () => {
+    const a = await business("a");
+    await business("b");
+    const v = await visitor(a.scope);
+    const model = fakeModel(() => answer("التبييض بـ 800", [a.whiteningId]));
+    await runAgentTurn({ workspaceId: a.workspaceId, triggerMessageId: v.messageId }, { model });
+    const system = model.calls[0][0].content;
+    expect(system).toContain("تبييض a");
+    expect(system).not.toContain("تبييض b");
+  });
+
+  test("a trigger from another workspace or a non-customer message → null, nothing written", async () => {
+    const a = await business("a");
+    const b = await business("b");
+    const v = await visitor(a.scope);
+    const model = fakeModel(() => answer("التبييض بـ 800"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBeNull();
+    const staffMessage = await sendStaffMessage(a.staff, v.conversationId, { clientMessageId: randomUUID(), body: "أهلاً" });
+    expect(await runAgentTurn({ workspaceId: a.workspaceId, triggerMessageId: staffMessage.id }, { model })).toBeNull();
+    expect(await prisma.agentRun.count()).toBe(0);
+  });
+
+  test("runs, audit and logs carry no message or catalog text", async () => {
+    const b = await business();
+    const info = vi.spyOn(logger, "info");
+    const v = await visitor(b.scope, "كم التبييض؟ رقمي 0551234567");
+    await runAgentTurn(
+      { workspaceId: b.workspaceId, triggerMessageId: v.messageId },
+      { model: fakeModel(() => unknown("خلني أتأكد لك", "سؤال سري")) },
+    );
+    const runs = await prisma.agentRun.findMany();
+    const audits = await prisma.auditLog.findMany({ where: { workspaceId: b.workspaceId } });
+    const forbidden = ["كم التبييض", "خلني أتأكد", "سؤال سري", "تبييض a"];
+    expectNoPii(runs.map((r) => ({ data: r })), forbidden);
+    expectNoPii(audits.map((r) => ({ data: r.metadata })), forbidden);
+    expectNoPii(info.mock.calls.map((call) => ({ data: call })), forbidden);
+    expect(info).toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,87 @@
+import type { Tx } from "@/modules/crm/activity";
+import { allowedNumbers, checkReply } from "@/modules/agent/guard";
+import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
+import type { ModelClient } from "@/modules/agent/model";
+import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
+import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { isLocale } from "@/shared/i18n/config";
+
+// prompt → model → guard, without writing anything. Shared by the live turn (turn.ts) and the playground,
+// so what the owner tries is exactly what customers get.
+
+export type AgentContext = Omit<PromptInput, "history" | "now">;
+
+export type ComposeResult = {
+  outcome: "ANSWERED" | "UNKNOWN" | "HANDOFF" | "GUARD_BLOCKED" | "FAILED";
+  /** The model's text; null for GUARD_BLOCKED/FAILED (the customer gets a fixed text instead). */
+  reply: string | null;
+  sourceIds: string[];
+  question?: string;
+  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL";
+  blockedNumber?: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  latencyMs: number;
+};
+
+/** Everything the prompt needs about the workspace: name, type, time zone, language, profile, active items. */
+export async function loadAgentContext(tx: Tx, workspaceId: string): Promise<AgentContext> {
+  const [org, settings, items] = await Promise.all([
+    tx.organization.findUniqueOrThrow({
+      where: { id: workspaceId },
+      select: { name: true, template: true, timezone: true, defaultLocale: true },
+    }),
+    loadAgentSettingsInTx(tx),
+    loadActiveItemsInTx(tx),
+  ]);
+  return {
+    workspace: {
+      name: org.name,
+      template: org.template,
+      timeZone: org.timezone,
+      defaultLocale: isLocale(org.defaultLocale) ? org.defaultLocale : "ar",
+    },
+    businessDescription: settings.businessDescription,
+    openingHours: settings.openingHours,
+    items,
+  };
+}
+
+/** Asks the model and checks its reply. Any model error becomes FAILED; nothing is thrown or stored. */
+export async function composeReply(
+  context: AgentContext,
+  history: PromptMessage[],
+  model: ModelClient,
+  now: Date,
+): Promise<ComposeResult> {
+  const started = Date.now();
+  const sent = history.slice(-HISTORY_LIMIT);
+  const elapsed = () => Date.now() - started;
+
+  let generated;
+  try {
+    generated = await model.generate(buildPrompt({ ...context, history: sent, now }));
+  } catch {
+    return { outcome: "FAILED", reply: null, sourceIds: [], latencyMs: elapsed() };
+  }
+  const usage = { model: generated.model, inputTokens: generated.inputTokens, outputTokens: generated.outputTokens };
+
+  const allowed = allowedNumbers({
+    items: context.items,
+    businessDescription: context.businessDescription,
+    openingHours: context.openingHours,
+    timeZone: context.workspace.timeZone,
+    now,
+    customerTexts: sent.filter((m) => m.role === "customer").map((m) => m.body),
+    staffTexts: sent.filter((m) => m.role === "staff").map((m) => m.body),
+  });
+  const checked = checkReply(generated.json, { allowed, activeIds: new Set(context.items.map((i) => i.id)) });
+
+  if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...usage, latencyMs: elapsed() };
+  if (!checked.ok) {
+    return { outcome: "GUARD_BLOCKED", reply: null, sourceIds: [], blockedNumber: checked.blockedNumber, ...usage, latencyMs: elapsed() };
+  }
+  const { outcome, reply, sourceIds, question, handoffReason } = checked.reply;
+  return { outcome, reply, sourceIds, question, handoffReason, ...usage, latencyMs: elapsed() };
+}

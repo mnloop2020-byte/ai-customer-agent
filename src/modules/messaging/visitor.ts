@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { scheduleAgentTurn } from "@/modules/agent/trigger";
 import { recordAudit } from "@/modules/audit/record";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { toSearchText } from "@/modules/crm/normalize";
@@ -212,7 +213,7 @@ export async function startVisitorChat(
     await recordActivity(tx, { contactId: contact.id, type: "CONTACT_CREATED", actor: { type: "SYSTEM" } });
     return appendInbound(tx, contact.id, { clientMessageId, body });
   });
-  // Part 5: the agent is triggered here, after commit, for INBOUND messages.
+  scheduleAgentTurn(scope.workspaceId, message.id); // after commit; the agent answers once the response is sent
   return { token, message, created: true };
 }
 
@@ -223,7 +224,8 @@ async function postAs(
 ): Promise<MessageView> {
   await enforce(scope, "sendPerVisitor", `webchat:send:${visitor.identityId}`);
   const message = await scopedDb(scope).$transaction((tx) => appendInbound(tx, visitor.contactId, input));
-  // Part 5: the agent is triggered here, after commit, for INBOUND messages.
+  // After commit. A retried send returns the stored message and schedules again; one run per message holds.
+  scheduleAgentTurn(scope.workspaceId, message.id);
   return message;
 }
 
