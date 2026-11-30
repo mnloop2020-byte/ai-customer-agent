@@ -3,8 +3,15 @@
 
 type Task = () => unknown;
 const queue: Task[] = [];
+let outsideRequest = false;
+
+/** Makes the stand-in behave like the real after() outside a request (a CLI script, the seed): it throws. */
+export function simulateOutsideRequest(on: boolean): void {
+  outsideRequest = on;
+}
 
 export function queueAfter(task: Task | Promise<unknown>): void {
+  if (outsideRequest) throw new Error("`after` was called outside a request scope.");
   queue.push(typeof task === "function" ? task : () => task);
 }
 
@@ -18,6 +25,7 @@ export async function flushAfter(): Promise<void> {
 
 export function clearAfter(): void {
   queue.length = 0;
+  outsideRequest = false;
 }
 
 export function pendingAfter(): number {
