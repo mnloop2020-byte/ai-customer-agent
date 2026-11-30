@@ -5,6 +5,7 @@ import { organization } from "better-auth/plugins";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { sendEmail } from "@/shared/email/send";
+import { WORKSPACE_TEMPLATES } from "@/modules/crm/templates";
 import { googleProvider } from "@/modules/identity/google";
 import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
 import { z } from "zod";
@@ -139,6 +140,12 @@ export const auth = betterAuth({
             country: { type: "string", required: false, defaultValue: "SA" },
             timezone: { type: "string", required: false, defaultValue: "Asia/Riyadh" },
             defaultLocale: { type: "string", required: false, defaultValue: DEFAULT_LOCALE },
+            template: {
+              type: "string",
+              required: false,
+              defaultValue: "GENERAL",
+              validator: { input: z.enum(WORKSPACE_TEMPLATES) },
+            },
           },
         },
       },

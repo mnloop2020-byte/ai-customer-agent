@@ -37,6 +37,10 @@
   --color-summary-line: var(--summary-line);
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-lost: var(--lost);
+  --color-lost-soft: var(--lost-soft);
   --color-glass: var(--glass);
 
   --radius-sm: calc(var(--radius) * 0.6);

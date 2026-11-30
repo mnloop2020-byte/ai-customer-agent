@@ -97,7 +97,9 @@
     "workspaceNamePlaceholder": "مثال: عيادة النخبة لطب الأسنان",
     "country": "الدولة",
     "defaultLanguage": "لغة الردود الافتراضية",
-    "submit": "إنشاء المنشأة"
+    "submit": "إنشاء المنشأة",
+    "businessType": "نوع النشاط",
+    "businessTypeHint": "يحدد المعلومات التي يجمعها الوكيل عن عملائك، مثل طلبات المواعيد للعيادات."
   },
   "invite": {
     "title": "دعوة للانضمام",
@@ -143,5 +145,209 @@
       "intro": "دعاك {inviterName} للانضمام إلى {workspaceName} على وكيل العملاء.",
       "action": "قبول الدعوة"
     }
+  },
+  "templates": {
+    "GENERAL": "نشاط عام",
+    "CLINIC": "عيادة",
+    "REAL_ESTATE": "عقارات"
+  },
+  "facts": {
+    "need": "الاحتياج",
+    "preferredTime": "الوقت المفضل",
+    "service": "الخدمة",
+    "propertyType": "نوع العقار",
+    "dealType": "نوع الصفقة",
+    "area": "المنطقة",
+    "budget": "الميزانية",
+    "timeline": "التوقيت",
+    "choices": {
+      "apartment": "شقة",
+      "villa": "فيلا",
+      "land": "أرض",
+      "office": "مكتب",
+      "other": "أخرى",
+      "buy": "شراء",
+      "rent": "إيجار"
+    }
+  },
+  "leadStatus": {
+    "NEW": "جديد",
+    "QUALIFIED": "مؤهل",
+    "CONVERTED": "تمت الصفقة",
+    "LOST": "خسرناه"
+  },
+  "customers": {
+    "title": "العملاء",
+    "searchLabel": "البحث في العملاء",
+    "searchPlaceholder": "ابحث بالاسم أو الرقم أو البريد…",
+    "add": "إضافة عميل",
+    "filtersLabel": "تصفية العملاء",
+    "all": "الكل",
+    "dueToday": "تذكيرات اليوم",
+    "columns": {
+      "customer": "العميل",
+      "interest": "الاهتمام",
+      "value": "القيمة",
+      "assignee": "المسؤول",
+      "nextStep": "الخطوة التالية",
+      "lastActivity": "آخر نشاط"
+    },
+    "none": "—",
+    "loadMore": "عرض المزيد",
+    "emptyTitle": "لا يوجد عملاء بعد",
+    "emptyBody": "أضف عميلك الأول يدوياً. وعندما تربط واتساب، يُضاف كل من يراسلك تلقائياً.",
+    "emptyAction": "أضف عميلك الأول",
+    "noResults": "لا يوجد عملاء يطابقون البحث أو التصفية.",
+    "clearFilters": "إزالة التصفية"
+  },
+  "newCustomer": {
+    "title": "إضافة عميل",
+    "subtitle": "سجّل عميلاً تواصل معك بالهاتف أو حضر شخصياً.",
+    "name": "الاسم",
+    "phone": "رقم الجوال",
+    "phoneHint": "بأي صيغة، مثل 0551234567 أو ‎+966 55 123 4567.",
+    "email": "البريد الإلكتروني",
+    "optional": "اختياري",
+    "consent": "وافق العميل على استقبال رسائل تسويقية",
+    "consentHint": "فعّلها فقط إذا وافق العميل صراحةً.",
+    "submit": "حفظ العميل",
+    "cancel": "إلغاء",
+    "duplicate": "هذا العميل مسجّل من قبل بنفس الرقم أو البريد.",
+    "openExisting": "افتح ملفه",
+    "invalid": "تحقق من الاسم، ومن صحة الرقم أو البريد."
+  },
+  "customer": {
+    "added": "أُضيف {when}",
+    "phone": "الجوال",
+    "email": "البريد",
+    "assignee": "المسؤول",
+    "unassigned": "بدون مسؤول",
+    "consent": {
+      "GRANTED": "موافق على الرسائل",
+      "REVOKED": "سحب موافقته على الرسائل",
+      "NONE": "لم يوافق على الرسائل",
+      "grant": "سجّل موافقته",
+      "revoke": "سحب الموافقة",
+      "confirmGrant": "هل وافق العميل صراحةً على استقبال رسائل تسويقية؟ سيُحفظ هذا مع وقته واسمك."
+    },
+    "conversation": "المحادثة",
+    "conversationSoon": "تتوفر بعد ربط واتساب",
+    "call": "اتصال",
+    "edit": "تعديل",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "editTitle": "تعديل بيانات العميل",
+    "notFoundTitle": "العميل غير موجود",
+    "notFoundBody": "ربما حُذف، أو أن الرابط لا يخص منشأتك.",
+    "backToList": "العودة إلى العملاء",
+    "nextStep": {
+      "label": "الخطوة التالية:",
+      "done": "تم",
+      "add": "أضف خطوة تالية",
+      "text": "ماذا يجب أن يحدث؟",
+      "due": "متى؟",
+      "save": "حفظ الخطوة",
+      "none": "لا توجد خطوة تالية لهذا العميل."
+    },
+    "lead": {
+      "title": "الاهتمام الحالي",
+      "none": "لا يوجد اهتمام مفتوح.",
+      "open": "افتح اهتماماً",
+      "openNew": "افتح اهتماماً جديداً",
+      "name": "ماذا يريد؟",
+      "value": "القيمة المتوقعة",
+      "expectedCloseLabel": "تاريخ الإغلاق المتوقع",
+      "expectedClose": "الإغلاق المتوقع: {date}",
+      "qualify": "مؤهل",
+      "won": "تمت الصفقة",
+      "lost": "خسرناه",
+      "lostReason": "سبب الخسارة",
+      "confirmLost": "تأكيد الخسارة",
+      "closedOn": "أُغلق {date}",
+      "lostBecause": "السبب: {reason}",
+      "noValue": "بدون قيمة"
+    },
+    "appointment": {
+      "title": "طلب موعد",
+      "none": "لا توجد طلبات مواعيد لهذا العميل.",
+      "new": "سجّل طلب موعد",
+      "service": "الخدمة",
+      "preferredTime": "الوقت المفضل",
+      "preferredTimeHint": "كما قالها العميل، مثل: الأحد مساءً",
+      "requested": "الوقت المفضل: {time} · طلبه {who} {when}",
+      "agent": "الوكيل",
+      "staff": "الفريق",
+      "confirm": "تأكيد الموعد",
+      "confirmFor": "تاريخ ووقت الموعد",
+      "decline": "اعتذار",
+      "declineReason": "سبب الاعتذار (اختياري)",
+      "confirmedFor": "الموعد: {date}",
+      "status": {
+        "PENDING": "بانتظار التأكيد",
+        "CONFIRMED": "مؤكد",
+        "DECLINED": "تم الاعتذار",
+        "CANCELLED": "ملغى"
+      }
+    },
+    "facts": {
+      "title": "ما عرفناه عنه",
+      "needLead": "افتح اهتماماً أولاً لتسجيل ما عرفناه عنه.",
+      "empty": "لم نعرف شيئاً بعد.",
+      "fromAgent": "✦ من الوكيل · {date}",
+      "byStaff": "✎ {name} · {date}",
+      "team": "الفريق",
+      "choose": "اختر…"
+    },
+    "notes": {
+      "title": "ملاحظات الفريق",
+      "placeholder": "أضف ملاحظة…",
+      "add": "إضافة",
+      "empty": "لا توجد ملاحظات بعد.",
+      "formerMember": "عضو سابق",
+      "delete": "حذف",
+      "confirmDelete": "حذف هذه الملاحظة؟"
+    },
+    "timeline": {
+      "title": "السجل",
+      "agent": "الوكيل",
+      "system": "النظام"
+    }
+  },
+  "activity": {
+    "CONTACT_CREATED": "أُضيف العميل",
+    "CONTACT_UPDATED": "عُدّلت بيانات العميل",
+    "LEAD_OPENED": "فُتح اهتمام جديد",
+    "LEAD_STATUS_CHANGED": "أصبح الاهتمام: {to}",
+    "LEAD_VALUE_CHANGED": "تغيّرت قيمة الاهتمام",
+    "LEAD_UPDATED": "عُدّل عنوان الاهتمام أو موعد إغلاقه المتوقع",
+    "DETAILS_UPDATED": "تحدّث ما عرفناه عنه",
+    "APPOINTMENT_REQUESTED": "طُلب موعد",
+    "APPOINTMENT_CONFIRMED": "تأكد الموعد: {when}",
+    "APPOINTMENT_DECLINED": "اعتُذر عن الموعد",
+    "NOTE_ADDED": "أُضيفت ملاحظة",
+    "ASSIGNEE_CHANGED": "تغيّر المسؤول",
+    "NEXT_STEP_SET": "حُدّدت الخطوة التالية",
+    "NEXT_STEP_DONE": "أُنجزت الخطوة التالية",
+    "CONSENT_CHANGED": "{status, select, GRANTED {وافق على الرسائل التسويقية} other {سحب الموافقة على الرسائل التسويقية}}"
+  },
+  "appointments": {
+    "title": "طلبات المواعيد",
+    "pending": "بانتظار التأكيد ({count})",
+    "upcoming": "مؤكدة قادمة ({count})",
+    "past": "السابقة",
+    "nonePending": "لا توجد طلبات بانتظار التأكيد.",
+    "noneUpcoming": "لا توجد مواعيد قادمة.",
+    "nonePast": "لا توجد مواعيد سابقة.",
+    "byAgent": "طلبه الوكيل {when}",
+    "byStaff": "سجّله الفريق {when}",
+    "confirmedBy": "أكّده {name}",
+    "declinedBy": "اعتذر عنه {name}",
+    "emptyTitle": "لا توجد طلبات مواعيد بعد",
+    "emptyBody": "عندما يطلب عميل موعداً، من الوكيل أو يدوياً من صفحة العميل، يظهر الطلب هنا لتؤكده أو تعتذر عنه."
+  },
+  "notFound": {
+    "title": "الصفحة غير موجودة",
+    "body": "ربما تغيّر الرابط، أو أن هذه الصفحة غير متاحة لنوع نشاط منشأتك.",
+    "back": "العودة إلى الرئيسية"
   }
 }

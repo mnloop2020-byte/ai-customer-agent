@@ -27,6 +27,7 @@
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "ioredis": "6.0.0",
+    "libphonenumber-js": "1.13.17",
     "lucide-react": "^1.11.0",
     "next": "16.2.4",
     "next-intl": "4.15.3",

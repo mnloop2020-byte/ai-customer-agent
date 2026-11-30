@@ -2,7 +2,7 @@
 
 A multi-tenant SaaS for small and medium businesses: an AI agent answers customers (WhatsApp first) using only the business's own information, with a CRM and a shared inbox where staff can take over. Arabic and English, right-to-left and left-to-right.
 
-> **Status:** Part 1 (Foundation) — accounts, workspaces, staff invitations, tenant isolation, security baseline, bilingual UI shell. Messaging, WhatsApp, the AI agent and the CRM come in the next parts. The previous prototype lives in `legacy/` for reference only.
+> **Status:** Part 1 (Foundation) and Part 2 (CRM core) — accounts, workspaces, staff invitations, tenant isolation, bilingual UI shell; customers, interests with template facts, appointment requests (clinics), team notes, marketing consent and the activity timeline. Messaging, WhatsApp and the AI agent come in the next parts. The previous prototype lives in `legacy/` for reference only.
 
 ## Stack
 
@@ -10,7 +10,7 @@ Next.js 16 · React 19 · TypeScript 5.9 · PostgreSQL + Prisma 7 · Better Auth
 
 ## Getting started
 
-Requirements: Node.js 22, PostgreSQL 16+ (with pgvector for later parts), Redis 7+, and Mailpit to catch emails locally. With Docker, `npm run db:up` starts all three (PostgreSQL on port 5433).
+Requirements: Node.js 22, PostgreSQL 16+ (15+ is a hard minimum: the CRM migration uses `ON DELETE SET NULL (column)`; pgvector for later parts), Redis 7+, and Mailpit to catch emails locally. With Docker, `npm run db:up` starts all three (PostgreSQL on port 5433).
 
 ```bash
 npm install

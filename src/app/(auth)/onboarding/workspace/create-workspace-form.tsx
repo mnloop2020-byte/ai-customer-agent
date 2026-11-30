@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
+import { WORKSPACE_TEMPLATES } from "@/modules/crm/templates";
 import { createWorkspaceAction } from "@/modules/workspaces/actions";
 import { SUPPORTED_LOCALES } from "@/shared/i18n/config";
 import { Field, FormMessage, SubmitButton } from "@/shared/ui/auth/form-parts";
@@ -26,6 +27,7 @@ export function CreateWorkspaceForm({ countries }: { countries: Array<{ code: st
       name: String(form.get("name") ?? "").trim(),
       country: String(form.get("country") ?? "SA"),
       defaultLocale: String(form.get("defaultLocale")) === "en" ? "en" : "ar",
+      template: String(form.get("template") ?? "GENERAL"),
     });
     if (!result.ok) {
       setError(t(`errors.${result.code}`));
@@ -45,6 +47,19 @@ export function CreateWorkspaceForm({ countries }: { countries: Array<{ code: st
         label={t("onboarding.workspaceName")}
         placeholder={t("onboarding.workspaceNamePlaceholder")}
       />
+      <div className="grid gap-1.5">
+        <Label htmlFor="template">{t("onboarding.businessType")}</Label>
+        <select id="template" name="template" defaultValue="GENERAL" className={selectClass} aria-describedby="template-hint">
+          {WORKSPACE_TEMPLATES.map((code) => (
+            <option key={code} value={code}>
+              {t(`templates.${code}`)}
+            </option>
+          ))}
+        </select>
+        <p id="template-hint" className="text-xs text-muted-foreground">
+          {t("onboarding.businessTypeHint")}
+        </p>
+      </div>
       <div className="grid gap-1.5">
         <Label htmlFor="country">{t("onboarding.country")}</Label>
         <select id="country" name="country" defaultValue="SA" className={selectClass}>

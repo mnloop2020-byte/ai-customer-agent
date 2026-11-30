@@ -97,7 +97,9 @@
     "workspaceNamePlaceholder": "e.g. Elite Dental Clinic",
     "country": "Country",
     "defaultLanguage": "Default reply language",
-    "submit": "Create workspace"
+    "submit": "Create workspace",
+    "businessType": "Business type",
+    "businessTypeHint": "Decides what the agent collects about your customers, such as appointment requests for clinics."
   },
   "invite": {
     "title": "You're invited",
@@ -143,5 +145,209 @@
       "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
       "action": "Accept invitation"
     }
+  },
+  "templates": {
+    "GENERAL": "General business",
+    "CLINIC": "Clinic",
+    "REAL_ESTATE": "Real estate"
+  },
+  "facts": {
+    "need": "Need",
+    "preferredTime": "Preferred time",
+    "service": "Service",
+    "propertyType": "Property type",
+    "dealType": "Deal type",
+    "area": "Area",
+    "budget": "Budget",
+    "timeline": "Timeline",
+    "choices": {
+      "apartment": "Apartment",
+      "villa": "Villa",
+      "land": "Land",
+      "office": "Office",
+      "other": "Other",
+      "buy": "Buy",
+      "rent": "Rent"
+    }
+  },
+  "leadStatus": {
+    "NEW": "New",
+    "QUALIFIED": "Qualified",
+    "CONVERTED": "Won",
+    "LOST": "Lost"
+  },
+  "customers": {
+    "title": "Customers",
+    "searchLabel": "Search customers",
+    "searchPlaceholder": "Search by name, phone or email…",
+    "add": "Add customer",
+    "filtersLabel": "Filter customers",
+    "all": "All",
+    "dueToday": "Due today",
+    "columns": {
+      "customer": "Customer",
+      "interest": "Interest",
+      "value": "Value",
+      "assignee": "Assigned to",
+      "nextStep": "Next step",
+      "lastActivity": "Last activity"
+    },
+    "none": "—",
+    "loadMore": "Show more",
+    "emptyTitle": "No customers yet",
+    "emptyBody": "Add your first customer by hand. Once WhatsApp is connected, everyone who messages you is added automatically.",
+    "emptyAction": "Add your first customer",
+    "noResults": "No customers match this search or filter.",
+    "clearFilters": "Clear filters"
+  },
+  "newCustomer": {
+    "title": "Add a customer",
+    "subtitle": "Record a customer who called you or came in person.",
+    "name": "Name",
+    "phone": "Mobile number",
+    "phoneHint": "Any format, e.g. 0551234567 or +966 55 123 4567.",
+    "email": "Email",
+    "optional": "optional",
+    "consent": "The customer agreed to receive marketing messages",
+    "consentHint": "Tick this only if the customer explicitly agreed.",
+    "submit": "Save customer",
+    "cancel": "Cancel",
+    "duplicate": "This customer already exists with the same number or email.",
+    "openExisting": "Open their profile",
+    "invalid": "Check the name, and that the number or email is valid."
+  },
+  "customer": {
+    "added": "Added {when}",
+    "phone": "Phone",
+    "email": "Email",
+    "assignee": "Assigned to",
+    "unassigned": "Unassigned",
+    "consent": {
+      "GRANTED": "Agreed to marketing",
+      "REVOKED": "Withdrew marketing consent",
+      "NONE": "No marketing consent",
+      "grant": "Record consent",
+      "revoke": "Withdraw consent",
+      "confirmGrant": "Did the customer explicitly agree to receive marketing messages? This is saved with the time and your name."
+    },
+    "conversation": "Conversation",
+    "conversationSoon": "Available once WhatsApp is connected",
+    "call": "Call",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "editTitle": "Edit customer details",
+    "notFoundTitle": "Customer not found",
+    "notFoundBody": "It may have been deleted, or the link belongs to another workspace.",
+    "backToList": "Back to customers",
+    "nextStep": {
+      "label": "Next step:",
+      "done": "Done",
+      "add": "Add a next step",
+      "text": "What needs to happen?",
+      "due": "When?",
+      "save": "Save step",
+      "none": "No next step for this customer."
+    },
+    "lead": {
+      "title": "Current interest",
+      "none": "No open interest.",
+      "open": "Open an interest",
+      "openNew": "Open a new interest",
+      "name": "What do they want?",
+      "value": "Expected value",
+      "expectedCloseLabel": "Expected close date",
+      "expectedClose": "Expected to close: {date}",
+      "qualify": "Qualified",
+      "won": "Won",
+      "lost": "Lost",
+      "lostReason": "Why was it lost?",
+      "confirmLost": "Mark as lost",
+      "closedOn": "Closed {date}",
+      "lostBecause": "Reason: {reason}",
+      "noValue": "No value"
+    },
+    "appointment": {
+      "title": "Appointment request",
+      "none": "No appointment requests for this customer.",
+      "new": "Record a request",
+      "service": "Service",
+      "preferredTime": "Preferred time",
+      "preferredTimeHint": "As the customer said it, e.g. Sunday evening",
+      "requested": "Preferred: {time} · requested by {who} {when}",
+      "agent": "the agent",
+      "staff": "staff",
+      "confirm": "Confirm",
+      "confirmFor": "Appointment date and time",
+      "decline": "Decline",
+      "declineReason": "Reason (optional)",
+      "confirmedFor": "On {date}",
+      "status": {
+        "PENDING": "Waiting for confirmation",
+        "CONFIRMED": "Confirmed",
+        "DECLINED": "Declined",
+        "CANCELLED": "Cancelled"
+      }
+    },
+    "facts": {
+      "title": "What we know",
+      "needLead": "Open an interest first to record what you know.",
+      "empty": "Nothing known yet.",
+      "fromAgent": "✦ From the agent · {date}",
+      "byStaff": "✎ {name} · {date}",
+      "team": "Staff",
+      "choose": "Choose…"
+    },
+    "notes": {
+      "title": "Team notes",
+      "placeholder": "Add a note…",
+      "add": "Add",
+      "empty": "No notes yet.",
+      "formerMember": "Former member",
+      "delete": "Delete",
+      "confirmDelete": "Delete this note?"
+    },
+    "timeline": {
+      "title": "Activity",
+      "agent": "The agent",
+      "system": "System"
+    }
+  },
+  "activity": {
+    "CONTACT_CREATED": "Customer added",
+    "CONTACT_UPDATED": "Customer details updated",
+    "LEAD_OPENED": "New interest opened",
+    "LEAD_STATUS_CHANGED": "Interest is now: {to}",
+    "LEAD_VALUE_CHANGED": "Interest value changed",
+    "LEAD_UPDATED": "Interest title or expected close date changed",
+    "DETAILS_UPDATED": "What we know was updated",
+    "APPOINTMENT_REQUESTED": "Appointment requested",
+    "APPOINTMENT_CONFIRMED": "Appointment confirmed: {when}",
+    "APPOINTMENT_DECLINED": "Appointment declined",
+    "NOTE_ADDED": "Note added",
+    "ASSIGNEE_CHANGED": "Assignee changed",
+    "NEXT_STEP_SET": "Next step set",
+    "NEXT_STEP_DONE": "Next step done",
+    "CONSENT_CHANGED": "{status, select, GRANTED {Agreed to marketing messages} other {Withdrew marketing consent}}"
+  },
+  "appointments": {
+    "title": "Appointment requests",
+    "pending": "Waiting for confirmation ({count})",
+    "upcoming": "Upcoming ({count})",
+    "past": "Past",
+    "nonePending": "No requests waiting.",
+    "noneUpcoming": "No upcoming appointments.",
+    "nonePast": "No past appointments.",
+    "byAgent": "requested via the agent {when}",
+    "byStaff": "recorded by staff {when}",
+    "confirmedBy": "confirmed by {name}",
+    "declinedBy": "declined by {name}",
+    "emptyTitle": "No appointment requests yet",
+    "emptyBody": "When a customer asks for an appointment, through the agent or recorded on their page, the request shows up here for you to confirm or decline."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The link may have changed, or this page is not available for your type of business.",
+    "back": "Back to home"
   }
 }

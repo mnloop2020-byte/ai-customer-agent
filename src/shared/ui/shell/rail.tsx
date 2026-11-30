@@ -14,8 +14,8 @@ type NavItem = { key: "inbox" | "customers" | "appointments" | "knowledge" | "pe
 // Screens arrive in later parts; until then those items lead to the dashboard.
 const PRIMARY: NavItem[] = [
   { key: "inbox", href: "/", icon: Inbox },
-  { key: "customers", href: "/", icon: Users },
-  { key: "appointments", href: "/", icon: CalendarClock },
+  { key: "customers", href: "/customers", icon: Users },
+  { key: "appointments", href: "/appointments", icon: CalendarClock },
   { key: "knowledge", href: "/", icon: BookOpen },
   { key: "performance", href: "/", icon: ChartColumn },
 ];
@@ -23,6 +23,8 @@ const SETTINGS: NavItem = { key: "settings", href: "/settings/members", icon: Se
 
 function isActive(item: NavItem, pathname: string): boolean {
   if (item.key === "settings") return pathname.startsWith("/settings");
+  if (item.key === "customers") return pathname.startsWith("/customers");
+  if (item.key === "appointments") return pathname.startsWith("/appointments");
   return item.key === "inbox" && pathname === "/";
 }
 
@@ -52,7 +54,8 @@ function RailLink({ item, pathname }: { item: NavItem; pathname: string }) {
   );
 }
 
-export function Rail(props: AccountMenuProps) {
+/** showAppointments: only business types with appointment requests (clinics) get the item. */
+export function Rail({ showAppointments, ...props }: AccountMenuProps & { showAppointments: boolean }) {
   const t = useTranslations();
   const pathname = usePathname();
   return (
@@ -63,7 +66,7 @@ export function Rail(props: AccountMenuProps) {
       <span className="mb-3 grid size-7 place-items-center rounded-lg bg-foreground text-sm font-bold text-background" aria-hidden>
         {t("app.name").charAt(0)}
       </span>
-      {PRIMARY.map((item) => (
+      {PRIMARY.filter((item) => item.key !== "appointments" || showAppointments).map((item) => (
         <RailLink key={item.key} item={item} pathname={pathname} />
       ))}
       <div className="flex-1" />

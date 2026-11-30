@@ -86,19 +86,27 @@ model Verification {
 // ──────────────────── Better Auth: organization plugin (= Workspace) ────────────────────
 
 model Organization {
-  id            String   @id
+  id            String            @id
   name          String
-  slug          String   @unique
+  slug          String            @unique
   logo          String?
   metadata      String?
-  country       String   @default("SA")
-  timezone      String   @default("Asia/Riyadh")
-  defaultLocale String   @default("ar")
-  createdAt     DateTime @default(now())
+  country       String            @default("SA")
+  timezone      String            @default("Asia/Riyadh")
+  defaultLocale String            @default("ar")
+  template      WorkspaceTemplate @default(GENERAL) // business type; see src/modules/crm/templates.ts
+  createdAt     DateTime          @default(now())
 
-  members     Member[]
-  invitations Invitation[]
-  auditLogs   AuditLog[]
+  members                   Member[]
+  invitations               Invitation[]
+  auditLogs                 AuditLog[]
+  tenantContacts            Contact[]
+  tenantContactIdentities   ContactIdentity[]
+  tenantLeads               Lead[]
+  tenantAppointmentRequests AppointmentRequest[]
+  tenantContactNotes        ContactNote[]
+  tenantContactConsents     ContactConsent[]
+  tenantContactActivities   ContactActivity[]
 
   @@map("organization")
 }
@@ -113,7 +121,14 @@ model Member {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // CRM rows that point at this member (composite FKs keep them inside one workspace).
+  assignedContacts    Contact[]
+  decidedAppointments AppointmentRequest[]
+  authoredNotes       ContactNote[]
+  recordedConsents    ContactConsent[]
+
   @@unique([organizationId, userId])
+  @@unique([organizationId, id]) // target of composite FKs from CRM tables
   @@index([userId])
   @@map("member")
 }
@@ -138,6 +153,12 @@ model Invitation {
 
 // ───────────────────────────── Our tables ─────────────────────────────
 
+enum WorkspaceTemplate {
+  GENERAL
+  CLINIC
+  REAL_ESTATE
+}
+
 enum ActorType {
   USER
   AI
@@ -160,4 +181,226 @@ model AuditLog {
 
   @@index([workspaceId, createdAt])
   @@map("audit_log")
+}
+
+// ───────────────────────────── CRM (Part 2) ─────────────────────────────
+// Every relation between tenant rows is a composite FK that includes workspaceId,
+// so the database itself refuses links across workspaces.
+
+enum IdentityKind {
+  PHONE
+  EMAIL
+  WEB_VISITOR
+}
+
+enum IdentitySource {
+  MANUAL
+  WHATSAPP
+  WEB_CHAT
+}
+
+enum LeadStatus {
+  NEW
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  CANCELLED
+}
+
+enum RecordSource {
+  MANUAL
+  AGENT
+}
+
+enum ConsentPurpose {
+  MARKETING
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+}
+
+enum ActivityType {
+  CONTACT_CREATED
+  CONTACT_UPDATED
+  LEAD_OPENED
+  LEAD_STATUS_CHANGED
+  LEAD_VALUE_CHANGED
+  LEAD_UPDATED
+  DETAILS_UPDATED
+  APPOINTMENT_REQUESTED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_DECLINED
+  NOTE_ADDED
+  ASSIGNEE_CHANGED
+  NEXT_STEP_SET
+  NEXT_STEP_DONE
+  CONSENT_CHANGED
+}
+
+/// A person the business talks to. One per real person per workspace.
+model Contact {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  displayName      String
+  primaryPhone     String? // E.164
+  email            String?
+  preferredLocale  String?
+  assigneeMemberId String?
+  nextStepText     String?
+  nextStepDueAt    DateTime?
+  lastActivityAt   DateTime  @default(now())
+  searchText       String    @default("") // see src/modules/crm/normalize.ts
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Composite SetNull FKs (here and on AppointmentRequest/ContactNote/ContactConsent) are hand-edited in the
+  // crm_core migration to SET NULL ("<column>") only (PostgreSQL 15+); see CLAUDE.md.
+  assignee  Member?      @relation(fields: [workspaceId, assigneeMemberId], references: [organizationId, id], onDelete: SetNull)
+
+  identities   ContactIdentity[]
+  leads        Lead[]
+  appointments AppointmentRequest[]
+  notes        ContactNote[]
+  consents     ContactConsent[]
+  activities   ContactActivity[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, lastActivityAt])
+  @@index([workspaceId, nextStepDueAt])
+  @@map("contact")
+}
+
+/// A way to reach a contact (phone, email, web visitor id). Unique per workspace.
+model ContactIdentity {
+  id          String         @id @default(cuid())
+  workspaceId String
+  contactId   String
+  kind        IdentityKind
+  value       String // normalized (E.164 / lowercased email)
+  verified    Boolean        @default(false)
+  source      IdentitySource
+  createdAt   DateTime       @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, kind, value])
+  @@index([workspaceId, contactId])
+  @@map("contact_identity")
+}
+
+/// A sales opportunity. At most one open (NEW/QUALIFIED) per contact: partial unique index in the migration.
+model Lead {
+  id              String     @id @default(cuid())
+  workspaceId     String
+  contactId       String
+  status          LeadStatus @default(NEW)
+  title           String
+  valueAmount     Decimal?   @db.Decimal(12, 2)
+  currency        String
+  expectedCloseAt DateTime?
+  lostReason      String?
+  details         Json       @default("{}") // template facts, see src/modules/crm/templates.ts
+  closedAt        DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  workspace    Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact      Contact              @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  appointments AppointmentRequest[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, contactId])
+  @@map("lead")
+}
+
+/// A request for an appointment; staff confirm or decline it (the agent never books by itself).
+model AppointmentRequest {
+  id                String            @id @default(cuid())
+  workspaceId       String
+  contactId         String
+  leadId            String?
+  service           String
+  preferredTimeText String
+  status            AppointmentStatus @default(PENDING)
+  confirmedFor      DateTime?
+  declineReason     String?
+  source            RecordSource
+  decidedByMemberId String?
+  decidedAt         DateTime?
+  createdAt         DateTime          @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  lead      Lead?        @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: SetNull)
+  decidedBy Member?      @relation(fields: [workspaceId, decidedByMemberId], references: [organizationId, id], onDelete: SetNull)
+
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, contactId])
+  @@map("appointment_request")
+}
+
+/// A staff note on a contact.
+model ContactNote {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  contactId      String
+  authorMemberId String?
+  body           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  author    Member?      @relation(fields: [workspaceId, authorMemberId], references: [organizationId, id], onDelete: SetNull)
+
+  @@index([workspaceId, contactId, createdAt])
+  @@map("contact_note")
+}
+
+/// Append-only marketing consent history; the latest row is the current state.
+model ContactConsent {
+  id                 String         @id @default(cuid())
+  workspaceId        String
+  contactId          String
+  purpose            ConsentPurpose @default(MARKETING)
+  status             ConsentStatus
+  source             IdentitySource
+  recordedByMemberId String?
+  createdAt          DateTime       @default(now())
+
+  workspace  Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact    Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+  recordedBy Member?      @relation(fields: [workspaceId, recordedByMemberId], references: [organizationId, id], onDelete: SetNull)
+
+  @@index([workspaceId, contactId, createdAt])
+  @@map("contact_consent")
+}
+
+/// The contact timeline. No personal data in `data` (ids, statuses, field keys only).
+model ContactActivity {
+  id          String       @id @default(cuid())
+  workspaceId String
+  contactId   String
+  type        ActivityType
+  actorType   ActorType
+  actorId     String?
+  data        Json?
+  createdAt   DateTime     @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, contactId, createdAt])
+  @@map("contact_activity")
 }
