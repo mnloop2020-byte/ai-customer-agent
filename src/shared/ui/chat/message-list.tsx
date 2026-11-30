@@ -1,0 +1,79 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
+import type { ChatMessage } from "@/shared/ui/chat/polling";
+import { cn } from "@/shared/ui/cn";
+
+/**
+ * A conversation as bubbles. Bodies are plain text inside <bdi> (never HTML; mixed Arabic/English keeps its
+ * own direction). The viewer's own messages sit on the end side. Each bubble shows its sender and time.
+ * Scrolls to the newest message when one arrives.
+ */
+export function MessageList({
+  messages,
+  own,
+  ownLabel,
+  onRetry,
+  className,
+}: {
+  messages: ChatMessage[];
+  /** Which direction is "mine": INBOUND for the visitor, OUTBOUND for staff. */
+  own: "INBOUND" | "OUTBOUND";
+  /** Shown as the sender of the viewer's own messages when they have no name (e.g. "You"). */
+  ownLabel: string;
+  onRetry: (clientMessageId: string) => void;
+  className?: string;
+}) {
+  const t = useTranslations("chat");
+  const format = useFormatter();
+  const end = useRef<HTMLLIElement>(null);
+  const count = messages.length;
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [count]);
+
+  return (
+    <ol className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
+      {messages.map((m) => {
+        const mine = m.pending || m.failed || m.direction === own;
+        const sender = mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
+        return (
+          <li key={m.id} className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
+            <div
+              className={cn(
+                "rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
+                mine ? "bg-primary text-primary-foreground" : "bg-black/5 text-foreground",
+                m.pending && "opacity-70",
+                m.failed && "bg-destructive/10 text-destructive",
+              )}
+            >
+              <bdi>{m.body}</bdi>
+            </div>
+            <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+              {sender && <bdi>{sender}</bdi>}
+              {m.pending ? (
+                <span>{t("sending")}</span>
+              ) : m.failed ? (
+                <>
+                  <span className="text-destructive">{t("failed")}</span>
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() => m.clientMessageId && onRetry(m.clientMessageId)}
+                  >
+                    {t("retry")}
+                  </button>
+                </>
+              ) : (
+                <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
+              )}
+            </div>
+          </li>
+        );
+      })}
+      <li ref={end} aria-hidden />
+    </ol>
+  );
+}

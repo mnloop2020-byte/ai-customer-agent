@@ -47,6 +47,11 @@ describe("proxy", () => {
     },
   );
 
+  test("public chat pages are never cached; other pages keep the default", () => {
+    expect(proxy(request("/chat/clinic")).headers.get("Cache-Control")).toBe("private, no-store");
+    expect(proxy(request("/sign-in")).headers.get("Cache-Control")).toBeNull();
+  });
+
   test("other API routes are not redirected (handlers answer 401 themselves)", () => {
     expect(proxy(request("/api/anything")).headers.get("location")).toBeNull();
   });

@@ -1,4 +1,10 @@
-import { postVisitorMessage, resolvePublicChat, visitorCookieName, visitorMessages } from "@/modules/messaging/visitor";
+import {
+  postVisitorMessage,
+  resolvePublicChat,
+  visitorCookieName,
+  visitorMessages,
+  visitorSetCookie,
+} from "@/modules/messaging/visitor";
 import { AppError } from "@/shared/errors/app-error";
 import { readJsonBody } from "@/shared/http/read-json";
 import { afterParam, errorResponse, jsonNoStore, readCookie } from "@/shared/http/responses";
@@ -13,13 +19,16 @@ async function visitorScope(params: Params["params"]) {
   return scope;
 }
 
-/** The visitor's messages after ?after=N (polling). */
+/** The visitor's messages after ?after=N (polling). Refreshes the visitor cookie. */
 export async function GET(request: Request, { params }: Params): Promise<Response> {
   try {
     const scope = await visitorScope(params);
     const after = afterParam(request);
     const token = readCookie(request, visitorCookieName(scope.workspaceId)) ?? "";
-    return jsonNoStore(await visitorMessages(scope, token, after));
+    const response = jsonNoStore(await visitorMessages(scope, token, after));
+    // Re-send the (valid) cookie so an active visitor's 90 days start again; the page itself cannot set cookies.
+    response.headers.append("Set-Cookie", visitorSetCookie(scope.workspaceId, token));
+    return response;
   } catch (error) {
     return errorResponse(error);
   }

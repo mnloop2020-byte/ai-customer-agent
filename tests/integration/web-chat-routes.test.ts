@@ -99,9 +99,12 @@ describe("public web chat routes", () => {
     const json = await read.json();
     expect(json.lastSeq).toBe(2);
     expect(json.messages.map((m: { seq: number }) => m.seq)).toEqual([2]);
+    // Each successful read re-sends the cookie, so an active visitor's 90 days start again.
+    expect(read.headers.get("set-cookie")).toMatch(new RegExp(`^${cookie}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax$`));
 
     const noCookie = await visitorGet(get(`${url}?after=0`), params({ slug: ws.slug }));
     expect(noCookie.status).toBe(404);
+    expect(noCookie.headers.get("set-cookie")).toBeNull();
     expectNoStore(noCookie);
 
     for (const bad of ["-1", "abc", "1.5", ""]) {

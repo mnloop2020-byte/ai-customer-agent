@@ -41,7 +41,10 @@ export function proxy(request: NextRequest): NextResponse {
     return withSecurityHeaders(NextResponse.redirect(signIn));
   }
 
-  return withSecurityHeaders(NextResponse.next());
+  const response = withSecurityHeaders(NextResponse.next());
+  // The public chat page shows one visitor's messages: no browser, proxy or CDN may keep a copy.
+  if (pathname.startsWith("/chat/")) response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 export const config = {
