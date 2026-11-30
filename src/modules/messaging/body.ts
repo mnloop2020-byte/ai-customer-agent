@@ -1,0 +1,19 @@
+import { z } from "zod";
+
+// Control characters (C0, DEL, C1) except "\n", and the bidi embedding/override/isolate controls
+// (U+202A–U+202E, U+2066–U+2069) that can flip how surrounding text is shown. ZWJ/ZWNJ (U+200D/U+200C)
+// are kept: Arabic and Persian spelling and emoji rely on them.
+const UNSAFE_CHARS = /(?!\n)\p{Cc}|[‪-‮⁦-⁩]/gu;
+
+function cleaned(min: number, max: number) {
+  return z
+    .string()
+    .transform((s) => s.replace(UNSAFE_CHARS, "").trim())
+    .pipe(z.string().min(min).max(max));
+}
+
+/** A chat message as typed, minus unsafe characters: 1–2000 characters after cleaning. HTML is kept as text. */
+export const messageBody: z.ZodType<string, unknown> = cleaned(1, 2000);
+
+/** The name a web visitor gives: same cleaning, 1–60 characters. */
+export const visitorName: z.ZodType<string, unknown> = cleaned(1, 60);
