@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import type { LeadStatus } from "@/generated/prisma/client";
 import { archiveKnowledgeItem, createKnowledgeItem, listKnowledgeItems, updateKnowledgeItem } from "@/modules/agent/knowledge";
 import { countAttention, inboxChanges, listInbox } from "@/modules/inbox/list";
+import { createQuickReply, deleteQuickReply, listQuickReplies, updateQuickReply } from "@/modules/inbox/quick-replies";
 import { markConversationRead } from "@/modules/inbox/read-state";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listActivity } from "@/modules/crm/activity";
@@ -227,6 +228,16 @@ describe("CRM cross-workspace isolation", () => {
     await expectNotFound(markConversationRead(b.headers, conversationId, 1));
     expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ lastReadSeq: 0, unreadCount: 1 });
     expect((await listInbox(a.headers, {})).items.map((i) => i.conversationId)).toEqual([conversationId]);
+  });
+
+  test("workspace B cannot list, edit or delete A's saved replies (NOT_FOUND / empty)", async () => {
+    const a = await clinic("a");
+    const b = await clinic("b");
+    const reply = await createQuickReply(a.headers, { title: "ترحيب", body: "أهلاً" });
+    expect(await listQuickReplies(b.headers)).toEqual([]);
+    await expectNotFound(updateQuickReply(b.headers, reply.id, { title: "x", body: "y" }));
+    await expectNotFound(deleteQuickReply(b.headers, reply.id));
+    expect(await listQuickReplies(a.headers)).toEqual([expect.objectContaining({ id: reply.id, body: "أهلاً" })]);
   });
 
   test("the consent log is append-only: scopedDb refuses to update or delete its rows", async () => {

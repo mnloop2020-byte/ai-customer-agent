@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { DEMO_CUSTOMERS, DEMO_WEB_VISITORS, SEED_ACCOUNTS, SEED_PASSWORD, seedDevelopment } from "@/modules/dev/seed";
+import { listQuickReplies } from "@/modules/inbox/quick-replies";
 import { getAgentSettings } from "@/modules/agent/settings";
 import { listKnowledgeItems } from "@/modules/agent/knowledge";
 import { listOpenUnanswered } from "@/modules/agent/unanswered";
@@ -130,6 +131,15 @@ describe("seedDevelopment", () => {
     // The office gets no catalog.
     const office = await signIn(SEED_ACCOUNTS.realEstateOwner, SEED_PASSWORD);
     expect(await listKnowledgeItems(office)).toEqual([]);
+  });
+
+  test("seed: the clinic has 3 saved replies; running the seed twice keeps 3", async () => {
+    await seedDevelopment();
+    await seedDevelopment();
+    const clinic = await signIn(SEED_ACCOUNTS.clinicOwner, SEED_PASSWORD);
+    expect(await listQuickReplies(clinic)).toHaveLength(3);
+    const office = await signIn(SEED_ACCOUNTS.realEstateOwner, SEED_PASSWORD);
+    expect(await listQuickReplies(office)).toEqual([]);
   });
 
   test("runs from the command line on an empty database (after() is unavailable outside a request)", async () => {
