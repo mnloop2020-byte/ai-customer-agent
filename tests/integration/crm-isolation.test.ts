@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import type { LeadStatus } from "@/generated/prisma/client";
 import { archiveKnowledgeItem, createKnowledgeItem, listKnowledgeItems, updateKnowledgeItem } from "@/modules/agent/knowledge";
+import { countAttention, inboxChanges, listInbox } from "@/modules/inbox/list";
+import { markConversationRead } from "@/modules/inbox/read-state";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listActivity } from "@/modules/crm/activity";
 import {
@@ -205,6 +207,26 @@ describe("CRM cross-workspace isolation", () => {
     expect(await prisma.knowledgeItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({ title: "parking", status: "ACTIVE" });
     expect(await prisma.knowledgeItem.count({ where: { workspaceId: b.ctx.workspaceId } })).toBe(0);
     expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ needsHuman: true, agentPaused: true });
+  });
+
+  test("inbox: workspace B lists/changes/counts none of A's conversations and cannot mark them read (NOT_FOUND)", async () => {
+    const a = await clinic("a");
+    const b = await clinic("b");
+    const conversationId = await scopedDb(a.ctx).$transaction(async (tx) => {
+      const { conversationId } = await openConversationInTx(tx, { contactId: a.contactId, channel: "WEB_CHAT" });
+      await appendMessageInTx(tx, conversationId, { direction: "INBOUND", senderType: "CONTACT", body: "hi", status: "RECEIVED" });
+      return conversationId;
+    });
+
+    const page = await listInbox(b.headers, {});
+    expect(page.items).toEqual([]);
+    expect(page.counts).toEqual({ all: 0, unread: 0, needsHuman: 0, attention: 0 });
+    expect((await inboxChanges(b.headers, { since: new Date(0).toISOString() })).items).toEqual([]);
+    expect(await countAttention(b.headers)).toBe(0);
+    expect((await listInbox(b.headers, { q: "Customer a" })).items).toEqual([]);
+    await expectNotFound(markConversationRead(b.headers, conversationId, 1));
+    expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ lastReadSeq: 0, unreadCount: 1 });
+    expect((await listInbox(a.headers, {})).items.map((i) => i.conversationId)).toEqual([conversationId]);
   });
 
   test("the consent log is append-only: scopedDb refuses to update or delete its rows", async () => {

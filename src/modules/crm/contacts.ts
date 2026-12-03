@@ -150,7 +150,7 @@ async function workspaceSettings(ctx: WorkspaceContext) {
 }
 
 /** A Web Chat visitor not yet identified by phone or email. */
-function isWebVisitor(identityKinds: IdentityKind[]): boolean {
+export function isWebVisitor(identityKinds: IdentityKind[]): boolean {
   return identityKinds.includes("WEB_VISITOR") && !identityKinds.includes("PHONE") && !identityKinds.includes("EMAIL");
 }
 
@@ -391,7 +391,8 @@ function leadStatusWhere(status: LeadStatus): Prisma.ContactWhereInput {
  * Search words → conditions on the folded searchText. A query that is only a phone number matches its digits.
  * Only the first SEARCH_MAX_CHARS characters and SEARCH_MAX_WORDS words count (q comes from the URL).
  */
-function searchWhere(q: string | undefined): Prisma.ContactWhereInput[] {
+/** Search conditions on a contact (name or phone), shared by the customers list and the inbox. */
+export function searchWhere(q: string | undefined): Prisma.ContactWhereInput[] {
   const folded = normalizeQuery(typeof q === "string" ? q.slice(0, SEARCH_MAX_CHARS) : "");
   if (!folded) return [];
   if (/^[\d\s+\-().]+$/.test(folded)) {
