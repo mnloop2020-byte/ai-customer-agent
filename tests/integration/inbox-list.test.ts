@@ -213,4 +213,21 @@ describe("inbox routes", () => {
     const count = await attentionGet(new Request(`${ORIGIN}/api/inbox/attention`, { headers: w.headers }));
     expect(await count.json()).toEqual({ count: 1 });
   });
+
+  test("without since it returns a page (the list's first load and 'more'); bad cursor → 422", async () => {
+    const w = await workspace();
+    await conversation(w, "سارة");
+    await conversation(w, "ريم");
+
+    const first = await inboxGet(new Request(`${ORIGIN}/api/inbox?f=all`, { headers: w.headers }));
+    expect(first.status).toBe(200);
+    const body = await first.json();
+    expect(body.items.map((i: { contactName: string }) => i.contactName)).toEqual(["ريم", "سارة"]);
+    expect(body).toMatchObject({ nextCursor: null, counts: { all: 2 } });
+    expect(typeof body.syncedAt).toBe("string");
+
+    const filtered = await (await inboxGet(new Request(`${ORIGIN}/api/inbox?q=${encodeURIComponent("سارة")}`, { headers: w.headers }))).json();
+    expect(filtered.items.map((i: { contactName: string }) => i.contactName)).toEqual(["سارة"]);
+    expect((await inboxGet(new Request(`${ORIGIN}/api/inbox?cursor=${"x".repeat(65)}`, { headers: w.headers }))).status).toBe(422);
+  });
 });

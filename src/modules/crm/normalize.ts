@@ -1,18 +1,12 @@
 import { parsePhoneNumberFromString as parseWithMetadata, type CountryCode } from "libphonenumber-js/core";
 import metadata from "libphonenumber-js/min/metadata";
 import { z } from "zod";
+import { asciiDigits, foldText as fold } from "@/modules/crm/fold";
 
 // The default "libphonenumber-js" entry loses its bundled metadata under tsx's CommonJS loader (db:seed);
 // passing the metadata explicitly works everywhere (tests/unit/normalize-runtime.test.ts).
 function parsePhoneNumberFromString(text: string, defaultCountry?: CountryCode) {
   return defaultCountry ? parseWithMetadata(text, defaultCountry, metadata) : parseWithMetadata(text, metadata);
-}
-
-/** Arabic-Indic (٠-٩) and Extended/Persian (۰-۹) digits → ASCII, so "٠٥٥…" is the same number as "055…". */
-function asciiDigits(value: string): string {
-  return value
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 }
 
 /**
@@ -43,19 +37,6 @@ const emailSchema = z.email();
 export function normalizeEmail(raw: string): string | null {
   const value = raw.trim().toLowerCase();
   return emailSchema.safeParse(value).success ? value : null;
-}
-
-/** Folds text for matching: lowercase, ASCII digits, no Arabic diacritics or tatweel, unified alef/ta marbuta/ya, single spaces. */
-function fold(value: string): string {
-  return asciiDigits(value)
-    .toLowerCase()
-    .replace(/[ً-ْٰ]/g, "") // tashkeel
-    .replace(/ـ/g, "") // tatweel (stretching only)
-    .replace(/[آأإٱ]/g, "ا") // آ أ إ ٱ → ا
-    .replace(/ة/g, "ه") // ة → ه
-    .replace(/ى/g, "ي") // ى → ي
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** International digits plus the local (national) digits, so "9665…" and "055…" both match. */
