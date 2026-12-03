@@ -366,7 +366,9 @@
     "placeholder": "اكتب رسالتك…",
     "send": "إرسال",
     "agent": "الـ Agent",
-    "sources": "من: {titles}"
+    "sources": "من: {titles}",
+    "today": "اليوم",
+    "yesterday": "أمس"
   },
   "webChat": {
     "readBy": "رسائلك يقرؤها فريق {name}",

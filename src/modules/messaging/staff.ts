@@ -124,6 +124,42 @@ export async function getContactConversation(
   };
 }
 
+/**
+ * A conversation by its id with its latest 100 messages (oldest first): the inbox's open pane. Reads never
+ * mark anything read — a server render or a link prefetch is not a person seeing it (inbox/read-state.ts).
+ */
+export async function getConversationForStaff(
+  headers: Headers,
+  conversationId: string,
+): Promise<{
+  conversationId: string;
+  contactId: string;
+  channel: ConversationChannel;
+  messages: StaffMessageView[];
+  lastSeq: number;
+  agent: AgentState;
+}> {
+  requireId(conversationId);
+  const ctx = await requireWorkspaceContext(headers);
+  const db = scopedDb(ctx);
+  const conversation = await db.conversation.findFirst({
+    where: { id: conversationId },
+    select: { id: true, contactId: true, channel: true, lastSeq: true, ...AGENT_STATE_SELECT },
+  });
+  if (!conversation) throw new AppError("NOT_FOUND");
+
+  const after = Math.max(conversation.lastSeq - LATEST_TAKE, 0);
+  const page = await messagesAfter(db, conversation.id, after, LATEST_TAKE);
+  return {
+    conversationId: conversation.id,
+    contactId: conversation.contactId,
+    channel: conversation.channel,
+    messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
+    lastSeq: page.lastSeq,
+    agent: agentStateOf(conversation),
+  };
+}
+
 /** Messages after `after` and the agent flags (the staff screen's polling). */
 export async function staffMessagesAfter(
   headers: Headers,

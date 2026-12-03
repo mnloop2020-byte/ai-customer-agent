@@ -366,7 +366,9 @@
     "placeholder": "Type your message…",
     "send": "Send",
     "agent": "AI agent",
-    "sources": "From: {titles}"
+    "sources": "From: {titles}",
+    "today": "Today",
+    "yesterday": "Yesterday"
   },
   "webChat": {
     "readBy": "Your messages are read by the {name} team",
