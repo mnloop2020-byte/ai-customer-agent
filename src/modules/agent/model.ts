@@ -90,7 +90,9 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
           response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: AGENT_REPLY_JSON_SCHEMA } },
           provider: { require_parameters: true }, // route only to providers that honour the JSON schema
           temperature: 0.2,
-          max_tokens: 600,
+          // A cap, not a cost: reasoning models (e.g. free Nemotron) spent 280–490 tokens thinking before the JSON
+          // reply, so 600 cut some replies off (invalid_json). Non-reasoning models write ~100–200 tokens.
+          max_tokens: 1500,
         }),
         signal: controller.signal,
       });
