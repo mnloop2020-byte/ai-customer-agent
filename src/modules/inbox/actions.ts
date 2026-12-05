@@ -15,8 +15,12 @@ const refreshQuickReplies = () => {
 };
 
 /** Called by a visible conversation pane with the highest seq it showed. Nothing to revalidate: screens poll. */
-export async function markConversationReadAction(conversationId: string, seq: number): Promise<ActionValueResult<{ unreadCount: number }>> {
-  return runAction(async () => markConversationRead(await headers(), conversationId, seq));
+export async function markConversationReadAction(
+  conversationId: string,
+  seq: number,
+  attended: boolean,
+): Promise<ActionValueResult<{ unreadCount: number }>> {
+  return runAction(async () => markConversationRead(await headers(), conversationId, seq, { attended: attended === true }));
 }
 
 export async function createQuickReplyAction(input: { title: string; body: string }): Promise<ActionValueResult<QuickReplyView>> {

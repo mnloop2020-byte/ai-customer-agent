@@ -200,7 +200,7 @@ describe("considerAlert", () => {
     const second = await post(b.scope, v.token);
     expect(await consider(second.messageId)).toBe("already_pending");
 
-    await markConversationRead(b.staff, v.conversationId, second.seq);
+    await markConversationRead(b.staff, v.conversationId, second.seq, { attended: true });
     expect(await pendingOf(v.conversationId)).toBeNull();
     const third = await post(b.scope, v.token);
     expect(await consider(third.messageId)).toBe("sent");
@@ -214,13 +214,28 @@ describe("considerAlert", () => {
     expect(await pendingOf(v.conversationId)).toBeNull();
   });
 
+  test("a read from an unattended pane (screen left open, nobody at it) keeps the pending mark: one alert, not one per message", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    const consider = (id: string) => considerAlert({ workspaceId: b.workspaceId, triggerMessageId: id }, { push: fakePush() });
+    expect(await consider(v.messageId)).toBe("sent");
+    await markConversationRead(b.staff, v.conversationId, v.seq, { attended: false });
+    expect(await pendingOf(v.conversationId)).toBeInstanceOf(Date);
+    const second = await post(b.scope, v.token);
+    expect(await consider(second.messageId)).toBe("already_pending");
+    await markConversationRead(b.staff, v.conversationId, second.seq); // no flag: not attended
+    expect(await pendingOf(v.conversationId)).toBeInstanceOf(Date);
+    // Unread state (Part 4a) still follows the screen.
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: v.conversationId } })).unreadCount).toBe(0);
+  });
+
   test("a read that does not move lastReadSeq keeps the pending mark", async () => {
     const b = await business();
     const v = await visitor(b.scope);
-    await markConversationRead(b.staff, v.conversationId, v.seq);
+    await markConversationRead(b.staff, v.conversationId, v.seq, { attended: true });
     const second = await post(b.scope, v.token);
     expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: second.messageId }, { push: fakePush() })).toBe("sent");
-    await markConversationRead(b.staff, v.conversationId, v.seq); // the same seq again: nobody saw the new message
+    await markConversationRead(b.staff, v.conversationId, v.seq, { attended: true }); // the same seq again: nobody saw the new message
     expect(await pendingOf(v.conversationId)).toBeInstanceOf(Date);
   });
 

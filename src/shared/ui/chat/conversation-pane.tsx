@@ -52,7 +52,7 @@ async function sendViaAction(conversationId: string, msg: { clientMessageId: str
  * Marks the conversation read up to the highest message shown, only while the tab is visible (a person can
  * see it), debounced. Never from the server: a render or a link prefetch is not someone reading.
  */
-function useMarkRead(conversationId: string, maxShownSeq: number) {
+function useMarkRead(conversationId: string, maxShownSeq: number, attended: { current: () => boolean }) {
   const marked = useRef(0);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -61,7 +61,8 @@ function useMarkRead(conversationId: string, maxShownSeq: number) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         marked.current = maxShownSeq;
-        void markConversationReadAction(conversationId, maxShownSeq);
+        // Attended (a person is at the pane) also clears a pending alert; an idle screen only marks read.
+        void markConversationReadAction(conversationId, maxShownSeq, attended.current());
       }, READ_DEBOUNCE_MS);
     };
     attempt();
@@ -70,7 +71,7 @@ function useMarkRead(conversationId: string, maxShownSeq: number) {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", attempt);
     };
-  }, [conversationId, maxShownSeq]);
+  }, [conversationId, maxShownSeq, attended]);
 }
 
 /**
@@ -107,7 +108,7 @@ export function ConversationPane({
   const canReply = channel === "WEB_CHAT" && !unavailable;
   const controls: ComposerControls = { draft, setDraft, disabled: !canReply };
   const maxShownSeq = messages.reduce((max, m) => (m.pending || m.failed ? max : Math.max(max, m.seq)), 0);
-  useMarkRead(conversationId, maxShownSeq);
+  useMarkRead(conversationId, maxShownSeq, attended);
 
   function resumeAgent() {
     resume.run(
