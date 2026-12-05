@@ -42,7 +42,8 @@ export function InboxRow({ item, href, open, now }: { item: InboxItem; href: str
         )}
       >
         <CustomerAvatar id={item.contactId} name={item.contactName} className="size-11 text-sm" />
-        <div className="grid min-w-0 flex-1 gap-1">
+        {/* minmax(0, 1fr): an auto column would grow to the full nowrap preview and push the row past the list. */}
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
           <div className="flex items-baseline gap-2">
             <span className={cn("min-w-0 flex-1 truncate text-[15px]", unread > 0 ? "font-semibold" : "font-medium")}>
               <bdi>{item.contactName}</bdi>
