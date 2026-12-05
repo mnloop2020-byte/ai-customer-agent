@@ -63,4 +63,35 @@ describe("parseEnv", () => {
     expect(message).toMatch(/OPENROUTER_MODEL/);
     expect(message).not.toContain("sk-or-secret-value");
   });
+
+  describe("env: VAPID keys all-or-none", () => {
+    const vapid = { VAPID_PUBLIC_KEY: "BPublicKey-value", VAPID_PRIVATE_KEY: "private-secret-value", VAPID_SUBJECT: "mailto:ops@example.com" };
+
+    test("none set (or empty) is valid: Push is simply unavailable", () => {
+      const e = parseEnv({ ...valid, VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_KEY: "", VAPID_SUBJECT: "" });
+      expect([e.VAPID_PUBLIC_KEY, e.VAPID_PRIVATE_KEY, e.VAPID_SUBJECT]).toEqual([undefined, undefined, undefined]);
+    });
+
+    test("all three set are read; the subject may be mailto: or https:", () => {
+      expect(parseEnv({ ...valid, ...vapid }).VAPID_SUBJECT).toBe("mailto:ops@example.com");
+      expect(parseEnv({ ...valid, ...vapid, VAPID_SUBJECT: "https://example.com" }).VAPID_SUBJECT).toBe("https://example.com");
+    });
+
+    test("one or two set → rejected, naming the missing keys, never the values", () => {
+      let message = "";
+      try {
+        parseEnv({ ...valid, VAPID_PRIVATE_KEY: vapid.VAPID_PRIVATE_KEY });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/VAPID_PUBLIC_KEY/);
+      expect(message).toMatch(/VAPID_SUBJECT/);
+      expect(message).not.toContain("private-secret-value");
+      expect(() => parseEnv({ ...valid, ...vapid, VAPID_SUBJECT: "" })).toThrow(/VAPID_SUBJECT/);
+    });
+
+    test("a subject that is neither mailto: nor https: is rejected", () => {
+      expect(() => parseEnv({ ...valid, ...vapid, VAPID_SUBJECT: "http://example.com" })).toThrow(/VAPID_SUBJECT/);
+    });
+  });
 });

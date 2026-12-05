@@ -174,3 +174,9 @@ export async function countAttention(headers: Headers): Promise<number> {
   const ctx = await requireWorkspaceContext(headers);
   return scopedDb(ctx).conversation.count({ where: ATTENTION_WHERE });
 }
+
+/** Conversations whose alert was sent and nobody has engaged yet (Part 4b): a rise plays the in-app sound. */
+export async function countPendingAlerts(headers: Headers): Promise<number> {
+  const ctx = await requireWorkspaceContext(headers);
+  return scopedDb(ctx).conversation.count({ where: { alertPendingSince: { not: null } } });
+}

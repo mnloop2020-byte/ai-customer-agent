@@ -98,23 +98,25 @@ model Organization {
   webChatEnabled Boolean           @default(false) // public /chat/<slug> page; only the owner toggles it (not a Better Auth field)
   createdAt      DateTime          @default(now())
 
-  members                   Member[]
-  invitations               Invitation[]
-  auditLogs                 AuditLog[]
-  tenantContacts            Contact[]
-  tenantContactIdentities   ContactIdentity[]
-  tenantLeads               Lead[]
-  tenantAppointmentRequests AppointmentRequest[]
-  tenantContactNotes        ContactNote[]
-  tenantContactConsents     ContactConsent[]
-  tenantContactActivities   ContactActivity[]
-  tenantConversations       Conversation[]
-  tenantMessages            Message[]
-  tenantAgentSettings       AgentSettings?
-  tenantKnowledgeItems      KnowledgeItem[]
-  tenantUnansweredQuestions UnansweredQuestion[]
-  tenantAgentRuns           AgentRun[]
-  tenantQuickReplies        QuickReply[]
+  members                    Member[]
+  invitations                Invitation[]
+  auditLogs                  AuditLog[]
+  tenantContacts             Contact[]
+  tenantContactIdentities    ContactIdentity[]
+  tenantLeads                Lead[]
+  tenantAppointmentRequests  AppointmentRequest[]
+  tenantContactNotes         ContactNote[]
+  tenantContactConsents      ContactConsent[]
+  tenantContactActivities    ContactActivity[]
+  tenantConversations        Conversation[]
+  tenantMessages             Message[]
+  tenantAgentSettings        AgentSettings?
+  tenantKnowledgeItems       KnowledgeItem[]
+  tenantUnansweredQuestions  UnansweredQuestion[]
+  tenantAgentRuns            AgentRun[]
+  tenantQuickReplies         QuickReply[]
+  tenantNotificationSettings NotificationSettings[]
+  tenantPushSubscriptions    PushSubscription[]
 
   @@map("organization")
 }
@@ -134,6 +136,10 @@ model Member {
   decidedAppointments AppointmentRequest[]
   authoredNotes       ContactNote[]
   recordedConsents    ContactConsent[]
+
+  // Their own alert settings and Push devices (Part 4b); deleted with the membership (cascade).
+  memberNotificationSettings NotificationSettings[]
+  memberPushSubscriptions    PushSubscription[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id]) // target of composite FKs from CRM tables
@@ -446,22 +452,23 @@ enum MessageStatus {
 
 /// One long-running thread per customer and channel (like WhatsApp), not tickets.
 model Conversation {
-  id               String              @id @default(cuid())
-  workspaceId      String
-  contactId        String
-  channel          ConversationChannel
-  lastSeq          Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
-  awaitingReply    Boolean             @default(false) // last message is inbound; kept in the same locked transaction
-  lastMessageAt    DateTime            @default(now())
-  lastInboundAt    DateTime?
-  lastOutboundAt   DateTime?
-  needsHuman       Boolean             @default(false) // a person must look at this conversation (Part 5a)
-  needsHumanReason NeedsHumanReason?
-  agentPaused      Boolean             @default(false) // the agent stays silent here until staff resume it
-  lastReadSeq      Int                 @default(0) // the team has read every message up to this seq (Part 4a)
-  unreadCount      Int                 @default(0) // INBOUND messages with seq > lastReadSeq; kept under the row lock
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
+  id                String              @id @default(cuid())
+  workspaceId       String
+  contactId         String
+  channel           ConversationChannel
+  lastSeq           Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
+  awaitingReply     Boolean             @default(false) // last message is inbound; kept in the same locked transaction
+  lastMessageAt     DateTime            @default(now())
+  lastInboundAt     DateTime?
+  lastOutboundAt    DateTime?
+  needsHuman        Boolean             @default(false) // a person must look at this conversation (Part 5a)
+  needsHumanReason  NeedsHumanReason?
+  agentPaused       Boolean             @default(false) // the agent stays silent here until staff resume it
+  lastReadSeq       Int                 @default(0) // the team has read every message up to this seq (Part 4a)
+  unreadCount       Int                 @default(0) // INBOUND messages with seq > lastReadSeq; kept under the row lock
+  alertPendingSince DateTime? // an alert was sent and the team has not engaged yet: dedupe mark (Part 4b, notifications/consider.ts)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
 
   workspace           Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact             Contact              @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
@@ -640,4 +647,48 @@ model QuickReply {
   @@unique([workspaceId, id])
   @@index([workspaceId])
   @@map("quick_reply")
+}
+
+// ---------- Notifications (Part 4b) ----------
+
+enum OutsideHoursStyle {
+  SILENT // Push outside opening hours is listed without sound or vibration (default)
+  VIBRATE // a normal alert with two vibrations
+}
+
+/// Per member per workspace; created lazily. Missing row = defaults (email on for owners, off for staff; SILENT).
+model NotificationSettings {
+  id           String            @id @default(cuid())
+  workspaceId  String
+  memberId     String
+  emailEnabled Boolean
+  outsideHours OutsideHoursStyle @default(SILENT)
+  updatedAt    DateTime          @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  member    Member       @relation(fields: [workspaceId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, memberId])
+  @@unique([workspaceId, id])
+  @@map("notification_settings")
+}
+
+/// A browser Push subscription of one member in one workspace. endpoint/p256dh/auth are secrets: never logged.
+model PushSubscription {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  memberId      String
+  endpoint      String // https URL of a known push service (notifications/endpoint.ts), ≤ 1024 chars
+  p256dh        String
+  auth          String
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  member    Member       @relation(fields: [workspaceId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, endpoint])
+  @@unique([workspaceId, id])
+  @@index([workspaceId, memberId])
+  @@map("push_subscription")
 }

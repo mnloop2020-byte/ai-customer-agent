@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { GET as attentionGet } from "@/app/api/inbox/attention/route";
 import { GET as inboxGet } from "@/app/api/inbox/route";
 import { createContact } from "@/modules/crm/contacts";
-import { countAttention, inboxChanges, listInbox } from "@/modules/inbox/list";
+import { countAttention, countPendingAlerts, inboxChanges, listInbox } from "@/modules/inbox/list";
 import { markConversationRead } from "@/modules/inbox/read-state";
 import { appendMessageInTx, openConversationInTx, type NewMessage } from "@/modules/messaging/conversations";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
@@ -206,6 +206,22 @@ describe("countAttention", () => {
   });
 });
 
+describe("countPendingAlerts", () => {
+  test("countPendingAlerts counts only conversations with a pending alert, in this workspace", async () => {
+    const w = await workspace();
+    const other = await workspace("b");
+    const alerted = await conversation(w, "سارة");
+    await conversation(w, "ريم"); // needs attention, but no alert was sent
+    const elsewhere = await conversation(other, "خالد");
+    expect(await countPendingAlerts(w.headers)).toBe(0);
+
+    await prisma.conversation.update({ where: { id: alerted }, data: { alertPendingSince: new Date() } });
+    await prisma.conversation.update({ where: { id: elsewhere }, data: { alertPendingSince: new Date() } });
+    expect(await countPendingAlerts(w.headers)).toBe(1);
+    expect(await countAttention(w.headers)).toBe(2); // the attention count is unchanged
+  });
+});
+
 describe("inbox routes", () => {
   const ORIGIN = "http://localhost:3000";
 
@@ -226,7 +242,7 @@ describe("inbox routes", () => {
     expect((await inboxGet(new Request(`${ORIGIN}/api/inbox?since=${since}&f=bogus`, { headers: w.headers }))).status).toBe(422);
 
     const count = await attentionGet(new Request(`${ORIGIN}/api/inbox/attention`, { headers: w.headers }));
-    expect(await count.json()).toEqual({ count: 1 });
+    expect(await count.json()).toEqual({ count: 1, alerts: 0 });
   });
 
   test("without since it returns a page (the list's first load and 'more'); bad cursor → 422", async () => {

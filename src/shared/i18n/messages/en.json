@@ -142,6 +142,13 @@
       "subject": "Join {workspaceName}",
       "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
       "action": "Accept invitation"
+    },
+    "alert": {
+      "subject": "{workspaceName}: {reasonText}",
+      "intro": "{contactName}: {reasonText}.",
+      "action": "Open conversation",
+      "footer": "You get this email because email alerts are on for you in {workspaceName}.",
+      "settings": "Notification settings"
     }
   },
   "templates": {
@@ -437,7 +444,8 @@
     "members": "Members",
     "webChat": "Website chat",
     "agent": "AI agent",
-    "quickReplies": "Saved replies"
+    "quickReplies": "Saved replies",
+    "notifications": "Notifications"
   },
   "webChatSettings": {
     "title": "Website chat",
@@ -591,5 +599,59 @@
     "delete": "Delete",
     "confirmDelete": "Delete this reply for good?",
     "deleted": "Reply deleted."
+  },
+  "notifications": {
+    "body": "{name}: {reason}",
+    "reasons": {
+      "AGENT_UNKNOWN": "a question the agent couldn't answer",
+      "CUSTOMER_REQUEST": "asked to talk to a person",
+      "MEDICAL": "a medical question that needs a professional",
+      "AGENT_ERROR": "the agent couldn't reply",
+      "AWAITING_REPLY": "a new message is waiting for a reply"
+    },
+    "test": "This is a test alert: notifications work on this device.",
+    "open": {
+      "switching": "Opening the conversation…",
+      "failed": "Couldn't open the conversation. Refresh and try again."
+    }
+  },
+  "notificationSettings": {
+    "title": "Notifications",
+    "subtitle": "When a customer needs you — an agent handoff or a message only a person will answer — you get one alert per conversation until someone on the team opens it.",
+    "device": {
+      "title": "This device",
+      "label": "Push notifications on this device",
+      "on": "On: alerts reach you here even when the app is closed.",
+      "off": "Off on this device.",
+      "test": "Send test",
+      "testSent": "Test sent. If it doesn't arrive within seconds, check this device's notification settings.",
+      "testGone": "This device is no longer subscribed. Turn notifications on again.",
+      "enabled": "Notifications are on for this device.",
+      "disabled": "Notifications are off for this device.",
+      "notAvailable": "Push notifications aren't available in this app yet (their keys aren't set on the server). Email and the in-app sound still work.",
+      "unsupported": "This browser doesn't support push notifications.",
+      "iosHint": "On iPhone and iPad: add the app to your Home Screen first (Share → “Add to Home Screen”), open it from there, then turn notifications on.",
+      "blocked": "Notifications are blocked for this site in your browser settings. Allow them in the site settings and try again.",
+      "loading": "Checking this device…"
+    },
+    "email": {
+      "title": "Email",
+      "label": "Email alerts",
+      "to": "Sent to {email}",
+      "saved": "Saved."
+    },
+    "hours": {
+      "title": "Outside working hours",
+      "silent": "Silent",
+      "silentHint": "The alert is listed without sound or vibration.",
+      "vibrate": "Normal with two vibrations",
+      "vibrateHint": "A normal alert that vibrates twice.",
+      "note": "Sound follows your device's settings; Android usually honours the two vibrations, iPhone uses its usual alert, and computers don't vibrate. Working hours come from the AI agent settings; without them it always counts as working hours."
+    },
+    "sound": {
+      "title": "Sound in the app",
+      "label": "Play a sound when an alert arrives",
+      "hint": "This browser only, while the app is open."
+    }
   }
 }

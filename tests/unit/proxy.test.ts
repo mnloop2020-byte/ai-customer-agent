@@ -52,6 +52,26 @@ describe("proxy", () => {
     expect(proxy(request("/sign-in")).headers.get("Cache-Control")).toBeNull();
   });
 
+  test("proxy: /sw.js and /manifest.webmanifest pass without a session", () => {
+    for (const path of ["/sw.js", "/manifest.webmanifest"]) {
+      const res = proxy(request(path));
+      expect(res.headers.get("location"), path).toBeNull();
+      expect(res.headers.get("X-Content-Type-Options"), path).toBe("nosniff");
+    }
+  });
+
+  test("the service worker is always revalidated and may control the whole app", () => {
+    const res = proxy(request("/sw.js"));
+    expect(res.headers.get("Cache-Control")).toBe("no-cache");
+    expect(res.headers.get("Service-Worker-Allowed")).toBe("/");
+    expect(proxy(request("/manifest.webmanifest")).headers.get("Service-Worker-Allowed")).toBeNull();
+  });
+
+  test("/open/<workspace>/<conversation> without a session goes to sign-in and comes back", () => {
+    const res = proxy(request("/open/ws1/conv1"));
+    expect(new URL(res.headers.get("location")!).searchParams.get("next")).toBe("/open/ws1/conv1");
+  });
+
   test("other API routes are not redirected (handlers answer 401 themselves)", () => {
     expect(proxy(request("/api/anything")).headers.get("location")).toBeNull();
   });

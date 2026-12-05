@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { EMPTY_HOURS, openingHoursSchema, wallClock } from "@/modules/agent/hours";
+import { EMPTY_HOURS, isOpenAt, openingHoursSchema, wallClock } from "@/modules/agent/hours";
 
 const week = (overrides: Partial<typeof EMPTY_HOURS>) => ({ ...EMPTY_HOURS, ...overrides });
 const ok = (value: unknown) => openingHoursSchema.safeParse(value).success;
@@ -62,5 +62,44 @@ describe("wallClock", () => {
 
   test("crosses midnight into the next local day", () => {
     expect(wallClock("Asia/Riyadh", new Date("2026-11-29T22:15:00Z"))).toMatchObject({ day: "mon", hour: 1, minute: 15, date: 30 });
+  });
+});
+
+describe("isOpenAt", () => {
+  // 2026-11-30 is a Monday. Riyadh is UTC+3 all year.
+  const riyadh = (hhmm: string, date = "2026-11-30") => new Date(`${date}T${hhmm}:00+03:00`);
+  const monday = week({ mon: [{ open: "09:00", close: "17:00" }] });
+
+  test("inside, at open, at close (open ≤ t < close)", () => {
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("08:59"))).toBe(false);
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("09:00"))).toBe(true);
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("12:30"))).toBe(true);
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("16:59"))).toBe(true);
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("17:00"))).toBe(false);
+    expect(isOpenAt(monday, "Asia/Riyadh", riyadh("12:00", "2026-12-01"))).toBe(false); // Tuesday: closed
+  });
+
+  test("24:00 means the end of the day", () => {
+    const late = week({ mon: [{ open: "18:00", close: "24:00" }] });
+    expect(isOpenAt(late, "Asia/Riyadh", riyadh("23:59"))).toBe(true);
+    expect(isOpenAt(late, "Asia/Riyadh", riyadh("00:00", "2026-12-01"))).toBe(false);
+  });
+
+  test("two periods: open in each, closed in the gap", () => {
+    const split = week({ mon: [{ open: "09:00", close: "13:00" }, { open: "16:00", close: "22:00" }] });
+    expect(isOpenAt(split, "Asia/Riyadh", riyadh("10:00"))).toBe(true);
+    expect(isOpenAt(split, "Asia/Riyadh", riyadh("14:00"))).toBe(false);
+    expect(isOpenAt(split, "Asia/Riyadh", riyadh("21:59"))).toBe(true);
+  });
+
+  test("uses the workspace's time zone, not the server's", () => {
+    // 07:00 UTC = 10:00 in Riyadh (open) and 08:00 in London (closed).
+    const instant = new Date("2026-11-30T07:00:00Z");
+    expect(isOpenAt(monday, "Asia/Riyadh", instant)).toBe(true);
+    expect(isOpenAt(monday, "Europe/London", instant)).toBe(false);
+  });
+
+  test("no hours set at all counts as open", () => {
+    expect(isOpenAt(EMPTY_HOURS, "Asia/Riyadh", riyadh("03:00"))).toBe(true);
   });
 });

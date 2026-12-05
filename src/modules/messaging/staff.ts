@@ -5,6 +5,7 @@ import { recordAuditInTx } from "@/modules/audit/record";
 import { requireId } from "@/modules/crm/ids";
 import { clientMessageId as clientMessageIdSchema, messageBody } from "@/modules/messaging/body";
 import { appendMessageInTx, messagesAfter, type MessageView } from "@/modules/messaging/conversations";
+import { markWatched } from "@/modules/notifications/watch";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb, type ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -160,16 +161,21 @@ export async function getConversationForStaff(
   };
 }
 
-/** Messages after `after` and the agent flags (the staff screen's polling). */
+/**
+ * Messages after `after` and the agent flags (the staff screen's polling). `attended`: a person is at the pane
+ * (visible, focused, recent input) — the conversation is marked as watched, so it does not alert (Part 4b).
+ */
 export async function staffMessagesAfter(
   headers: Headers,
   conversationId: string,
   after: number,
+  opts?: { attended?: boolean },
 ): Promise<{ messages: StaffMessageView[]; lastSeq: number; agent: AgentState }> {
   requireId(conversationId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const conversation = await requireConversation(db, conversationId);
+  if (opts?.attended) await markWatched(ctx.workspaceId, conversationId);
   const page = await messagesAfter(db, conversationId, after);
   return {
     messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
@@ -209,7 +215,7 @@ export async function sendStaffMessage(
     const { enabled } = await loadAgentSettingsInTx(tx);
     await tx.conversation.updateMany({
       where: { id: conversationId },
-      data: { needsHuman: false, needsHumanReason: null, ...(enabled ? { agentPaused: true } : {}) },
+      data: { needsHuman: false, needsHumanReason: null, alertPendingSince: null, ...(enabled ? { agentPaused: true } : {}) },
     });
     return appended;
   });
@@ -228,7 +234,7 @@ export async function resumeAgent(headers: Headers, conversationId: string): Pro
     await requireConversation(tx, conversationId);
     await tx.conversation.updateMany({
       where: { id: conversationId },
-      data: { agentPaused: false, needsHuman: false, needsHumanReason: null },
+      data: { agentPaused: false, needsHuman: false, needsHumanReason: null, alertPendingSince: null },
     });
     await recordAuditInTx(tx, {
       workspaceId: ctx.workspaceId,

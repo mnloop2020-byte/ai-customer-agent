@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { authClient } from "@/modules/identity/auth-client";
 import { acceptInvitationAction } from "@/modules/workspaces/actions";
 import { FormMessage } from "@/shared/ui/auth/form-parts";
+import { signOutThisDevice } from "@/shared/ui/auth/sign-out";
 import { Button } from "@/shared/ui/components/button";
 
 export function InviteActions({ invitationId, mode }: { invitationId: string; mode: "accept" | "signOut" }) {
@@ -26,7 +26,7 @@ export function InviteActions({ invitationId, mode }: { invitationId: string; mo
 
   async function signOut() {
     setPending(true);
-    await authClient.signOut();
+    await signOutThisDevice();
     router.push(`/sign-in?next=${encodeURIComponent(`/invite/${invitationId}`)}`);
     router.refresh();
   }

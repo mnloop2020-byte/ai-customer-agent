@@ -7,6 +7,9 @@ import createNextIntlPlugin from "next-intl/plugin";
 // Translations: the request config decides the language per request (no locale in the URL).
 const withNextIntl = createNextIntlPlugin("./src/shared/i18n/request.ts");
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  // Dev logs would otherwise print Server Function arguments (message text, push endpoints and keys).
+  logging: { serverFunctions: false },
+};
 
 export default withNextIntl(nextConfig);

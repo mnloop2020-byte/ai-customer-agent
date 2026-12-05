@@ -8,6 +8,7 @@ import { Direction } from "radix-ui";
 import { cn } from "@/shared/ui/cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/components/tooltip";
 import { AccountMenu, type AccountMenuProps } from "@/shared/ui/shell/account-menu";
+import { useAlertSound } from "@/shared/ui/shell/alert-sound";
 import { useAttention, useAttentionTitle } from "@/shared/ui/shell/use-attention";
 
 type NavItem = { key: "inbox" | "customers" | "appointments" | "knowledge" | "settings"; href: string; icon: LucideIcon };
@@ -66,17 +67,20 @@ function RailLink({ item, pathname, dot }: { item: NavItem; pathname: string; do
  * openQuestions: open unanswered questions; any → a dot on Knowledge.
  * attention: conversations that need a person or await a reply (server count at render); kept live by a
  * poll, shown as a dot on Inbox and as "(n) " in the tab title on every app page.
+ * alerts: conversations with an alert pending (Part 4b); a rise plays the in-app sound.
  */
 export function Rail({
   showAppointments,
   openQuestions,
   attention: initialAttention,
+  alerts: initialAlerts,
   ...props
-}: AccountMenuProps & { showAppointments: boolean; openQuestions: number; attention: number }) {
+}: AccountMenuProps & { showAppointments: boolean; openQuestions: number; attention: number; alerts: number }) {
   const t = useTranslations();
   const pathname = usePathname();
-  const attention = useAttention(initialAttention);
+  const { count: attention, alerts } = useAttention({ count: initialAttention, alerts: initialAlerts });
   useAttentionTitle(attention);
+  useAlertSound(alerts);
   return (
     <nav
       aria-label={t("nav.label")}

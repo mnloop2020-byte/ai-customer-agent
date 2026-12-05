@@ -10,6 +10,7 @@ import { markConversationReadAction } from "@/modules/inbox/actions";
 import { sendStaffMessageAction } from "@/modules/messaging/actions";
 import type { AgentState, StaffMessageView } from "@/modules/messaging/staff";
 import type { ActionFailure } from "@/shared/errors/action-result";
+import { useAttendedRef } from "@/shared/ui/chat/attended";
 import { MessageList } from "@/shared/ui/chat/message-list";
 import { useMessagePolling } from "@/shared/ui/chat/use-message-polling";
 import { Button } from "@/shared/ui/components/button";
@@ -51,7 +52,7 @@ async function sendViaAction(conversationId: string, msg: { clientMessageId: str
  * Marks the conversation read up to the highest message shown, only while the tab is visible (a person can
  * see it), debounced. Never from the server: a render or a link prefetch is not someone reading.
  */
-function useMarkRead(conversationId: string, maxShownSeq: number) {
+function useMarkRead(conversationId: string, maxShownSeq: number, attended: { current: () => boolean }) {
   const marked = useRef(0);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -60,7 +61,8 @@ function useMarkRead(conversationId: string, maxShownSeq: number) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         marked.current = maxShownSeq;
-        void markConversationReadAction(conversationId, maxShownSeq);
+        // Attended (a person is at the pane) also clears a pending alert; an idle screen only marks read.
+        void markConversationReadAction(conversationId, maxShownSeq, attended.current());
       }, READ_DEBOUNCE_MS);
     };
     attempt();
@@ -69,7 +71,7 @@ function useMarkRead(conversationId: string, maxShownSeq: number) {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", attempt);
     };
-  }, [conversationId, maxShownSeq]);
+  }, [conversationId, maxShownSeq, attended]);
 }
 
 /**
@@ -90,9 +92,15 @@ export function ConversationPane({
   const { conversationId, channel } = conversation;
   const [agent, setAgent] = useState<AgentState>(conversation.agent);
   const resume = useCrmAction();
+  const attended = useAttendedRef();
   const { messages, send, retry, unavailable } = useMessagePolling<{ agent?: AgentState }>({
     initial: conversation.messages,
-    fetchAfter: (after) => fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}`, { cache: "no-store" }),
+    // `attended=1` while a person is at the pane: the conversation then does not alert the team (Part 4b).
+    fetchAfter: (after) =>
+      fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}${attended.current() ? "&attended=1" : ""}`,
+        { cache: "no-store" },
+      ),
     send: (msg) => sendViaAction(conversationId, msg),
     onPage: (page) => page.agent && setAgent(page.agent),
   });
@@ -100,7 +108,7 @@ export function ConversationPane({
   const canReply = channel === "WEB_CHAT" && !unavailable;
   const controls: ComposerControls = { draft, setDraft, disabled: !canReply };
   const maxShownSeq = messages.reduce((max, m) => (m.pending || m.failed ? max : Math.max(max, m.seq)), 0);
-  useMarkRead(conversationId, maxShownSeq);
+  useMarkRead(conversationId, maxShownSeq, attended);
 
   function resumeAgent() {
     resume.run(
