@@ -1,10 +1,14 @@
-import { countAttention } from "@/modules/inbox/list";
+import { countAttention, countPendingAlerts } from "@/modules/inbox/list";
 import { errorResponse, jsonNoStore } from "@/shared/http/responses";
 
-/** The app-wide attention count (rail dot and tab title). Session required (401 otherwise). */
+/**
+ * The app-wide attention count (rail dot and tab title) and the number of conversations with an alert pending
+ * (the in-app sound). Session required (401 otherwise).
+ */
 export async function GET(request: Request): Promise<Response> {
   try {
-    return jsonNoStore({ count: await countAttention(request.headers) });
+    const [count, alerts] = await Promise.all([countAttention(request.headers), countPendingAlerts(request.headers)]);
+    return jsonNoStore({ count, alerts });
   } catch (error) {
     return errorResponse(error);
   }
