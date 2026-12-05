@@ -32,7 +32,7 @@ The product decisions put four things in Part 4; 4a built the inbox and saved re
 - **التوسّع** (طلب المالك): يبقى صحيحاً وخفيفاً مع عدد كبير من المنشآت — القواعد في §5.9.
 
 ### Non-goals (later parts)
-- سلوك خارج ساعات العمل (رد خاص للعميل، قائمة اليوم التالي) — جزء لاحق. التنبيهات في 4b تعمل في كل الأوقات؛ "عدم الإزعاج" في الجوال يكفي الآن.
+- سلوك خارج ساعات العمل (رد خاص للعميل، قائمة اليوم التالي) — جزء لاحق. في 4b فقط: الـ Push خارج ساعات العمل يصل **صامتاً** (§5.4).
 - إسناد المحادثات لموظف، ولوحة المساعد.
 - بريد التذكير المتأخر ("لم يفتحها أحد منذ 15 دقيقة") — يحتاج worker؛ يأتي بعد 3b (الخيار 2 الذي أُجّل).
 - تنبيه المالك عبر WhatsApp، والملخص اليومي — بعد الـ MVP (قرارات المنتج).
@@ -73,6 +73,7 @@ One place decides: `considerAlert(workspaceId, triggerMessageId)` in a new modul
 
 - `scheduleAgentTurn` (agent/trigger.ts) changes from "run the turn" to "run the turn, then `considerAlert`", inside the same `after()`. It already runs for every customer message (web chat start and later messages), including when the agent is off (`runAgentTurn` returns early) — so both cases go through one path, and the alert sees the state *after* the agent had its chance.
 - A thrown error in the turn must not stop `considerAlert` (try/finally).
+- Future channels (WhatsApp in 3b) must call the same `considerAlert` after their inbound processing; it is channel-agnostic.
 
 `considerAlert` reads the conversation and alerts when **all** hold:
 1. The trigger is still the **latest** customer message in the conversation (otherwise the newer message's own processing decides — this avoids alerting while the agent is still answering the newer message).
@@ -85,9 +86,9 @@ One place decides: `considerAlert(workspaceId, triggerMessageId)` in a new modul
 
 Rule 3 alone does not protect a watched conversation when the agent will not answer (agent off, or paused after a staff reply — the normal live chat): `considerAlert` runs well under a second after the message, while the open pane reports "read" only on its next poll (up to 3 s + debounce). Without this rule every customer reply in a live staff chat would ring every member, including the one typing.
 
-- Every poll of an open conversation pane (inbox or customer page — the existing `seq > last seen` request, every 3 s while visible) also sets a short-lived **watch mark** for that conversation in **Redis** (e.g. key per workspace + conversation, TTL ~10 s). No extra request, no database write.
+- Every poll of an open conversation pane (inbox or customer page — the existing `seq > last seen` request, every 3 s while visible) also sets a short-lived **watch mark** for that conversation in **Redis** (key per workspace + conversation). **TTL 30 s**, because a quiet open pane polls only every 15 s (`IDLE_DELAY_MS` in `shared/ui/chat/polling.ts`; 3 s only after a recent message) — a shorter TTL would expire between polls and alert a watched conversation. Cost: after a pane closes, alerts resume within ≤ 30 s. If the server slows the pane with Retry-After, the mark may expire and an alert is sent (the safe side). No extra request, no database write.
 - `considerAlert` skips the alert while a watch mark exists. Closing the pane, hiding the tab or losing the connection lets the mark expire, and alerts resume.
-- Only a **visible** pane sets the mark (the poll already stops when the tab is hidden). The mark is per conversation, team-wide — one person watching is enough, like read state.
+- Only an **attended** pane sets the mark (owner decision, 2026-12-05): the tab is visible (the poll already stops when hidden), the window has focus, **and** there was user input (pointer, key, touch, scroll) in the last 2 minutes. A pane left open on an unattended computer (lunch break) does not set it, so alerts still go out. The poll request carries a flag ("attended") and the server sets the mark only then. (Read marking from 4a is unchanged.) The mark is per conversation, team-wide — one person watching is enough, like read state.
 - Redis unavailable → treat as "nobody watching" (alert rather than miss a customer) and log a warning.
 
 Owner rejected: a fixed quiet period after a staff reply (a customer could wait unseen if the staff member left), and accepting the noise.
@@ -110,7 +111,7 @@ Not shown in the UI; it is only the dedupe mark. Unread/attention logic from 4a 
 ### 5.3 Recipients and preferences
 
 - Recipients: every `member` of the workspace at send time (owner and staff). A removed member gets nothing (their subscriptions are deleted with the membership — cascade).
-- Per-member preference: **email on/off** (default **on** — push needs setup per device; email works from day one). Stored in a new tenant table (e.g. `notification_settings`: `workspaceId`, `memberId`, `emailEnabled`), row created lazily; missing row = defaults.
+- Per-member preference: **email on/off**. Default (owner decision, 2026-12-05): **on for the owner role, off for staff** — staff usually sit at the app (sound + Push), the owner is the one away; a business with the agent off would otherwise flood every staff inbox. Anyone can change their own setting. Stored in a new tenant table (e.g. `notification_settings`: `workspaceId`, `memberId`, `emailEnabled`), row created lazily; missing row = defaults.
 - Push is per **device**: a device receives Push when it has a subscription. Turning Push off on a device for one workspace deletes **that workspace's row only** on the server; the browser subscription itself is kept, because the same endpoint may serve the user's other workspaces (the browser `unsubscribe()` is called only when no workspace of this user uses it any more).
 - **Signing out stops Push on that device** (my call, for shared/handed-over phones): on sign-out the client sends its endpoint and the server deletes this user's rows for that endpoint in **all** their workspaces, then the browser unsubscribes. Done in the app's sign-out flow before/alongside the Better Auth sign-out call (no direct auth-table writes). A session that simply expires is not tracked in 4b (later: link subscriptions to sessions).
 - In-app sound is per device/browser (local setting, default on), not stored on the server.
@@ -122,7 +123,8 @@ Not shown in the UI; it is only the dedupe mark. Unread/attention logic from 4a 
 - New tenant table `push_subscription`: `workspaceId`, `memberId`, `endpoint`, `p256dh`, `auth`, `createdAt`, `lastSuccessAt`; unique `(workspaceId, endpoint)`; composite FK to member, cascade on delete. Subscribing again from the same device updates the row (upsert by endpoint).
 - **Limit:** 10 devices per member per workspace; subscribing an 11th removes the oldest.
 - **SSRF guard:** `endpoint` must be `https:` and its host must belong to a known push service (Google FCM, Mozilla, Apple, Microsoft WNS — exact host list is the builder's, from current docs); length-limited. Anything else → VALIDATION.
-- Send: `urgency: "high"`, short TTL (e.g. 1 hour — an alert older than that is not useful), payload encrypted by `web-push`.
+- **Outside working hours** (owner decision, 2026-12-05): when the workspace's opening hours (`agent/hours.ts`, in the workspace time zone) say "closed" at send time, the notification is shown **silent** (`silent: true` in the service worker — listed, no sound/vibration). Email is unchanged. A workspace with no hours set counts as open. Whether iOS honours `silent` must be checked during the build; if not, record it as a known limit.
+- Send: `urgency: "high"` (`normal` when silent), short TTL (e.g. 1 hour — an alert older than that is not useful), payload encrypted by `web-push`.
 - Response **404/410** → delete that subscription. Other failures → log (ids + status code), keep it.
 - **Test button** on the settings page sends a test Push to this device only (rate-limited, e.g. 5 per minute per member).
 
@@ -180,7 +182,7 @@ Honest limit: this is comfortable for hundreds of active workspaces. At thousand
 - Inject a `PushSender` (like `ModelClient`): tests use a fake that records calls and can answer 201 / 410 / 500. Tests never reach a real push service.
 - Email via the existing memory transport (`getMemoryOutbox`).
 - `after()` via the existing queue helper (`flushAfter`).
-- Cover: each trigger case (handoff, agent off, paused, failed, answered → none), latest-message rule, already-read rule, watch mark (set by a visible pane's poll, expires, Redis down → alert), dedupe under concurrency, clearing on read/reply/resume, recipients (removed member, other workspace), preferences, 404/410 removal, 10-device limit, SSRF guard, no PII in logs, link switches workspace.
+- Cover: each trigger case (handoff, agent off, paused, failed, answered → none), latest-message rule, already-read rule, watch mark (set only by an attended pane's poll, expires, Redis down → alert), silent outside working hours (time-zone aware, no hours = open), email defaults by role, dedupe under concurrency, clearing on read/reply/resume, recipients (removed member, other workspace), preferences, 404/410 removal, 10-device limit, SSRF guard, no PII in logs, link switches workspace.
 - Manual: real Push on desktop Chrome (localhost) and, before launch, on Android and an installed iPhone over HTTPS.
 
 ## 6. Acceptance checks
@@ -196,6 +198,11 @@ Honest limit: this is comfortable for hundreds of active workspaces. At thousand
 9. Inbox open in a tab → sound plays when an alert is sent; no sound for a message the agent answers.
 10. No message text in notifications, emails, or logs.
 11. Sign out on a device → no more Push there, from any workspace; other devices unaffected.
+12. Outside working hours → the notification arrives without sound/vibration (Android/desktop at least).
+13. A conversation left open on an idle computer (no input for 2+ minutes) → new customer messages still alert.
+14. New member defaults: owner gets email, staff do not.
+
+Known limits (not failures): desktop Push needs the browser running; nobody is reminded about a conversation that was opened but not answered (reminder needs the 3b worker; the inbox keeps it pinned/"لم يُرد").
 
 ## 7. Left to the builder
 
