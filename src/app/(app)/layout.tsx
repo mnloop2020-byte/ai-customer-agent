@@ -9,6 +9,7 @@ import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { listMyWorkspaces } from "@/modules/workspaces/switch";
 import { AppError } from "@/shared/errors/app-error";
 import { Rail } from "@/shared/ui/shell/rail";
+import { RegisterServiceWorker } from "@/shared/ui/shell/register-sw";
 
 /** Everything inside the signed-in app: needs a session and an active workspace membership. */
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           attention={attention}
           userName={session?.user.name ?? ""} userEmail={session?.user.email ?? ""} workspaces={workspaces} />
         <main className="min-w-0 flex-1">{children}</main>
+        <RegisterServiceWorker />
       </div>
     </div>
   );

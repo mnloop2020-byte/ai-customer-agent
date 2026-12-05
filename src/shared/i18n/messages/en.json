@@ -608,6 +608,10 @@
       "AGENT_ERROR": "the agent couldn't reply",
       "AWAITING_REPLY": "a new message is waiting for a reply"
     },
-    "test": "This is a test alert: notifications work on this device."
+    "test": "This is a test alert: notifications work on this device.",
+    "open": {
+      "switching": "Opening the conversation…",
+      "failed": "Couldn't open the conversation. Refresh and try again."
+    }
   }
 }

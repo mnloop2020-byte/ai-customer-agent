@@ -8,6 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const PUBLIC_PAGES = ["/sign-in", "/sign-up", "/verify-email", "/forgot-password", "/reset-password"];
+// The installable app's files (Part 4b): the browser fetches them without a session.
+const PUBLIC_FILES = ["/sw.js", "/manifest.webmanifest"];
 const PUBLIC_PREFIXES = ["/invite/", "/chat/", "/api/"]; // API handlers return 401 themselves; no HTML redirects for API calls
 
 export function securityHeaders(production: boolean): Record<string, string> {
@@ -22,7 +24,11 @@ export function securityHeaders(production: boolean): Record<string, string> {
 }
 
 function isPublic(pathname: string): boolean {
-  return PUBLIC_PAGES.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return (
+    PUBLIC_PAGES.includes(pathname) ||
+    PUBLIC_FILES.includes(pathname) ||
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  );
 }
 
 function withSecurityHeaders(response: NextResponse): NextResponse {
@@ -44,6 +50,11 @@ export function proxy(request: NextRequest): NextResponse {
   const response = withSecurityHeaders(NextResponse.next());
   // The public chat page shows one visitor's messages: no browser, proxy or CDN may keep a copy.
   if (pathname.startsWith("/chat/")) response.headers.set("Cache-Control", "private, no-store");
+  // The service worker: always revalidated, so a fix reaches every device; it may control the whole app.
+  if (pathname === "/sw.js") {
+    response.headers.set("Cache-Control", "no-cache");
+    response.headers.set("Service-Worker-Allowed", "/");
+  }
   return response;
 }
 
