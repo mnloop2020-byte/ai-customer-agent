@@ -123,7 +123,11 @@ Not shown in the UI; it is only the dedupe mark. Unread/attention logic from 4a 
 - New tenant table `push_subscription`: `workspaceId`, `memberId`, `endpoint`, `p256dh`, `auth`, `createdAt`, `lastSuccessAt`; unique `(workspaceId, endpoint)`; composite FK to member, cascade on delete. Subscribing again from the same device updates the row (upsert by endpoint).
 - **Limit:** 10 devices per member per workspace; subscribing an 11th removes the oldest.
 - **SSRF guard:** `endpoint` must be `https:` and its host must belong to a known push service (Google FCM, Mozilla, Apple, Microsoft WNS — exact host list is the builder's, from current docs); length-limited. Anything else → VALIDATION.
-- **Outside working hours** (owner decision, 2026-12-05): when the workspace's opening hours (`agent/hours.ts`, in the workspace time zone) say "closed" at send time, the notification is shown **silent** (`silent: true` in the service worker — listed, no sound/vibration). Email is unchanged. A workspace with no hours set counts as open. Whether iOS honours `silent` must be checked during the build; if not, record it as a known limit.
+- **Outside working hours** (owner decision, 2026-12-05): when the workspace's opening hours (`agent/hours.ts`, in the workspace time zone) say "closed" at send time, each member's own setting decides how the Push is shown:
+  - **Silent** (default): `silent: true` in the service worker — listed, no sound, no vibration.
+  - **Normal with two vibrations**: a normal notification with a two-pulse pattern (e.g. `vibrate: [200, 150, 200]`).
+  Email is unchanged. A workspace with no hours set counts as open. The setting is per member per workspace (stored with the email preference), not per device.
+  **Platform limits (tell the user on the settings page):** a web app cannot vibrate without sound — "normal" follows the phone's own sound settings; Android usually honours the vibration pattern; iPhone ignores the pattern and uses its normal alert; desktops do not vibrate. Whether iOS honours `silent` must be checked during the build; if not, record it as a known limit.
 - Send: `urgency: "high"` (`normal` when silent), short TTL (e.g. 1 hour — an alert older than that is not useful), payload encrypted by `web-push`.
 - Response **404/410** → delete that subscription. Other failures → log (ids + status code), keep it.
 - **Test button** on the settings page sends a test Push to this device only (rate-limited, e.g. 5 per minute per member).
@@ -155,6 +159,7 @@ The app-wide attention poll from 4a (`use-attention.ts`, 15 s, visible tab only)
 `/settings/notifications`, for owner and staff, in the existing settings navigation:
 - **This device:** Push on/off (asks the browser for permission on first enable; shows "blocked in browser settings" when denied; "not supported" / iPhone hint when relevant) + "Send test".
 - **Email:** on/off, showing the address it goes to.
+- **Outside working hours:** Silent (default) / Normal with two vibrations, with a one-line note on the platform limits (§5.4).
 - **Sound in the app:** on/off (this browser).
 
 ### 5.9 Scale rules (owner requirement)
@@ -182,7 +187,7 @@ Honest limit: this is comfortable for hundreds of active workspaces. At thousand
 - Inject a `PushSender` (like `ModelClient`): tests use a fake that records calls and can answer 201 / 410 / 500. Tests never reach a real push service.
 - Email via the existing memory transport (`getMemoryOutbox`).
 - `after()` via the existing queue helper (`flushAfter`).
-- Cover: each trigger case (handoff, agent off, paused, failed, answered → none), latest-message rule, already-read rule, watch mark (set only by an attended pane's poll, expires, Redis down → alert), silent outside working hours (time-zone aware, no hours = open), email defaults by role, dedupe under concurrency, clearing on read/reply/resume, recipients (removed member, other workspace), preferences, 404/410 removal, 10-device limit, SSRF guard, no PII in logs, link switches workspace.
+- Cover: each trigger case (handoff, agent off, paused, failed, answered → none), latest-message rule, already-read rule, watch mark (set only by an attended pane's poll, expires, Redis down → alert), outside working hours per member setting (silent default / two vibrations; time-zone aware, no hours = open), email defaults by role, dedupe under concurrency, clearing on read/reply/resume, recipients (removed member, other workspace), preferences, 404/410 removal, 10-device limit, SSRF guard, no PII in logs, link switches workspace.
 - Manual: real Push on desktop Chrome (localhost) and, before launch, on Android and an installed iPhone over HTTPS.
 
 ## 6. Acceptance checks
@@ -198,7 +203,7 @@ Honest limit: this is comfortable for hundreds of active workspaces. At thousand
 9. Inbox open in a tab → sound plays when an alert is sent; no sound for a message the agent answers.
 10. No message text in notifications, emails, or logs.
 11. Sign out on a device → no more Push there, from any workspace; other devices unaffected.
-12. Outside working hours → the notification arrives without sound/vibration (Android/desktop at least).
+12. Outside working hours → with the default setting the notification arrives without sound/vibration; a member who chose "normal with two vibrations" gets a normal alert that vibrates twice on Android.
 13. A conversation left open on an idle computer (no input for 2+ minutes) → new customer messages still alert.
 14. New member defaults: owner gets email, staff do not.
 
