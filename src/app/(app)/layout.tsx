@@ -38,7 +38,9 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   return (
     <div className="flex min-h-dvh p-3 sm:p-6">
       <div className="glass mx-auto flex w-full max-w-[1400px] overflow-hidden rounded-[18px]">
+        {/* Keyed by workspace: a switch remounts the rail, so its polled counts (and the alert sound) start fresh. */}
         <Rail
+          key={ctx.workspaceId}
           showAppointments={templateAllowsAppointments(profile.template)}
           openQuestions={openQuestions}
           attention={attention}

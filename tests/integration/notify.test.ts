@@ -7,7 +7,7 @@ import { acceptInvitation, inviteMember, removeMember } from "@/modules/workspac
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { clearMemoryOutbox, getMemoryOutbox } from "@/shared/email/send";
-import { logger } from "@/shared/logging/logger";
+import { logger, REDACT_PATHS } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { signUpVerified } from "../helpers/auth";
@@ -191,5 +191,9 @@ describe("notify()", () => {
     for (const secret of ["سارة", "عيادة النخبة", "owner@a.test", "staff@a.test", "fcm.googleapis.com", KEYS.auth, KEYS.p256dh]) {
       expect(logged).not.toContain(secret);
     }
+    // The summary's counts must not use a key the logger censors (e.g. "email"), or they print as [REDACTED].
+    const summary = spies[0].mock.calls.find((c) => c[1] === "alert sent")?.[0] as Record<string, unknown>;
+    expect(Object.keys(summary).filter((k) => REDACT_PATHS.includes(k))).toEqual([]);
+    expect(summary).toMatchObject({ push: 0, emailCount: 1, failed: 2 });
   });
 });

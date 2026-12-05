@@ -10,9 +10,18 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-/** Only same-origin app paths are opened ("/…" but not "//host"). */
+/**
+ * Only same-origin app paths are opened. The value is parsed first and its origin compared, because the URL
+ * parser strips tabs/newlines: "/\t/host" would otherwise pass a string check and become "//host".
+ */
 function safePath(value) {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") ? value : "/inbox";
+  if (typeof value !== "string" || !value.startsWith("/") || /[\\\s]/.test(value)) return "/inbox";
+  try {
+    const url = new URL(value, self.location.origin);
+    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : "/inbox";
+  } catch {
+    return "/inbox";
+  }
 }
 
 self.addEventListener("push", (event) => {

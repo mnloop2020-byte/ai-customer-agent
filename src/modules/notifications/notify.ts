@@ -116,7 +116,9 @@ export async function notify(alert: Alert, deps: NotifyDeps = {}): Promise<Notif
       const outcome = o.channel === "push" && o.gone ? "removed" : `failed:${o.channel === "push" ? (o.status ?? "network") : "send"}`;
       logger.warn({ ...ids, memberId: o.memberId, channel: o.channel, outcome }, "alert channel failed");
     }
-    logger.info({ ...ids, reason: alert.reason, recipients: members.length, ...counts, removed: gone.length }, "alert sent");
+    // `email` is a key the logger censors: the count is logged as emailCount.
+    const { email: emailCount, ...rest } = counts;
+    logger.info({ ...ids, reason: alert.reason, recipients: members.length, ...rest, emailCount, removed: gone.length }, "alert sent");
     return counts;
   } catch (error) {
     logger.error({ ...ids, errName: error instanceof Error ? error.name : typeof error }, "alert failed");
