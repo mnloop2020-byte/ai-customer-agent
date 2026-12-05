@@ -6,7 +6,8 @@ import { AppError } from "@/shared/errors/app-error";
 // Team-wide read state (Part 4a): one team, no assignment, so a conversation is read for everyone once any
 // staff member has seen it. `unreadCount` always equals "INBOUND messages with seq > lastReadSeq":
 // appendMessageInTx increments it under the conversation row lock, and a read recomputes it under the same
-// lock. Reads are not events: no audit, no activity.
+// lock. Reads are not events: no audit, no activity. A read that moves the mark is the team engaging, so it
+// also clears a pending alert (Part 4b): the next qualifying customer message alerts again.
 
 /**
  * Marks the conversation read up to `seq`, the highest message the screen actually showed (never "all"):
@@ -31,7 +32,11 @@ export async function markConversationRead(
 
     const lastReadSeq = Math.max(locked.lastReadSeq, Math.min(seq, locked.lastSeq));
     const unreadCount = await tx.message.count({ where: { conversationId, direction: "INBOUND", seq: { gt: lastReadSeq } } });
-    await tx.conversation.updateMany({ where: { id: conversationId }, data: { lastReadSeq, unreadCount } });
+    const moved = lastReadSeq > locked.lastReadSeq;
+    await tx.conversation.updateMany({
+      where: { id: conversationId },
+      data: { lastReadSeq, unreadCount, ...(moved ? { alertPendingSince: null } : {}) },
+    });
     return { unreadCount };
   });
 }

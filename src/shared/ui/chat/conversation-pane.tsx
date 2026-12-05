@@ -10,6 +10,7 @@ import { markConversationReadAction } from "@/modules/inbox/actions";
 import { sendStaffMessageAction } from "@/modules/messaging/actions";
 import type { AgentState, StaffMessageView } from "@/modules/messaging/staff";
 import type { ActionFailure } from "@/shared/errors/action-result";
+import { useAttendedRef } from "@/shared/ui/chat/attended";
 import { MessageList } from "@/shared/ui/chat/message-list";
 import { useMessagePolling } from "@/shared/ui/chat/use-message-polling";
 import { Button } from "@/shared/ui/components/button";
@@ -90,9 +91,15 @@ export function ConversationPane({
   const { conversationId, channel } = conversation;
   const [agent, setAgent] = useState<AgentState>(conversation.agent);
   const resume = useCrmAction();
+  const attended = useAttendedRef();
   const { messages, send, retry, unavailable } = useMessagePolling<{ agent?: AgentState }>({
     initial: conversation.messages,
-    fetchAfter: (after) => fetch(`/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}`, { cache: "no-store" }),
+    // `attended=1` while a person is at the pane: the conversation then does not alert the team (Part 4b).
+    fetchAfter: (after) =>
+      fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}${attended.current() ? "&attended=1" : ""}`,
+        { cache: "no-store" },
+      ),
     send: (msg) => sendViaAction(conversationId, msg),
     onPage: (page) => page.agent && setAgent(page.agent),
   });
