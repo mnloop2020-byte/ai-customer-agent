@@ -13,6 +13,7 @@ import {
   saveMyPushSubscription,
   type PushSubscriptionInput,
 } from "@/modules/notifications/subscriptions";
+import { sendTestPush } from "@/modules/notifications/test-push";
 import { run, runAction, type ActionResult, type ActionValueResult } from "@/shared/errors/action-result";
 
 export async function saveMyNotificationSettingsAction(input: {
@@ -40,4 +41,9 @@ export async function removeMyDeviceEverywhereAction(endpoint: string): Promise<
 
 export async function hasMyPushSubscriptionAction(endpoint: string): Promise<ActionValueResult<boolean>> {
   return runAction(async () => hasMyPushSubscription(await headers(), endpoint));
+}
+
+/** "Send test" for this device (own subscription only, 5 per minute). */
+export async function sendTestPushAction(endpoint: string): Promise<ActionValueResult<{ delivered: boolean }>> {
+  return runAction(async () => sendTestPush(await headers(), endpoint));
 }

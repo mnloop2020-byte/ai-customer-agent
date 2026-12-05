@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Direction } from "radix-ui";
 import { authClient } from "@/modules/identity/auth-client";
 import type { MyWorkspace } from "@/modules/workspaces/switch";
+import { unsubscribeThisDeviceOnSignOut } from "@/shared/ui/push/client";
 import { Avatar, AvatarFallback } from "@/shared/ui/components/avatar";
 import {
   DropdownMenu,
@@ -30,6 +31,8 @@ export function AccountMenu({ userName, userEmail, workspaces }: AccountMenuProp
   const towardContent = Direction.useDirection() === "rtl" ? "left" : "right";
 
   async function signOut() {
+    // This device stops receiving Push from every workspace before the session ends (never blocks sign-out).
+    await unsubscribeThisDeviceOnSignOut();
     await authClient.signOut();
     router.push("/sign-in");
     router.refresh();
