@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { ChatMessage } from "@/shared/ui/chat/polling";
 import { cn } from "@/shared/ui/cn";
 
@@ -33,6 +33,16 @@ export function MessageList({
   const list = useRef<HTMLOListElement>(null);
   const count = messages.length;
 
+  /** "اليوم" / "أمس" / a date, in the viewer's local time like the message times. */
+  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const dayLabel = (d: Date) => {
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (dayKey(d) === dayKey(today)) return t("today");
+    if (dayKey(d) === dayKey(yesterday)) return t("yesterday");
+    return format.dateTime(d, { day: "numeric", month: "long", ...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) });
+  };
+
   useEffect(() => {
     const box = list.current?.parentElement;
     if (box) box.scrollTop = box.scrollHeight;
@@ -40,12 +50,21 @@ export function MessageList({
 
   return (
     <ol ref={list} className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
-      {messages.map((m) => {
+      {messages.map((m, i) => {
+        const newDay = i === 0 || dayKey(messages[i - 1].createdAt) !== dayKey(m.createdAt);
         const mine = m.pending || m.failed || m.direction === own;
         const agent = Boolean(aiLabel) && m.senderType === "AI";
         const sender = agent ? aiLabel : mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
         return (
-          <li key={m.id} className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
+          <Fragment key={m.id}>
+          {newDay && (
+            <li role="presentation" className="flex items-center gap-3 py-1 text-[11.5px] font-medium text-muted-foreground">
+              <span className="h-px flex-1 bg-black/7" aria-hidden />
+              {dayLabel(m.createdAt)}
+              <span className="h-px flex-1 bg-black/7" aria-hidden />
+            </li>
+          )}
+          <li className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
             <div
               className={cn(
                 "rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
@@ -81,6 +100,7 @@ export function MessageList({
               </p>
             )}
           </li>
+          </Fragment>
         );
       })}
     </ol>

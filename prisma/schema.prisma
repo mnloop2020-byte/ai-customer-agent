@@ -114,6 +114,7 @@ model Organization {
   tenantKnowledgeItems      KnowledgeItem[]
   tenantUnansweredQuestions UnansweredQuestion[]
   tenantAgentRuns           AgentRun[]
+  tenantQuickReplies        QuickReply[]
 
   @@map("organization")
 }
@@ -457,7 +458,10 @@ model Conversation {
   needsHuman       Boolean             @default(false) // a person must look at this conversation (Part 5a)
   needsHumanReason NeedsHumanReason?
   agentPaused      Boolean             @default(false) // the agent stays silent here until staff resume it
+  lastReadSeq      Int                 @default(0) // the team has read every message up to this seq (Part 4a)
+  unreadCount      Int                 @default(0) // INBOUND messages with seq > lastReadSeq; kept under the row lock
   createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
 
   workspace           Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact             Contact              @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
@@ -469,6 +473,8 @@ model Conversation {
   @@unique([workspaceId, contactId, channel])
   @@index([workspaceId, awaitingReply])
   @@index([workspaceId, needsHuman])
+  @@index([workspaceId, lastMessageAt])
+  @@index([workspaceId, updatedAt])
   @@map("conversation")
 }
 
@@ -618,4 +624,20 @@ model AgentRun {
   @@index([workspaceId, createdAt])
   @@index([workspaceId, conversationId])
   @@map("agent_run")
+}
+
+/// A saved reply staff insert from the inbox composer (Part 4a). Owner and staff manage them.
+model QuickReply {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String // 1–60, shown in the picker and searched
+  body        String // 1–2000, cleaned like a message body
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId])
+  @@map("quick_reply")
 }

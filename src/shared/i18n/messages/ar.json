@@ -33,7 +33,8 @@
     "knowledge": "المعرفة",
     "performance": "الأداء",
     "settings": "الإعدادات",
-    "unansweredDot": "أسئلة بلا جواب بانتظارك"
+    "unansweredDot": "أسئلة بلا جواب بانتظارك",
+    "attentionDot": "محادثات تحتاجك أو تنتظر رداً"
   },
   "account": {
     "menu": "حسابك",
@@ -44,10 +45,6 @@
   "roles": {
     "owner": "مالك",
     "staff": "موظف"
-  },
-  "dashboard": {
-    "welcome": "أهلاً بك في <name>{workspaceName}</name>",
-    "empty": "لا توجد محادثات بعد. عندما تربط رقم واتساب، تظهر رسائل عملائك هنا ويبدأ الوكيل بالرد عليها."
   },
   "auth": {
     "signIn": {
@@ -366,7 +363,45 @@
     "placeholder": "اكتب رسالتك…",
     "send": "إرسال",
     "agent": "الـ Agent",
-    "sources": "من: {titles}"
+    "sources": "من: {titles}",
+    "today": "اليوم",
+    "yesterday": "أمس"
+  },
+  "inbox": {
+    "title": "المحادثات",
+    "searchLabel": "البحث في المحادثات",
+    "searchPlaceholder": "ابحث بالاسم أو الرقم…",
+    "clearSearch": "مسح البحث",
+    "filtersLabel": "تصفية المحادثات",
+    "filter_all": "الكل",
+    "filter_unread": "غير مقروءة",
+    "filter_needs": "تحتاجك",
+    "listLabel": "قائمة المحادثات",
+    "previewYou": "أنت:",
+    "previewAgent": "الـ Agent:",
+    "unread": "غير مقروءة: {count}",
+    "notReplied": "لم يُرد",
+    "notRepliedHint": "آخر رسالة من العميل ولم يرد عليها أحد بعد.",
+    "needsYou": "تحتاجك",
+    "pinned": "مثبّتة في الأعلى",
+    "emptyTitle": "لا توجد محادثات بعد",
+    "emptyBody": "عندما يكتب لك عميل من دردشة الموقع، تظهر محادثته هنا.",
+    "noResults": "لا توجد محادثات تطابق البحث أو التصفية.",
+    "clearFilters": "إزالة التصفية",
+    "pickTitle": "اختر محادثة",
+    "pickBody": "اختر محادثة من القائمة لتقرأها وترد عليها.",
+    "loadingMore": "جارٍ التحميل…",
+    "loadError": "تعذّر تحديث القائمة. سنحاول مرة أخرى بعد قليل.",
+    "back": "العودة إلى المحادثات",
+    "info": "معلومات العميل",
+    "showInfo": "عرض معلومات {name}",
+    "closeInfo": "إغلاق",
+    "openCustomer": "افتح صفحة العميل",
+    "lastNotes": "آخر الملاحظات",
+    "quickReplies": "الردود المحفوظة",
+    "quickRepliesEmpty": "لا توجد ردود محفوظة بعد.",
+    "quickRepliesManage": "إدارة",
+    "quickRepliesHint": "اكتب / في أول الرسالة لتظهر الردود المحفوظة."
   },
   "webChat": {
     "readBy": "رسائلك يقرؤها فريق {name}",
@@ -401,7 +436,8 @@
     "label": "أقسام الإعدادات",
     "members": "الأعضاء",
     "webChat": "دردشة الموقع",
-    "agent": "الـ Agent"
+    "agent": "الـ Agent",
+    "quickReplies": "الردود المحفوظة"
   },
   "webChatSettings": {
     "title": "دردشة الموقع",
@@ -535,5 +571,25 @@
     "cancel": "إلغاء",
     "invalid": "اكتب السؤال والجواب (حتى 200 و1000 حرف).",
     "conflict": "تمت الإجابة عن هذا السؤال أو تجاهله من قبل."
+  },
+  "quickReplies": {
+    "title": "الردود المحفوظة",
+    "subtitle": "ردود جاهزة يدرجها فريقك في المحادثة بكتابة / في أول الرسالة. حتى {max} رد.",
+    "listTitle": "الردود",
+    "count": "({count} من {max})",
+    "add": "إضافة رد",
+    "titleLabel": "العنوان",
+    "titleHint": "يظهر في القائمة عند كتابة / ويُبحث به.",
+    "bodyLabel": "نص الرد",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "saved": "تم حفظ الرد.",
+    "invalid": "اكتب عنواناً (حتى 60 حرفاً) ونصاً (حتى 2000 حرف).",
+    "limit": "وصلت إلى الحد الأقصى ({max} رد). احذف رداً قديماً لتضيف جديداً.",
+    "empty": "لا توجد ردود محفوظة بعد. أضف أول رد لتستخدمه في المحادثات.",
+    "edit": "تعديل",
+    "delete": "حذف",
+    "confirmDelete": "حذف هذا الرد نهائياً؟",
+    "deleted": "تم حذف الرد."
   }
 }

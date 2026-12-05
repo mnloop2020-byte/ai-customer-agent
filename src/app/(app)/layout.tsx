@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { countOpenUnanswered } from "@/modules/agent/unanswered";
 import { templateAllowsAppointments } from "@/modules/crm/templates";
 import { getWorkspaceProfile } from "@/modules/crm/workspace-template";
+import { countAttention } from "@/modules/inbox/list";
 import { auth } from "@/modules/identity/auth";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { listMyWorkspaces } from "@/modules/workspaces/switch";
@@ -24,11 +25,12 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   }
   if (destination || !ctx) redirect(destination ?? "/sign-in"); // must stay outside try/catch (redirect throws)
 
-  const [session, workspaces, profile, openQuestions] = await Promise.all([
+  const [session, workspaces, profile, openQuestions, attention] = await Promise.all([
     auth.api.getSession({ headers: requestHeaders }),
     listMyWorkspaces(requestHeaders),
     getWorkspaceProfile(ctx),
     countOpenUnanswered(requestHeaders),
+    countAttention(requestHeaders),
   ]);
 
   return (
@@ -37,6 +39,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <Rail
           showAppointments={templateAllowsAppointments(profile.template)}
           openQuestions={openQuestions}
+          attention={attention}
           userName={session?.user.name ?? ""} userEmail={session?.user.email ?? ""} workspaces={workspaces} />
         <main className="min-w-0 flex-1">{children}</main>
       </div>

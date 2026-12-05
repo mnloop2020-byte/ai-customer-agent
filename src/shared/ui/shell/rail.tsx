@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarClock, ChartColumn, Inbox, Settings, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Inbox, Settings, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -8,16 +8,16 @@ import { Direction } from "radix-ui";
 import { cn } from "@/shared/ui/cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/components/tooltip";
 import { AccountMenu, type AccountMenuProps } from "@/shared/ui/shell/account-menu";
+import { useAttention, useAttentionTitle } from "@/shared/ui/shell/use-attention";
 
-type NavItem = { key: "inbox" | "customers" | "appointments" | "knowledge" | "performance" | "settings"; href: string; icon: LucideIcon };
+type NavItem = { key: "inbox" | "customers" | "appointments" | "knowledge" | "settings"; href: string; icon: LucideIcon };
 
-// Screens arrive in later parts; until then those items lead to the dashboard.
+// "Performance" returns with the dashboard (Part 7).
 const PRIMARY: NavItem[] = [
-  { key: "inbox", href: "/", icon: Inbox },
+  { key: "inbox", href: "/inbox", icon: Inbox },
   { key: "customers", href: "/customers", icon: Users },
   { key: "appointments", href: "/appointments", icon: CalendarClock },
   { key: "knowledge", href: "/knowledge", icon: BookOpen },
-  { key: "performance", href: "/", icon: ChartColumn },
 ];
 const SETTINGS: NavItem = { key: "settings", href: "/settings/members", icon: Settings };
 
@@ -26,11 +26,11 @@ function isActive(item: NavItem, pathname: string): boolean {
   if (item.key === "customers") return pathname.startsWith("/customers");
   if (item.key === "appointments") return pathname.startsWith("/appointments");
   if (item.key === "knowledge") return pathname.startsWith("/knowledge");
-  return item.key === "inbox" && pathname === "/";
+  return pathname === "/inbox" || pathname.startsWith("/inbox/");
 }
 
-/** `dot`: something there waits for the team (e.g. open unanswered questions). */
-function RailLink({ item, pathname, dot = false }: { item: NavItem; pathname: string; dot?: boolean }) {
+/** `dot`: what waits for the team there, as the dot's screen-reader label (none → no dot). */
+function RailLink({ item, pathname, dot }: { item: NavItem; pathname: string; dot?: "unansweredDot" | "attentionDot" }) {
   const t = useTranslations("nav");
   const active = isActive(item, pathname);
   const Icon = item.icon;
@@ -51,7 +51,7 @@ function RailLink({ item, pathname, dot = false }: { item: NavItem; pathname: st
           <Icon className="size-4.5" strokeWidth={1.8} aria-hidden />
           {dot && (
             <span className="absolute end-1.5 top-1.5 size-2 rounded-full border border-white bg-attention">
-              <span className="sr-only">{t("unansweredDot")}</span>
+              <span className="sr-only">{t(dot)}</span>
             </span>
           )}
         </Link>
@@ -64,14 +64,19 @@ function RailLink({ item, pathname, dot = false }: { item: NavItem; pathname: st
 /**
  * showAppointments: only business types with appointment requests (clinics) get the item.
  * openQuestions: open unanswered questions; any → a dot on Knowledge.
+ * attention: conversations that need a person or await a reply (server count at render); kept live by a
+ * poll, shown as a dot on Inbox and as "(n) " in the tab title on every app page.
  */
 export function Rail({
   showAppointments,
   openQuestions,
+  attention: initialAttention,
   ...props
-}: AccountMenuProps & { showAppointments: boolean; openQuestions: number }) {
+}: AccountMenuProps & { showAppointments: boolean; openQuestions: number; attention: number }) {
   const t = useTranslations();
   const pathname = usePathname();
+  const attention = useAttention(initialAttention);
+  useAttentionTitle(attention);
   return (
     <nav
       aria-label={t("nav.label")}
@@ -81,7 +86,18 @@ export function Rail({
         {t("app.name").charAt(0)}
       </span>
       {PRIMARY.filter((item) => item.key !== "appointments" || showAppointments).map((item) => (
-        <RailLink key={item.key} item={item} pathname={pathname} dot={item.key === "knowledge" && openQuestions > 0} />
+        <RailLink
+          key={item.key}
+          item={item}
+          pathname={pathname}
+          dot={
+            item.key === "knowledge" && openQuestions > 0
+              ? "unansweredDot"
+              : item.key === "inbox" && attention > 0
+                ? "attentionDot"
+                : undefined
+          }
+        />
       ))}
       <div className="flex-1" />
       <RailLink item={SETTINGS} pathname={pathname} />

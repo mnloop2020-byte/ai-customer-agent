@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { OpeningHours } from "@/modules/agent/hours";
 import { createKnowledgeItem, type KnowledgeItemInput } from "@/modules/agent/knowledge";
 import { saveAgentProfile } from "@/modules/agent/settings";
+import { createQuickReply } from "@/modules/inbox/quick-replies";
 import { createAppointmentRequest } from "@/modules/crm/appointments";
 import { createContact, setAssignee, setNextStep } from "@/modules/crm/contacts";
 import { openLead, setLeadStatus, updateLeadDetails } from "@/modules/crm/leads";
@@ -150,6 +151,19 @@ async function seedCatalog(ownerHeaders: Headers, workspaceId: string): Promise<
   });
 }
 
+/** The clinic's demo saved replies (inbox composer, Part 4a). */
+const DEMO_QUICK_REPLIES = [
+  { title: "ترحيب", body: "حياك الله في عيادة النخبة لطب الأسنان، كيف نقدر نخدمك؟" },
+  { title: "الموقع", body: "فرعنا في الرياض، حي الياسمين، طريق الملك عبدالعزيز. يوجد مواقف أمام العيادة." },
+  { title: "سنعود إليك", body: "شكراً لتواصلك، بنتأكد ونرجع لك قريباً إن شاء الله." },
+];
+
+/** Adds the demo saved replies through the inbox module. Skipped when the workspace has any. */
+async function seedQuickReplies(ownerHeaders: Headers, workspaceId: string): Promise<void> {
+  if ((await scopedDb({ workspaceId }).quickReply.count()) > 0) return;
+  for (const reply of DEMO_QUICK_REPLIES) await createQuickReply(ownerHeaders, reply);
+}
+
 /**
  * Turns Web Chat on and adds one visitor whose first message awaits a reply, through the same functions
  * the public page uses. Skipped when the workspace already has a website visitor.
@@ -231,5 +245,6 @@ export async function seedDevelopment(opts: { nodeEnv?: string } = {}): Promise<
     await seedCustomers(ownerHeaders, DEMO[ws.template]);
     if (ws.webChat) await seedWebChat(ownerHeaders, workspaceId);
     if (ws.catalog) await seedCatalog(ownerHeaders, workspaceId);
+    if (ws.catalog) await seedQuickReplies(ownerHeaders, workspaceId);
   }
 }
