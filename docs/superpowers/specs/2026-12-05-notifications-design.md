@@ -1,7 +1,7 @@
 # Part 4b — Notifications Design
 
 > **Date:** 2026-12-05
-> **Status:** Draft — awaiting the owner's approval
+> **Status:** Approved by the owner (2026-12-05)
 > **Depends on:** [Product decisions](2026-11-20-product-decisions-design.md) §5–6, [Agent + catalog](2026-11-30-agent-catalog-design.md), [Inbox](2026-11-30-inbox-design.md). 4a is merged into `main` (`69f4d53`); 5a max_tokens fix merged (`5547af0`).
 > **Branch:** `feat/notifications` from `main` (`5547af0`)
 > **Next step after approval:** implementation plan, then step-by-step execution with the owner.
