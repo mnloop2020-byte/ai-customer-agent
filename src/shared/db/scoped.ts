@@ -20,6 +20,8 @@ export const TENANT_MODELS = [
   "unansweredQuestion",
   "agentRun",
   "quickReply",
+  "notificationSettings",
+  "pushSubscription",
 ] as const;
 
 /**
@@ -44,11 +46,15 @@ export const TENANT_RELATIONS = [
   "tenantUnansweredQuestions",
   "tenantAgentRuns",
   "tenantQuickReplies",
+  "tenantNotificationSettings",
+  "tenantPushSubscriptions",
   // Member →
   "assignedContacts",
   "decidedAppointments",
   "authoredNotes",
   "recordedConsents",
+  "memberNotificationSettings",
+  "memberPushSubscriptions",
 ] as const;
 
 const TENANT_MODEL_NAMES = new Set<string>(TENANT_MODELS.map((m) => m.charAt(0).toUpperCase() + m.slice(1)));

@@ -25,9 +25,22 @@ const envSchema = z.object({
   // AI provider (Part 5a). Without a key the agent cannot be turned on; the model is then required.
   OPENROUTER_API_KEY: optionalString,
   OPENROUTER_MODEL: optionalString,
+  // Web Push (Part 4b): all three or none. None → Push is unavailable; email and in-app alerts still work.
+  // Generate with `npx web-push generate-vapid-keys`. The subject is a mailto: or https: contact for push services.
+  VAPID_PUBLIC_KEY: optionalString,
+  VAPID_PRIVATE_KEY: optionalString,
+  VAPID_SUBJECT: optionalString,
 }).superRefine((value, ctx) => {
   if (value.OPENROUTER_API_KEY && !value.OPENROUTER_MODEL) {
     ctx.addIssue({ code: "custom", path: ["OPENROUTER_MODEL"], message: "required when OPENROUTER_API_KEY is set" });
+  }
+  const vapid = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
+  const missing = vapid.filter((key) => !value[key]);
+  if (missing.length > 0 && missing.length < vapid.length) {
+    for (const key of missing) ctx.addIssue({ code: "custom", path: [key], message: "VAPID keys are all set or none" });
+  }
+  if (value.VAPID_SUBJECT && !/^(mailto:|https:\/\/)/.test(value.VAPID_SUBJECT)) {
+    ctx.addIssue({ code: "custom", path: ["VAPID_SUBJECT"], message: "must start with mailto: or https://" });
   }
 });
 
