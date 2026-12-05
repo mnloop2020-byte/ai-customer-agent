@@ -100,7 +100,7 @@ Route `src/app/api/whatsapp/webhook/route.ts` (thin; logic in `src/modules/whats
 - **GET** — verification: `hub.mode === "subscribe"` and `hub.verify_token` equals the env token (constant-time compare) → 200 with `hub.challenge` as plain text; else 403.
 - **POST**:
   1. Read the **raw body** (size cap, e.g. 1 MB → 413), verify `X-Hub-Signature-256` with the app secret (constant-time). Missing/invalid → 401, nothing parsed, nothing stored.
-  2. Parse with zod, tolerant of unknown fields (Meta adds fields). Malformed but signed → log ids and return 200 (a retry would fail the same way).
+  2. Parse with zod, tolerant of unknown fields (Meta adds fields). Signed but unparseable → error log (ids only) and **500**, so Meta keeps retrying for up to 7 days while the bug is fixed — there is no API to fetch past webhooks, so acknowledging would lose the message for good. Retries are safe because of de-duplication (§5.3). *(Risk review, owner OK 2026-12-06.)*
   3. For each `entry[].changes[]` with `field === "messages"`: resolve the workspace by `metadata.phone_number_id`, then process `messages[]` and `statuses[]` (§5.3, §5.8). Each item is handled on its own: one bad item never drops the others.
   4. Return **200 after the inbound rows are committed** (so an acknowledged message is always stored). Agent turns, alerts and sends run afterwards in `after()`.
 - If storing fails (database down), return 500 → Meta retries; de-duplication (§5.3) makes the retry safe.
@@ -158,7 +158,9 @@ Route `src/app/api/whatsapp/webhook/route.ts` (thin; logic in `src/modules/whats
 - **Sweep route** `POST /api/internal/sweep` protected by `Authorization: Bearer ${CRON_SECRET}` (constant-time compare), runs:
   - `drain()` for due PENDING messages across workspaces (bounded batch per run);
   - **lost-turn recovery** (WhatsApp *and* Web Chat): the **latest message of the conversation** is a customer message, created between ~2 and **15 minutes** ago, agent enabled, conversation not paused/needs-human, and **no `agent_run` row** for it → run `runAgentTurn` + `considerAlert` (the unique `triggerMessageId` keeps it to one reply). The 15-minute ceiling means turning the agent on, or deploying this part, never answers old messages (matches `resumeAgent`: "the agent starts with the customer's next message"). *(Builder-check call.)*
+  - **late-message alert:** the latest message of the conversation is a customer message created between **15 minutes and 24 hours** ago, with no `agent_run`, not read by the team (`lastReadSeq < seq`) and no alert pending → `considerAlert` only, never a late automatic reply. Covers an outage longer than 15 minutes: the customer is not forgotten. *(Risk review, owner OK 2026-12-06.)*
   - **stuck-turn recovery:** an `agent_run` with null outcome older than ~5 min (crashed mid-turn) → no second reply (risk of double answer); `considerAlert` so a person is told.
+- **Indexes for the sweep** (it scans all workspaces): a global index fitting each query — at least `message(status, nextAttemptAt)` and `conversation(awaitingReply, lastMessageAt)`; checked with `EXPLAIN` on seeded data. *(Risk review.)*
 - **Who calls the sweep:** locally, a small script (`npm run sweep:loop`) calls it every 60 s while testing; on hosting, the host's cron. The route is idempotent and safe to call more often.
 - **Known limit:** if Meta accepted a send but our process died before storing the wamid, the retry sends the message a second time (Meta has no idempotency key). Rare; accepted and documented.
 - Staff **retry** button (FAILED staff messages only, window open) → `PENDING`, `sendAttempts = 0`, drain now. Agent messages are not retried manually.
