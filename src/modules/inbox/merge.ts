@@ -13,14 +13,20 @@ function compare(a: InboxItem, b: InboxItem): number {
 /**
  * Applies incoming rows: a row with inView updates or adds; inView false removes it (it stopped matching
  * the filter or search). The result is sorted and has no duplicates.
+ *
+ * `hasMore`: pages below are not loaded yet. "More" pages after the last row shown, so a row that now sorts
+ * after the last loaded row is left out (it arrives with "more" in its place); adding it would make it the
+ * cursor and skip every row between.
  */
-export function mergeInboxItems(current: InboxItem[], incoming: InboxItem[]): InboxItem[] {
+export function mergeInboxItems(current: InboxItem[], incoming: InboxItem[], opts: { hasMore?: boolean } = {}): InboxItem[] {
+  const boundary = opts.hasMore ? current.at(-1) : undefined;
   const byId = new Map(current.map((i) => [i.conversationId, i]));
   for (const row of incoming) {
     if (row.inView) byId.set(row.conversationId, row);
     else byId.delete(row.conversationId);
   }
-  return [...byId.values()].sort(compare);
+  const merged = [...byId.values()].sort(compare);
+  return boundary ? merged.filter((row) => compare(row, boundary) <= 0) : merged;
 }
 
 /** An item from JSON (dates arrive as strings). */

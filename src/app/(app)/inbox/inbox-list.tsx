@@ -78,8 +78,10 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
   const generation = useRef(0); // a new filter/search makes older responses stale
   const lastChangeAt = useRef(0); // set when polling starts
   const itemsRef = useRef(items);
+  const hasMoreRef = useRef(hasMore);
   useEffect(() => {
     itemsRef.current = items;
+    hasMoreRef.current = hasMore;
   });
 
   // A new filter or search: start over from the first page.
@@ -116,13 +118,25 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
       timer = null;
       const gen = generation.current;
       try {
-        const changes = await fetchJson<{ items: InboxItem[]; counts: InboxCounts; syncedAt: string }>(
+        const changes = await fetchJson<{ items: InboxItem[]; counts: InboxCounts; syncedAt: string; truncated: boolean }>(
           apiUrl(f, q, { since: syncedAt.current }),
         );
-        if (gen === generation.current && !stopped) {
+        if (changes.truncated && gen === generation.current && !stopped) {
+          // Over 100 changes (the tab was hidden for long): older ones are missing, so start over from page 1.
+          const page = await fetchJson<InboxPage>(apiUrl(f, q, {}));
+          if (gen === generation.current && !stopped) {
+            lastChangeAt.current = Date.now();
+            setItems(page.items.map(reviveInboxItem));
+            setHasMore(page.nextCursor !== null);
+            setCounts(page.counts);
+            syncedAt.current = page.syncedAt;
+            setFailed(false);
+          }
+        } else if (gen === generation.current && !stopped) {
           const incoming = changes.items.map(reviveInboxItem);
           if (incoming.length > 0) lastChangeAt.current = Date.now();
-          setItems((current) => mergeInboxItems(current, incoming));
+          // Rows that belong below the loaded pages wait for "more" (see mergeInboxItems).
+          setItems((current) => mergeInboxItems(current, incoming, { hasMore: hasMoreRef.current }));
           setCounts(changes.counts);
           syncedAt.current = changes.syncedAt;
           setFailed(false);
@@ -146,7 +160,7 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
   }, [f, q]);
 
   // "More" when the end of the list comes into view. The cursor is the last row shown: it is in the
-  // server's current order even after polls moved rows around.
+  // server's current order even after polls moved rows around, and polls never add rows below it.
   const sentinel = useRef<HTMLLIElement>(null);
   const loadingMore = useRef(false);
   const loadMore = useCallback(async () => {

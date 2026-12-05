@@ -26,6 +26,18 @@ function item(id: string, minutesAgo: number, extra: Partial<InboxItem> = {}): I
 const ids = (items: InboxItem[]) => items.map((i) => i.conversationId);
 
 describe("mergeInboxItems", () => {
+  test("while more pages remain, a row that sorts after the last loaded row is left for 'more' (no skipped range)", () => {
+    const current = [item("a", 1), item("b", 2), item("c", 3)];
+    // An old conversation changed (read from the customer page, resumed…): it belongs far below page 1.
+    const merged = mergeInboxItems(current, [item("old", 600, { unreadCount: 0 }), item("new", 0)], { hasMore: true });
+    expect(ids(merged)).toEqual(["new", "a", "b", "c"]);
+    // A loaded row that moves below the loaded window (unpinned, old) leaves it too.
+    const pinned = [item("p", 900, { needsHuman: true }), item("a", 1), item("b", 2)];
+    expect(ids(mergeInboxItems(pinned, [item("p", 900)], { hasMore: true }))).toEqual(["a", "b"]);
+    // With every page loaded there is nothing below: it is added.
+    expect(ids(mergeInboxItems(current, [item("old", 600)], { hasMore: false }))).toEqual(["a", "b", "c", "old"]);
+  });
+
   test("a changed row is updated in place and re-sorted (newest first)", () => {
     const current = [item("a", 1), item("b", 2), item("c", 3)];
     const merged = mergeInboxItems(current, [item("c", 0, { unreadCount: 1 })]);

@@ -135,12 +135,13 @@ export async function listInbox(
 
 /**
  * Conversations changed since `since` (minus a 5 s overlap; at most 100, newest change first), each marked
- * inView for the current filter and search, plus fresh counts and the next cursor.
+ * inView for the current filter and search, plus fresh counts and the next cursor. `truncated`: more than
+ * 100 changed (e.g. a tab hidden for hours) — the older changes are not in `items`, so the screen reloads.
  */
 export async function inboxChanges(
   headers: Headers,
   opts: { since: string; filter?: InboxFilter; q?: string },
-): Promise<{ items: InboxItem[]; counts: InboxCounts; syncedAt: string }> {
+): Promise<{ items: InboxItem[]; counts: InboxCounts; syncedAt: string; truncated: boolean }> {
   const filter = parseFilter(opts.filter);
   const since = typeof opts.since === "string" && /^\d{4}-\d{2}-\d{2}T/.test(opts.since) ? Date.parse(opts.since) : Number.NaN;
   if (Number.isNaN(since)) throw new AppError("VALIDATION");
@@ -150,20 +151,22 @@ export async function inboxChanges(
 
   const changedWhere: Prisma.ConversationWhereInput = { updatedAt: { gt: new Date(since - CHANGES_OVERLAP_MS) } };
   const [rows, counts] = await Promise.all([
-    db.conversation.findMany({ where: changedWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: CHANGES_MAX, select: ROW_SELECT }),
+    db.conversation.findMany({ where: changedWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: CHANGES_MAX + 1, select: ROW_SELECT }),
     countsOf(db),
   ]);
-  const visible = rows.length
+  const truncated = rows.length > CHANGES_MAX;
+  const changed = rows.slice(0, CHANGES_MAX);
+  const visible = changed.length
     ? new Set(
         (
           await db.conversation.findMany({
-            where: { AND: [{ id: { in: rows.map((r) => r.id) } }, viewWhere(filter, opts.q)] },
+            where: { AND: [{ id: { in: changed.map((r) => r.id) } }, viewWhere(filter, opts.q)] },
             select: { id: true },
           })
         ).map((r) => r.id),
       )
     : new Set<string>();
-  return { items: rows.map((r) => toItem(r, visible.has(r.id))), counts, syncedAt };
+  return { items: changed.map((r) => toItem(r, visible.has(r.id))), counts, syncedAt, truncated };
 }
 
 /** Conversations waiting for a person: handed over by the agent, or the customer's message has no reply yet. */

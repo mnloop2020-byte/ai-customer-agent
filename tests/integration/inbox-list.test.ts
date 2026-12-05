@@ -156,6 +156,21 @@ describe("inboxChanges", () => {
     expect(Date.parse(changes.syncedAt)).toBeGreaterThanOrEqual(Date.parse(syncedAt));
   });
 
+  test("more than 100 changes → 100 rows and truncated: true (the screen reloads its first page); fewer → false", async () => {
+    const w = await workspace();
+    const since = new Date(Date.now() - 60_000).toISOString();
+    for (let i = 0; i < 101; i++) await conversation(w, `عميل ${i}`);
+    const many = await inboxChanges(w.headers, { since });
+    expect(many.items).toHaveLength(100);
+    expect(many.truncated).toBe(true);
+    // Age them all but one: since 5 minutes ago only that one changed.
+    await prisma.conversation.updateMany({ data: { updatedAt: at(10) } });
+    await prisma.conversation.update({ where: { id: many.items[0].conversationId }, data: { updatedAt: new Date() } });
+    const few = await inboxChanges(w.headers, { since: at(5).toISOString() });
+    expect(few.items).toHaveLength(1);
+    expect(few.truncated).toBe(false);
+  });
+
   test("marks a row inView=false when it no longer matches the filter (read → leaves 'unread')", async () => {
     const w = await workspace();
     const id = await conversation(w, "سارة");
