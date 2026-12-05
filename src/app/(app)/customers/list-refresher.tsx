@@ -7,8 +7,7 @@ const REFRESH_MS = 30_000;
 
 /**
  * Keeps the customers list current without a reload: re-renders it from the server every 30 s while the
- * tab is visible, and at once when the tab comes back. The refresh also updates the "(n)" tab title,
- * which comes from the page's generateMetadata (Next.js owns <title>; setting document.title is undone).
+ * tab is visible, and at once when the tab comes back. (The "(n)" tab title is the rail's app-wide count.)
  */
 export function ListRefresher() {
   const router = useRouter();

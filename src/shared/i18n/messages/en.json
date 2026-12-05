@@ -33,7 +33,8 @@
     "knowledge": "Knowledge",
     "performance": "Performance",
     "settings": "Settings",
-    "unansweredDot": "Unanswered questions waiting"
+    "unansweredDot": "Unanswered questions waiting",
+    "attentionDot": "Chats need you or await a reply"
   },
   "account": {
     "menu": "Your account",
@@ -44,10 +45,6 @@
   "roles": {
     "owner": "Owner",
     "staff": "Staff"
-  },
-  "dashboard": {
-    "welcome": "Welcome to <name>{workspaceName}</name>",
-    "empty": "No conversations yet. Once you connect a WhatsApp number, your customers' messages appear here and the agent starts replying."
   },
   "auth": {
     "signIn": {
@@ -439,7 +436,8 @@
     "label": "Settings sections",
     "members": "Members",
     "webChat": "Website chat",
-    "agent": "AI agent"
+    "agent": "AI agent",
+    "quickReplies": "Saved replies"
   },
   "webChatSettings": {
     "title": "Website chat",
@@ -573,5 +571,25 @@
     "cancel": "Cancel",
     "invalid": "Write the question and the answer (up to 200 and 1000 characters).",
     "conflict": "This question was already answered or dismissed."
+  },
+  "quickReplies": {
+    "title": "Saved replies",
+    "subtitle": "Ready-made replies your team inserts in a chat by typing / at the start of a message. Up to {max} replies.",
+    "listTitle": "Replies",
+    "count": "({count} of {max})",
+    "add": "Add reply",
+    "titleLabel": "Title",
+    "titleHint": "Shown in the list when you type / and used to search.",
+    "bodyLabel": "Reply text",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Reply saved.",
+    "invalid": "Enter a title (up to 60 characters) and a text (up to 2000 characters).",
+    "limit": "You have reached the limit ({max} replies). Delete an old reply to add a new one.",
+    "empty": "No saved replies yet. Add your first one to use it in chats.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete this reply for good?",
+    "deleted": "Reply deleted."
   }
 }

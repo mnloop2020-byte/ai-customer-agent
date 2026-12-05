@@ -1,8 +1,6 @@
 import { Plus, Search, Users } from "lucide-react";
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { cache } from "react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { LeadStatus } from "@/generated/prisma/enums";
 import { listContacts } from "@/modules/crm/contacts";
@@ -30,18 +28,9 @@ function filtersOf(params: Awaited<SearchParams>) {
   };
 }
 
-/** One query per request, shared by the page and its title. */
-const loadList = cache(
-  async (q?: string, leadStatus?: LeadStatus, dueToday?: boolean, awaitingReply?: boolean, needsHuman?: boolean) =>
-    listContacts(await headers(), { q, leadStatus, dueToday, awaitingReply, needsHuman }),
-);
-
-/** "(n) …" in the tab title while n customers await a reply or need a person; refreshed with the list every 30 s. */
-export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
-  const { q, leadStatus, dueToday, awaitingReply, needsHuman } = filtersOf(await searchParams);
-  const [list, t] = await Promise.all([loadList(q, leadStatus, dueToday, awaitingReply, needsHuman), getTranslations("app")]);
-  return { title: list.attentionCount > 0 ? `(${list.attentionCount}) ${t("name")}` : t("name") };
-}
+// The tab title's "(n)" comes from the app-wide attention count (rail), so a tab never shows two numbers.
+const loadList = async (q?: string, leadStatus?: LeadStatus, dueToday?: boolean, awaitingReply?: boolean, needsHuman?: boolean) =>
+  listContacts(await headers(), { q, leadStatus, dueToday, awaitingReply, needsHuman });
 
 /** /customers?q=…&status=NEW|QUALIFIED|CONVERTED|LOST&due=today&awaiting=1&needs=1 */
 export default async function CustomersPage({ searchParams }: { searchParams: SearchParams }) {
