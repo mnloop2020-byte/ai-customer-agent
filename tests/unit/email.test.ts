@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { clearMemoryOutbox, getMemoryOutbox, sendEmail } from "@/shared/email/send";
-import { invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
+import { alertTemplate, invitationTemplate, resetPasswordTemplate, verifyEmailTemplate } from "@/shared/email/templates";
+import ar from "@/shared/i18n/messages/ar.json";
+import en from "@/shared/i18n/messages/en.json";
 
 beforeEach(() => {
   clearMemoryOutbox();
@@ -51,5 +53,39 @@ describe("email templates", () => {
     expect(t.html).not.toContain("<script>");
     expect(t.html).toContain("&lt;script&gt;");
     expect(t.html).toContain("A &amp; B");
+  });
+});
+
+describe("alert email (Part 4b)", () => {
+  const input = {
+    workspaceName: "عيادة النخبة",
+    contactName: "<b>سارة</b>",
+    reasonText: "طلب التحدث مع موظف",
+    url: "http://localhost:3000/open/ws1/conv1",
+    settingsUrl: "http://localhost:3000/settings/notifications",
+  };
+
+  test("subject is workspace name + reason; both bodies carry the link and the settings link", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const t = alertTemplate(locale, input);
+      expect(t.subject).toContain("عيادة النخبة");
+      expect(t.subject).toContain("طلب التحدث مع موظف");
+      for (const body of [t.html, t.text]) {
+        expect(body).toContain(input.url);
+        expect(body).toContain(input.settingsUrl);
+      }
+      expect(t.text).toContain("سارة");
+    }
+  });
+
+  test("no 'ignore this email' line; names are escaped in html", () => {
+    for (const [locale, copy] of [["ar", ar], ["en", en]] as const) {
+      const t = alertTemplate(locale, input);
+      expect(t.text).not.toContain(copy.emails.ignore);
+      expect(t.html).not.toContain(copy.emails.ignore);
+    }
+    const t = alertTemplate("en", input);
+    expect(t.html).not.toContain("<b>");
+    expect(t.html).toContain("&lt;b&gt;");
   });
 });

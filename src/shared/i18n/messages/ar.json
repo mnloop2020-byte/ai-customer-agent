@@ -142,6 +142,13 @@
       "subject": "دعوة للانضمام إلى {workspaceName}",
       "intro": "دعاك {inviterName} للانضمام إلى {workspaceName} على وكيل العملاء.",
       "action": "قبول الدعوة"
+    },
+    "alert": {
+      "subject": "{workspaceName}: {reasonText}",
+      "intro": "{contactName}: {reasonText}.",
+      "action": "فتح المحادثة",
+      "footer": "تصلك هذه الرسالة لأن تنبيهات البريد مفعّلة لك في {workspaceName}.",
+      "settings": "إعدادات التنبيهات"
     }
   },
   "templates": {
@@ -591,5 +598,16 @@
     "delete": "حذف",
     "confirmDelete": "حذف هذا الرد نهائياً؟",
     "deleted": "تم حذف الرد."
+  },
+  "notifications": {
+    "body": "{name}: {reason}",
+    "reasons": {
+      "AGENT_UNKNOWN": "سؤال لم يجد الـ Agent جوابه",
+      "CUSTOMER_REQUEST": "طلب التحدث مع موظف",
+      "MEDICAL": "سؤال طبي يحتاج مختصاً",
+      "AGENT_ERROR": "تعذّر على الـ Agent الرد",
+      "AWAITING_REPLY": "رسالة جديدة تنتظر رداً"
+    },
+    "test": "هذا تنبيه تجريبي: التنبيهات تعمل على هذا الجهاز."
   }
 }

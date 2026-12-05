@@ -142,6 +142,13 @@
       "subject": "Join {workspaceName}",
       "intro": "{inviterName} invited you to join {workspaceName} on Customer Agent.",
       "action": "Accept invitation"
+    },
+    "alert": {
+      "subject": "{workspaceName}: {reasonText}",
+      "intro": "{contactName}: {reasonText}.",
+      "action": "Open conversation",
+      "footer": "You get this email because email alerts are on for you in {workspaceName}.",
+      "settings": "Notification settings"
     }
   },
   "templates": {
@@ -591,5 +598,16 @@
     "delete": "Delete",
     "confirmDelete": "Delete this reply for good?",
     "deleted": "Reply deleted."
+  },
+  "notifications": {
+    "body": "{name}: {reason}",
+    "reasons": {
+      "AGENT_UNKNOWN": "a question the agent couldn't answer",
+      "CUSTOMER_REQUEST": "asked to talk to a person",
+      "MEDICAL": "a medical question that needs a professional",
+      "AGENT_ERROR": "the agent couldn't reply",
+      "AWAITING_REPLY": "a new message is waiting for a reply"
+    },
+    "test": "This is a test alert: notifications work on this device."
   }
 }
