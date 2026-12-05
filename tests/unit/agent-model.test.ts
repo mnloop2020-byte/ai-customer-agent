@@ -75,7 +75,7 @@ describe("openRouterModel", () => {
       response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: AGENT_REPLY_JSON_SCHEMA } },
       provider: { require_parameters: true },
       temperature: 0.2,
-      max_tokens: 600,
+      max_tokens: 1500, // reasoning models spend most of it thinking before the JSON reply
     });
   });
 
