@@ -20,6 +20,12 @@ function cleaned(min: number, max: number) {
 /** A chat message as typed, minus unsafe characters: 1–2000 characters after cleaning. HTML is kept as text. */
 export const messageBody: z.ZodType<string, unknown> = cleaned(1, 2000);
 
+/** A customer's WhatsApp text (Part 3b): same cleaning, 1–4096 characters (WhatsApp's own limit). */
+export const inboundWhatsAppBody: z.ZodType<string, unknown> = cleaned(1, 4096);
+
+/** The caption of a non-text WhatsApp message: same cleaning, 0–4096 characters ("" when there is none). */
+export const caption: z.ZodType<string, unknown> = cleaned(0, 4096);
+
 /** The name a web visitor gives: same cleaning, 1–60 characters. */
 export const visitorName: z.ZodType<string, unknown> = cleaned(1, 60);
 

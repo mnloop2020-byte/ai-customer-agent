@@ -607,6 +607,7 @@
       "CUSTOMER_REQUEST": "asked to talk to a person",
       "MEDICAL": "a medical question that needs a professional",
       "AGENT_ERROR": "the agent couldn't reply",
+      "NON_TEXT": "sent voice notes or images without text",
       "AWAITING_REPLY": "a new message is waiting for a reply"
     },
     "test": "This is a test alert: notifications work on this device.",

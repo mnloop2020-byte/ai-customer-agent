@@ -1,7 +1,7 @@
-import type { ConversationChannel, MessageStatus, Prisma } from "@/generated/prisma/client";
+import type { ConversationChannel, MessageContentType, MessageStatus, Prisma } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { requireId } from "@/modules/crm/ids";
-import { messageBody } from "@/modules/messaging/body";
+import { caption, inboundWhatsAppBody, messageBody } from "@/modules/messaging/body";
 import type { ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
 
@@ -25,7 +25,18 @@ export type NewMessage = {
   body: string;
   clientMessageId?: string;
   status: MessageStatus;
+  /** Default TEXT. Non-text WhatsApp messages store their caption (or "") as body. */
+  contentType?: MessageContentType;
+  /** WhatsApp message id (wamid): unique per workspace, so a re-delivered webhook is stored once. */
+  providerMessageId?: string;
+  /**
+   * How the body is validated. default: 1–2000 (Web Chat, staff, agent); whatsappInbound: a customer's
+   * WhatsApp text, 1–4096; caption: a non-text message's caption, 0–4096.
+   */
+  bodySchema?: "default" | "whatsappInbound" | "caption";
 };
+
+const BODY_SCHEMAS = { default: messageBody, whatsappInbound: inboundWhatsAppBody, caption } as const;
 
 const VIEW_SELECT = {
   id: true,
@@ -101,7 +112,7 @@ export async function openConversationInTx(
  */
 export async function appendMessageInTx(tx: Tx, conversationId: string, msg: NewMessage): Promise<MessageView> {
   requireId(conversationId);
-  const parsedBody = messageBody.safeParse(msg.body);
+  const parsedBody = BODY_SCHEMAS[msg.bodySchema ?? "default"].safeParse(msg.body);
   if (!parsedBody.success) throw new AppError("VALIDATION");
 
   const conversation = await tx.conversation.findFirst({
@@ -140,6 +151,8 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
       body: parsedBody.data,
       status: msg.status,
       clientMessageId: msg.clientMessageId,
+      providerMessageId: msg.providerMessageId,
+      contentType: msg.contentType,
     } as Prisma.MessageUncheckedCreateInput, // workspaceId from scopedDb
     select: VIEW_SELECT,
   });

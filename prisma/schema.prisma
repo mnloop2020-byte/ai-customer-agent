@@ -117,6 +117,7 @@ model Organization {
   tenantQuickReplies         QuickReply[]
   tenantNotificationSettings NotificationSettings[]
   tenantPushSubscriptions    PushSubscription[]
+  tenantWhatsAppNumbers      WhatsAppNumber[]
 
   @@map("organization")
 }
@@ -205,6 +206,7 @@ enum IdentityKind {
   PHONE
   EMAIL
   WEB_VISITOR
+  WHATSAPP_USER // WhatsApp business-scoped user id (BSUID); the phone may be hidden (Part 3b)
 }
 
 enum IdentitySource {
@@ -441,6 +443,19 @@ enum MessageSenderType {
   SYSTEM
 }
 
+/// What a message carries. Non-text WhatsApp messages store their caption (or "") as body; the media is not kept (Part 3b).
+enum MessageContentType {
+  TEXT
+  AUDIO
+  IMAGE
+  VIDEO
+  DOCUMENT
+  STICKER
+  LOCATION
+  CONTACTS
+  UNSUPPORTED
+}
+
 enum MessageStatus {
   RECEIVED
   PENDING
@@ -482,11 +497,12 @@ model Conversation {
   @@index([workspaceId, needsHuman])
   @@index([workspaceId, lastMessageAt])
   @@index([workspaceId, updatedAt])
+  @@index([awaitingReply, lastMessageAt]) // global: the sweep finds lost turns and late messages of every workspace
   @@map("conversation")
 }
 
 model Message {
-  id                String            @id @default(cuid())
+  id                String             @id @default(cuid())
   workspaceId       String
   conversationId    String
   seq               Int // 1, 2, 3… per conversation, gap-free and commit-ordered
@@ -497,7 +513,13 @@ model Message {
   status            MessageStatus
   clientMessageId   String? // browser-generated UUID: a retried send is stored once
   providerMessageId String? // WhatsApp message id (Part 3b), for de-duplicating webhooks
-  createdAt         DateTime          @default(now())
+  contentType       MessageContentType @default(TEXT)
+  // Outbox (Part 3b): an OUTBOUND WhatsApp message is stored PENDING and sent by whatsapp/outbox.ts.
+  sendAttempts      Int                @default(0)
+  nextAttemptAt     DateTime? // not before this time (backoff after a retryable failure)
+  claimedUntil      DateTime? // a drain holds this message until then (crash-safe claim)
+  failureCode       String? // Meta error code or RETRIES_EXHAUSTED / WINDOW_CLOSED; never message text
+  createdAt         DateTime           @default(now())
 
   workspace    Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade)
@@ -509,6 +531,7 @@ model Message {
   @@unique([conversationId, seq])
   @@unique([conversationId, clientMessageId])
   @@unique([workspaceId, providerMessageId])
+  @@index([status, nextAttemptAt]) // global: the sweep finds due PENDING messages of every workspace
   @@map("message")
 }
 
@@ -535,6 +558,7 @@ enum UnansweredStatus {
 }
 
 enum AgentOutcome {
+  ASKED_TO_WRITE // a caption-less voice note/image: fixed "please write" reply, no model call (Part 3b)
   ANSWERED
   UNKNOWN
   HANDOFF
@@ -544,6 +568,7 @@ enum AgentOutcome {
 }
 
 enum NeedsHumanReason {
+  NON_TEXT // second caption-less non-text message in a row (Part 3b)
   AGENT_UNKNOWN
   CUSTOMER_REQUEST
   MEDICAL
@@ -691,4 +716,22 @@ model PushSubscription {
   @@unique([workspaceId, id])
   @@index([workspaceId, memberId])
   @@map("push_subscription")
+}
+
+// ───────────────────────────── WhatsApp (Part 3b) ─────────────────────────────
+
+/// The WhatsApp Business number of a workspace (one per workspace). Meta's webhook names the number by
+/// phoneNumberId; whatsapp/numbers.ts resolves it to the workspace (the only unscoped read of this table).
+model WhatsAppNumber {
+  id                 String   @id @default(cuid())
+  workspaceId        String   @unique
+  phoneNumberId      String   @unique // Meta's id of the business number (not the phone itself)
+  wabaId             String // WhatsApp Business Account id
+  displayPhoneNumber String // the business number as Meta shows it; never logged
+  createdAt          DateTime @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@map("whatsapp_number")
 }

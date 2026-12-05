@@ -22,6 +22,7 @@ export const TENANT_MODELS = [
   "quickReply",
   "notificationSettings",
   "pushSubscription",
+  "whatsAppNumber",
 ] as const;
 
 /**
@@ -48,6 +49,7 @@ export const TENANT_RELATIONS = [
   "tenantQuickReplies",
   "tenantNotificationSettings",
   "tenantPushSubscriptions",
+  "tenantWhatsAppNumbers",
   // Member →
   "assignedContacts",
   "decidedAppointments",
