@@ -654,5 +654,8 @@
       "label": "Play a sound when an alert arrives",
       "hint": "This browser only, while the app is open."
     }
+  },
+  "whatsapp": {
+    "customerFallbackName": "WhatsApp customer"
   }
 }

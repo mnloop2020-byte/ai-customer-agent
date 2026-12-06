@@ -34,6 +34,12 @@ export type NewMessage = {
    * WhatsApp text, 1–4096; caption: a non-text message's caption, 0–4096.
    */
   bodySchema?: "default" | "whatsappInbound" | "caption";
+  /**
+   * When the customer sent it, by the provider's clock (WhatsApp). An inbound message then moves
+   * `lastInboundAt` to the later of its current value and this time (capped at now), never backwards,
+   * so the 24-hour window follows Meta's clock. Without it, `lastInboundAt` = the stored time.
+   */
+  providerTimestamp?: Date;
 };
 
 const BODY_SCHEMAS = { default: messageBody, whatsappInbound: inboundWhatsAppBody, caption } as const;
@@ -121,8 +127,8 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
   });
   if (!conversation) throw new AppError("NOT_FOUND");
 
-  const [locked] = await tx.$queryRaw<Array<{ lastSeq: number }>>`
-    SELECT "lastSeq" FROM "conversation"
+  const [locked] = await tx.$queryRaw<Array<{ lastSeq: number; lastInboundAt: Date | null }>>`
+    SELECT "lastSeq", "lastInboundAt" FROM "conversation"
     WHERE "id" = ${conversation.id} AND "workspaceId" = ${conversation.workspaceId}
     FOR UPDATE`;
   if (!locked) throw new AppError("NOT_FOUND"); // deleted between the two reads
@@ -158,6 +164,11 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
   });
 
   const inbound = msg.direction === "INBOUND";
+  let lastInboundAt = created.createdAt;
+  if (inbound && msg.providerTimestamp) {
+    const sentAt = Math.min(msg.providerTimestamp.getTime(), created.createdAt.getTime());
+    lastInboundAt = new Date(Math.max(sentAt, locked.lastInboundAt?.getTime() ?? 0));
+  }
   await tx.conversation.updateMany({
     where: { id: conversationId },
     data: {
@@ -165,7 +176,7 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
       lastMessageAt: created.createdAt,
       awaitingReply: inbound,
       // Team-wide unread (Part 4a): only customer messages count; reads recompute it (inbox/read-state.ts).
-      ...(inbound ? { lastInboundAt: created.createdAt, unreadCount: { increment: 1 } } : { lastOutboundAt: created.createdAt }),
+      ...(inbound ? { lastInboundAt, unreadCount: { increment: 1 } } : { lastOutboundAt: created.createdAt }),
     },
   });
   await tx.contact.updateMany({ where: { id: conversation.contactId }, data: { lastActivityAt: created.createdAt } });
