@@ -655,6 +655,7 @@ model AgentRun {
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, conversationId])
+  @@index([outcome, createdAt]) // global: the sweep finds runs that never finished (outcome null) in every workspace
   @@map("agent_run")
 }
 
