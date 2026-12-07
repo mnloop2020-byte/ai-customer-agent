@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type { SendResult, WhatsAppClient } from "@/modules/whatsapp/client";
 
 // Builders for Meta's WhatsApp webhook payloads (Cloud API, field "messages") and signing, for tests only.
 // Shapes follow Meta's webhook reference; real payloads carry more fields, which the parser must accept.
@@ -77,4 +78,40 @@ export function signedText(phoneNumberId: string, sender: Sender, body: string, 
 export function signed(payload: unknown): [Buffer, string] {
   const raw = Buffer.from(JSON.stringify(payload));
   return [raw, sign(raw)];
+}
+
+// ───────────────────────────── Fake client ─────────────────────────────
+
+/**
+ * A WhatsAppClient that never touches the network. `answers` are returned in order (then success); every
+ * send and read receipt is recorded. Each send waits 5 ms, so concurrent drains really interleave.
+ * `beforeFirstSend` runs inside the first send (before it answers): a test can hold that send open to
+ * make another drain run at exactly that moment.
+ */
+export function fakeWhatsApp(
+  answers: SendResult[] = [],
+  opts: { beforeFirstSend?: () => Promise<void> } = {},
+): WhatsAppClient & {
+  sent: Array<{ phoneNumberId: string; to: unknown; body: string }>;
+  reads: string[];
+} {
+  const sent: Array<{ phoneNumberId: string; to: unknown; body: string }> = [];
+  const reads: string[] = [];
+  let n = 0;
+  return {
+    sent,
+    reads,
+    async sendText(phoneNumberId, to, body) {
+      sent.push({ phoneNumberId, to, body });
+      if (sent.length === 1 && opts.beforeFirstSend) await opts.beforeFirstSend();
+      await new Promise((resolve) => setTimeout(resolve, 5)); // a real send takes time: lets concurrent drains interleave
+      const answer = answers.shift();
+      n += 1;
+      return answer ?? { ok: true, wamid: `wamid.OUT${Date.now()}${n}` };
+    },
+    async markRead(_phoneNumberId, wamid) {
+      reads.push(wamid);
+      return true;
+    },
+  };
 }
