@@ -95,4 +95,29 @@ describe("buildPrompt", () => {
     expect(system(buildPrompt(input()))).toMatch(/Arabic/);
     expect(system(buildPrompt(input({ workspace: { ...input().workspace, defaultLocale: "en" } })))).toMatch(/default language[^.]*English/i);
   });
+
+  test("prompt: no-attachment history unchanged (snapshot of an existing case)", () => {
+    const history: PromptMessage[] = [
+      { role: "customer", body: "كم التبييض؟" },
+      { role: "agent", body: "التبييض بـ 800 ريال" },
+      { role: "staff", body: "أهلاً" },
+      { role: "customer", body: "شكراً" },
+    ];
+    expect(buildPrompt(input({ history }))).toMatchSnapshot();
+  });
+
+  test("a customer message with an attachment is marked, with its caption; the attachment rule is added", () => {
+    const history: PromptMessage[] = [
+      { role: "customer", body: "هل هذي متوفرة؟", attachment: "IMAGE" },
+      { role: "agent", body: "ممكن تكتب اسمها؟" },
+      { role: "customer", body: "", attachment: "AUDIO" },
+    ];
+    const prompt = buildPrompt(input({ history }));
+    expect(prompt[1]).toEqual({ role: "user", content: "[image attached — not visible to you] هل هذي متوفرة؟" });
+    expect(prompt[2]).toEqual({ role: "assistant", content: "ممكن تكتب اسمها؟" });
+    expect(prompt[3]).toEqual({ role: "user", content: "[audio attached — not visible to you]" });
+    expect(system(prompt)).toContain("If the customer's message has an attachment you cannot see and the question depends on it, ask them to name or describe it in words.");
+    expect(system(buildPrompt(input()))).not.toContain("attachment"); // no attachment → no extra rule
+  });
 });
+

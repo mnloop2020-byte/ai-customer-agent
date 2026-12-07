@@ -16,6 +16,10 @@ export type MessageView = {
   status: MessageStatus;
   clientMessageId: string | null;
   createdAt: Date;
+  /** TEXT, or the kind of attachment a customer sent on WhatsApp (body is then its caption, maybe ""). */
+  contentType: MessageContentType;
+  /** Why a WhatsApp message failed (a Meta code, WINDOW_CLOSED, RETRIES_EXHAUSTED…); null otherwise. */
+  failureCode: string | null;
 };
 
 export type NewMessage = {
@@ -54,6 +58,8 @@ const VIEW_SELECT = {
   status: true,
   clientMessageId: true,
   createdAt: true,
+  contentType: true,
+  failureCode: true,
 } as const;
 
 type MessageRow = Prisma.MessageGetPayload<{ select: typeof VIEW_SELECT }>;
@@ -69,6 +75,8 @@ function toView(row: MessageRow): MessageView {
     status: row.status,
     clientMessageId: row.clientMessageId,
     createdAt: row.createdAt,
+    contentType: row.contentType,
+    failureCode: row.failureCode,
   };
 }
 

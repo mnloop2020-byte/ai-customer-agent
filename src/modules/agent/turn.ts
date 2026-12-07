@@ -7,6 +7,7 @@ import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
 import { fixedReply } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
+import { scheduleDrain } from "@/modules/whatsapp/outbox";
 import { scopedDb } from "@/shared/db/scoped";
 import { logger } from "@/shared/logging/logger";
 
@@ -16,6 +17,10 @@ import { logger } from "@/shared/logging/logger";
 // Order of safety checks: one run per message (unique triggerMessageId) → skip checks → model → reply
 // guard → under the conversation lock, check again that nothing changed while the model was thinking
 // (newer customer message, staff reply, agent paused or turned off) → append the reply as an "AI" sender.
+//
+// WhatsApp (Part 3b): the reply is stored PENDING and sent by the outbox after the commit. A voice note or
+// image without text is not sent to the model: the first gets a fixed "please write" reply, a second one in a
+// row hands the conversation to the team (needsHuman NON_TEXT).
 
 type Skip = "paused" | "not_configured" | "superseded" | "daily_limit" | "staff_replied" | "disabled";
 
@@ -37,9 +42,29 @@ async function recentHistory(tx: Tx, conversationId: string): Promise<PromptMess
     where: { conversationId, senderType: { in: ["CONTACT", "USER", "AI"] } },
     orderBy: { seq: "desc" },
     take: HISTORY_LIMIT,
-    select: { senderType: true, body: true },
+    select: { senderType: true, body: true, contentType: true },
   });
-  return rows.reverse().map((m) => ({ role: SENDER_ROLE[m.senderType as keyof typeof SENDER_ROLE], body: m.body }));
+  return rows.reverse().map((m) => ({
+    role: SENDER_ROLE[m.senderType as keyof typeof SENDER_ROLE],
+    body: m.body,
+    ...(m.contentType !== "TEXT" ? { attachment: m.contentType } : {}),
+  }));
+}
+
+/** A voice note, image, sticker… with no caption: there is nothing the model could read. */
+const isWordless = (m: { contentType: string; body: string }) => m.contentType !== "TEXT" && m.body.trim() === "";
+
+/**
+ * The fixed reply to a wordless message: "please write", or — when the customer's previous message was
+ * wordless too — a handoff to the team.
+ */
+async function wordlessReply(tx: Tx, conversationId: string, seq: number): Promise<"askToWrite" | "nonTextHandoff"> {
+  const previous = await tx.message.findFirst({
+    where: { conversationId, senderType: "CONTACT", seq: { lt: seq } },
+    orderBy: { seq: "desc" },
+    select: { contentType: true, body: true },
+  });
+  return previous && isWordless(previous) ? "nonTextHandoff" : "askToWrite";
 }
 
 /**
@@ -67,7 +92,7 @@ export async function runAgentTurn(
 
     const trigger = await db.message.findFirst({
       where: { id: triggerMessageId, direction: "INBOUND", senderType: "CONTACT" },
-      select: { id: true, seq: true, body: true, conversationId: true },
+      select: { id: true, seq: true, body: true, contentType: true, conversationId: true },
     });
     if (!trigger) return null;
     conversationId = trigger.conversationId;
@@ -92,19 +117,27 @@ export async function runAgentTurn(
 
     const conversation = await db.conversation.findFirstOrThrow({
       where: { id: trigger.conversationId },
-      select: { agentPaused: true, needsHuman: true },
+      select: { agentPaused: true, needsHuman: true, channel: true },
     });
     if (conversation.agentPaused || conversation.needsHuman) return await skip("paused");
+    const whatsapp = conversation.channel === "WHATSAPP";
+    const wordless = isWordless(trigger);
     const model = deps.model === undefined ? defaultModelClient() : deps.model;
     if (!model) return await skip("not_configured");
     const newer = await db.message.count({
       where: { conversationId: trigger.conversationId, direction: "INBOUND", seq: { gt: trigger.seq } },
     });
     if (newer > 0) return await skip("superseded"); // the newer message's run answers everything
-    if (!(await consumeDailyRun(workspaceId))) return await skip("daily_limit");
+    // A fixed reply costs no model call, so it does not use up the daily quota.
+    if (!wordless && !(await consumeDailyRun(workspaceId))) return await skip("daily_limit");
 
-    const [context, history] = await Promise.all([loadAgentContext(db, workspaceId), recentHistory(db, trigger.conversationId)]);
-    const result = await composeReply(context, history, model, (deps.now ?? (() => new Date()))());
+    const [context, history] = await Promise.all([
+      loadAgentContext(db, workspaceId),
+      wordless ? Promise.resolve([]) : recentHistory(db, trigger.conversationId),
+    ]);
+    const result: ComposeResult | null = wordless
+      ? null
+      : await composeReply(context, history, model, (deps.now ?? (() => new Date()))());
 
     const { outcome, skipReason } = await db.$transaction(async (tx) => {
       // Lock the conversation, then re-check what may have changed while the model was thinking.
@@ -125,18 +158,36 @@ export async function runAgentTurn(
             : !locked || locked.agentPaused || locked.needsHuman
               ? "paused"
               : null;
-      const usage = { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, latencyMs: Date.now() - started };
+      const usage = result
+        ? { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, latencyMs: Date.now() - started }
+        : { latencyMs: Date.now() - started };
       if (reason) return { outcome: await finish(tx, "SKIPPED", { skipReason: reason, ...usage }), skipReason: reason };
 
       const locale = context.workspace.defaultLocale;
+      const append = (body: string) =>
+        appendMessageInTx(tx, trigger.conversationId, {
+          direction: "OUTBOUND",
+          senderType: "AI",
+          body,
+          status: whatsapp ? "PENDING" : "SENT", // WhatsApp: the outbox sends it after the commit
+        });
+
+      if (!result) {
+        const key = await wordlessReply(tx, trigger.conversationId, trigger.seq);
+        const message = await append(fixedReply(locale, key));
+        if (key === "askToWrite") {
+          return { outcome: await finish(tx, "ASKED_TO_WRITE", { replyMessageId: message.id, ...usage }), skipReason: null };
+        }
+        await tx.conversation.updateMany({
+          where: { id: trigger.conversationId },
+          data: { needsHuman: true, needsHumanReason: "NON_TEXT", agentPaused: true },
+        });
+        return { outcome: await finish(tx, "HANDOFF", { replyMessageId: message.id, ...usage }), skipReason: null };
+      }
+
       const body =
         result.reply ?? fixedReply(locale, result.outcome === "GUARD_BLOCKED" ? "guardBlocked" : "failed");
-      const message = await appendMessageInTx(tx, trigger.conversationId, {
-        direction: "OUTBOUND",
-        senderType: "AI",
-        body,
-        status: "SENT",
-      });
+      const message = await append(body);
 
       if (result.outcome !== "ANSWERED") {
         const needsHumanReason = NEEDS_HUMAN[result.outcome] ?? result.handoffReason ?? "CUSTOMER_REQUEST";
@@ -157,7 +208,8 @@ export async function runAgentTurn(
       };
     });
 
-    logger.info({ workspaceId, conversationId, runId, outcome, skipReason, latencyMs: result.latencyMs }, "agent turn");
+    logger.info({ workspaceId, conversationId, runId, outcome, skipReason, latencyMs: result?.latencyMs ?? null }, "agent turn");
+    if (whatsapp && !skipReason) scheduleDrain(workspaceId, trigger.conversationId);
     return outcome;
   } catch (error) {
     // The run (if created) keeps outcome null; the customer's message stays "awaiting reply" for staff.

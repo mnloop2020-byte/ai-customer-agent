@@ -25,6 +25,8 @@ const msg = (seq: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
   status: "RECEIVED",
   clientMessageId: null,
   createdAt: new Date(0),
+  contentType: "TEXT",
+  failureCode: null,
   ...over,
 });
 

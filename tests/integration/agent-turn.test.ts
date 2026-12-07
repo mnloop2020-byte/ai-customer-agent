@@ -19,6 +19,11 @@ import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
 import { answer, fakeModel, handoff, unknown } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 import { expectNoPii } from "../helpers/crm";
+import { wamid } from "../helpers/whatsapp";
+import type { MessageContentType } from "@/generated/prisma/enums";
+import { considerAlert } from "@/modules/notifications/consider";
+import { receiveMessage } from "@/modules/whatsapp/inbound";
+import { linkWhatsAppNumber, resolveWhatsAppNumber, type WhatsAppScope } from "@/modules/whatsapp/numbers";
 
 const originalKey = env.OPENROUTER_API_KEY;
 
@@ -349,3 +354,108 @@ describe("runAgentTurn", () => {
     expect(info).toHaveBeenCalled();
   });
 });
+
+/** Links a WhatsApp number to the business; `send` stores a customer's WhatsApp message (no turn is run). */
+async function onWhatsApp(workspaceId: string) {
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: workspaceId } });
+  const phoneNumberId = `pn-${workspaceId.slice(0, 8)}`;
+  await linkWhatsAppNumber({ workspaceSlug: org.slug, phoneNumberId, wabaId: "waba-1", displayPhoneNumber: "+966 11 000 0000" });
+  const scope = (await resolveWhatsAppNumber(phoneNumberId)) as WhatsAppScope;
+  const send = async (contentType: MessageContentType, text: string) => {
+    const received = await receiveMessage(scope, {
+      kind: "message",
+      phoneNumberId,
+      wamid: wamid(),
+      timestamp: new Date(),
+      bsuid: null,
+      phone: "966500000001",
+      profileName: "سارة",
+      contentType,
+      text,
+    });
+    const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversationId: true } });
+    clearAfter();
+    return { messageId: received!.messageId, conversationId: row.conversationId };
+  };
+  return { send };
+}
+
+describe("runAgentTurn on WhatsApp", () => {
+  test("WhatsApp turn: AI reply stored PENDING and a drain is scheduled; Web Chat stays SENT", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.send("TEXT", "كم التبييض؟");
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model })).toBe("ANSWERED");
+    expect((await aiMessages(m.conversationId)).map((r) => r.status)).toEqual(["PENDING"]);
+    expect(pendingAfter()).toBe(1); // the drain; it sends nothing here (no WhatsApp client in tests)
+    await flushAfter();
+    expect((await aiMessages(m.conversationId)).map((r) => r.status)).toEqual(["PENDING"]);
+
+    clearAfter();
+    const v = await visitor(b.scope);
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model });
+    expect((await aiMessages(v.conversationId)).map((r) => r.status)).toEqual(["SENT"]);
+    expect(pendingAfter()).toBe(0);
+  });
+
+  test("voice note → askToWrite, no model call, outcome ASKED_TO_WRITE, no needsHuman", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.send("AUDIO", "");
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model })).toBe("ASKED_TO_WRITE");
+    expect(model.calls).toHaveLength(0);
+    const [reply] = await aiMessages(m.conversationId);
+    expect(reply).toMatchObject({ body: fixedReply("ar", "askToWrite"), status: "PENDING", senderType: "AI" });
+    expect(await runOf(m.messageId)).toMatchObject({ outcome: "ASKED_TO_WRITE", replyMessageId: reply.id });
+    const c = await conversationOf(m.conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([false, null, false]);
+    expect(await redis.keys(`*agent:daily:${b.workspaceId}*`)).toEqual([]); // fixed replies do not use the daily quota
+    expect(pendingAfter()).toBe(1);
+  });
+
+  test("second caption-less non-text in a row → nonTextHandoff, needsHuman NON_TEXT, paused, considerAlert alerts", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+    const first = await wa.send("AUDIO", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: first.messageId }, { model })).toBe("ASKED_TO_WRITE");
+    const second = await wa.send("IMAGE", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: second.messageId }, { model })).toBe("HANDOFF");
+
+    expect(model.calls).toHaveLength(0);
+    expect((await aiMessages(second.conversationId)).map((r) => r.body)).toEqual([fixedReply("ar", "askToWrite"), fixedReply("ar", "nonTextHandoff")]);
+    const c = await conversationOf(second.conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "NON_TEXT", true]);
+    expect(await prisma.unansweredQuestion.count()).toBe(0);
+    expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: second.messageId })).toBe("sent");
+  });
+
+  test("text between two voice notes → second one is askToWrite again", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("أهلاً"));
+    const turn = async (contentType: MessageContentType, text: string) => {
+      const m = await wa.send(contentType, text);
+      return runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model });
+    };
+    expect(await turn("AUDIO", "")).toBe("ASKED_TO_WRITE");
+    expect(await turn("TEXT", "مرحبا")).toBe("ANSWERED");
+    expect(await turn("AUDIO", "")).toBe("ASKED_TO_WRITE");
+  });
+
+  test("image with caption → model called; prompt shows the attachment marker and the caption", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.send("IMAGE", "هل هذي متوفرة؟");
+    const model = fakeModel(() => answer("ممكن تكتب اسم المنتج؟"));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model })).toBe("ANSWERED");
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0].at(-1)).toEqual({ role: "user", content: "[image attached — not visible to you] هل هذي متوفرة؟" });
+  });
+});
+

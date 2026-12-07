@@ -1,4 +1,4 @@
-import type { WorkspaceTemplate } from "@/generated/prisma/client";
+import type { MessageContentType, WorkspaceTemplate } from "@/generated/prisma/client";
 import { wallClock, type OpeningHours } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 import type { ChatMessage } from "@/modules/agent/model";
@@ -7,7 +7,8 @@ import type { ChatMessage } from "@/modules/agent/model";
 // block (escaped so no catalog or customer text can close it), then the recent conversation.
 // A pure function: the same input always gives the same prompt, so it is tested without a model.
 
-export type PromptMessage = { role: "customer" | "staff" | "agent"; body: string };
+/** `attachment`: what a customer sent on WhatsApp besides text (never TEXT); `body` is then its caption, maybe "". */
+export type PromptMessage = { role: "customer" | "staff" | "agent"; body: string; attachment?: MessageContentType };
 
 export type PromptInput = {
   workspace: { name: string; template: WorkspaceTemplate; timeZone: string; defaultLocale: "ar" | "en" };
@@ -38,6 +39,10 @@ function rules(input: PromptInput): string {
     `- Reply in the customer's language if it is Arabic or English; otherwise reply in the business's default language, which is ${LANGUAGE_NAME[input.workspace.defaultLocale]}. Write Arabic in a natural Gulf (Khaleeji) tone.`,
     '- "sourceIds" lists the ids of the data items your reply used (empty if none). Use only ids that appear in the data.',
   ];
+  if (input.history.slice(-HISTORY_LIMIT).some((m) => m.attachment)) {
+    // Only when there is one, so the prompt of a conversation without attachments stays exactly as before.
+    lines.push("- If the customer's message has an attachment you cannot see and the question depends on it, ask them to name or describe it in words.");
+  }
   if (input.workspace.template === "CLINIC") {
     lines.push(
       '- This is a medical clinic. Never diagnose, suggest treatment or medicine, or comment on a medical condition or symptom. For any such question set outcome "HANDOFF" with handoffReason "MEDICAL" and say a member of the team will help.',
@@ -67,11 +72,17 @@ function dataBlock(input: PromptInput): string {
   return `<business>\n${safeJson(data)}\n</business>`;
 }
 
+/** A customer's attachment as the model sees it: a marker (it cannot see the file), then the caption if any. */
+const withAttachment = (m: PromptMessage) =>
+  m.attachment && m.attachment !== "TEXT"
+    ? `[${m.attachment.toLowerCase()} attached — not visible to you] ${m.body}`.trimEnd()
+    : m.body;
+
 /** The full prompt: system (rules + data), then the last 20 messages (customer → user; staff/agent → assistant). */
 export function buildPrompt(input: PromptInput): ChatMessage[] {
   const history = input.history.slice(-HISTORY_LIMIT).map<ChatMessage>((m) => ({
     role: m.role === "customer" ? "user" : "assistant",
-    content: m.body,
+    content: withAttachment(m),
   }));
   return [{ role: "system", content: `${rules(input)}\n\n${dataBlock(input)}` }, ...history];
 }

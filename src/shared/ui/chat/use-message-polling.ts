@@ -145,6 +145,8 @@ export function useMessagePolling<Page extends object = object>(opts: {
         status: "PENDING",
         clientMessageId,
         createdAt: new Date(),
+        contentType: "TEXT",
+        failureCode: null,
         pending: true,
       };
       setMessages((current) => [...current, optimistic]);

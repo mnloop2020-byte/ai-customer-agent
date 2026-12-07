@@ -23,6 +23,7 @@
     "VALIDATION": "Check the details and try again.",
     "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
     "CONFLICT": "This can't be done right now.",
+    "WINDOW_CLOSED": "More than 24 hours have passed since the customer's last message, so WhatsApp does not allow a message now until they write again.",
     "INTERNAL": "Something went wrong. Please try again."
   },
   "nav": {
@@ -433,7 +434,8 @@
       "AGENT_UNKNOWN": "The agent did not know the answer and told the customer the team will reply.",
       "CUSTOMER_REQUEST": "The customer asked to talk to a person.",
       "MEDICAL": "The customer asked a medical question; only your team can answer it.",
-      "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you."
+      "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you.",
+      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read."
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
@@ -462,7 +464,9 @@
   },
   "agentReplies": {
     "guardBlocked": "Let me check that with the team and get back to you.",
-    "failed": "We got your message. The team will reply to you shortly."
+    "failed": "We got your message. The team will reply to you shortly.",
+    "askToWrite": "Thanks for your message. I can't listen to voice notes or see images and files — could you type your question?",
+    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly."
   },
   "agentSettings": {
     "title": "AI agent",

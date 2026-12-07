@@ -8,6 +8,7 @@ import { headers } from "next/headers";
 import type { MessageView } from "@/modules/messaging/conversations";
 import { sendStaffMessage } from "@/modules/messaging/staff";
 import { setWebChatEnabled } from "@/modules/messaging/web-chat-settings";
+import { retryFailedMessage } from "@/modules/whatsapp/outbox";
 import { run, runAction, type ActionResult, type ActionValueResult } from "@/shared/errors/action-result";
 
 /** A staff reply. Returns the stored message so the screen can show it without waiting for the next poll. */
@@ -19,6 +20,14 @@ export async function sendStaffMessageAction(
   // The list's "awaiting reply" flag and the customer page change after a reply.
   if (result.ok) revalidatePath("/customers", "layout");
   return result;
+}
+
+/**
+ * Staff resend one of their WhatsApp messages that failed (the "retry" button). The screen sees the new
+ * status through its usual poll.
+ */
+export async function retryFailedMessageAction(messageId: string): Promise<ActionResult> {
+  return run(async () => retryFailedMessage(await headers(), messageId));
 }
 
 /** Owner only: turns the public chat page on or off. */
