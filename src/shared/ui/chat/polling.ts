@@ -1,3 +1,4 @@
+import type { MessageStatus } from "@/generated/prisma/enums";
 import type { MessageView } from "@/modules/messaging/conversations";
 
 /** A message on screen: stored ones, plus the user's own sends that are still pending or failed. */
@@ -42,6 +43,25 @@ export function mergeMessages(current: ChatMessage[], incoming: MessageView[]): 
     (m) => m.id.startsWith("pending:") && !storedClientIds.has(m.clientMessageId),
   );
   return [...[...stored.values()].sort((a, b) => a.seq - b.seq), ...stillPending];
+}
+
+/** A message's current delivery status, as the staff poll reports it for the latest outbound messages. */
+export type StatusUpdate = { id: string; status: MessageStatus; failureCode: string | null };
+
+/**
+ * Moves the ticks of messages already on screen (their status changes after they were shown). Unknown ids are
+ * ignored; when nothing changes the same array comes back, so React does not re-render.
+ */
+export function applyStatuses(current: ChatMessage[], updates: StatusUpdate[]): ChatMessage[] {
+  const byId = new Map(updates.map((u) => [u.id, u]));
+  let changed = false;
+  const next = current.map((m) => {
+    const u = byId.get(m.id);
+    if (!u || (u.status === m.status && u.failureCode === m.failureCode)) return m;
+    changed = true;
+    return { ...m, status: u.status, failureCode: u.failureCode };
+  });
+  return changed ? next : current;
 }
 
 /**

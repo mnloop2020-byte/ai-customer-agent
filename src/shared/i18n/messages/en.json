@@ -373,7 +373,24 @@
     "agent": "AI agent",
     "sources": "From: {titles}",
     "today": "Today",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "ticks": {
+      "PENDING": "Sending",
+      "SENT": "Sent",
+      "DELIVERED": "Delivered",
+      "READ": "Read",
+      "FAILED": "Not sent"
+    },
+    "contentType": {
+      "AUDIO": "🎤 Voice message",
+      "IMAGE": "🖼️ Image",
+      "VIDEO": "🎬 Video",
+      "DOCUMENT": "📄 Document",
+      "STICKER": "Sticker",
+      "LOCATION": "📍 Location",
+      "CONTACTS": "👤 Contact",
+      "UNSUPPORTED": "A message that can't be shown here"
+    }
   },
   "inbox": {
     "title": "Chats",
@@ -426,7 +443,8 @@
     "title": "Conversation",
     "channel_WEB_CHAT": "Website chat",
     "channel_WHATSAPP": "WhatsApp",
-    "whatsappSoon": "Replying on WhatsApp is available once it is connected.",
+    "windowClosed": "It's been 24 hours since the customer's last message, and WhatsApp doesn't allow replies after that. You can reply when the customer writes again.",
+    "otherChannelLink": "This customer also has a conversation on {channel}",
     "empty": "No messages yet.",
     "unavailable": "Couldn't load the conversation. Refresh the page.",
     "needsHumanTitle": "Needs you",

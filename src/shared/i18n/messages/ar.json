@@ -373,7 +373,24 @@
     "agent": "الـ Agent",
     "sources": "من: {titles}",
     "today": "اليوم",
-    "yesterday": "أمس"
+    "yesterday": "أمس",
+    "ticks": {
+      "PENDING": "قيد الإرسال",
+      "SENT": "أُرسلت",
+      "DELIVERED": "وصلت",
+      "READ": "قُرئت",
+      "FAILED": "لم تُرسل"
+    },
+    "contentType": {
+      "AUDIO": "🎤 رسالة صوتية",
+      "IMAGE": "🖼️ صورة",
+      "VIDEO": "🎬 فيديو",
+      "DOCUMENT": "📄 ملف",
+      "STICKER": "ملصق",
+      "LOCATION": "📍 موقع",
+      "CONTACTS": "👤 جهة اتصال",
+      "UNSUPPORTED": "رسالة لا يمكن عرضها هنا"
+    }
   },
   "inbox": {
     "title": "المحادثات",
@@ -426,7 +443,8 @@
     "title": "المحادثة",
     "channel_WEB_CHAT": "دردشة الموقع",
     "channel_WHATSAPP": "واتساب",
-    "whatsappSoon": "الرد عبر واتساب يتوفر بعد ربطه.",
+    "windowClosed": "مرّت 24 ساعة على آخر رسالة من العميل، وواتساب لا يسمح بالرد بعدها. ستتمكن من الرد عندما يراسلك العميل من جديد.",
+    "otherChannelLink": "للعميل محادثة أخرى على {channel}",
     "empty": "لا رسائل بعد.",
     "unavailable": "تعذّر تحميل المحادثة. حدّث الصفحة.",
     "needsHumanTitle": "تحتاج تدخل",

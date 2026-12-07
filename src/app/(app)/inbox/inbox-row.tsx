@@ -4,6 +4,7 @@ import { Pin } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { InboxItem } from "@/modules/inbox/list";
+import { WhatsAppMark } from "@/shared/ui/chat/whatsapp-mark";
 import { cn } from "@/shared/ui/cn";
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
 
@@ -45,6 +46,7 @@ export function InboxRow({ item, href, open, now }: { item: InboxItem; href: str
         {/* minmax(0, 1fr): an auto column would grow to the full nowrap preview and push the row past the list. */}
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
           <div className="flex items-baseline gap-2">
+            {item.channel === "WHATSAPP" && <WhatsAppMark className="size-3.5 self-center" />}
             <span className={cn("min-w-0 flex-1 truncate text-[15px]", unread > 0 ? "font-semibold" : "font-medium")}>
               <bdi>{item.contactName}</bdi>
             </span>

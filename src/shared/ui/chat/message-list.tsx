@@ -2,6 +2,8 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { Fragment, useEffect, useRef } from "react";
+import type { ConversationChannel } from "@/generated/prisma/enums";
+import { DeliveryTicks } from "@/shared/ui/chat/delivery-ticks";
 import type { ChatMessage } from "@/shared/ui/chat/polling";
 import { cn } from "@/shared/ui/cn";
 
@@ -9,6 +11,8 @@ import { cn } from "@/shared/ui/cn";
  * A conversation as bubbles. Bodies are plain text inside <bdi> (never HTML; mixed Arabic/English keeps its
  * own direction). The viewer's own messages sit on the end side. Each bubble shows its sender and time.
  * Scrolls its scrollable parent (not the page) to the newest message when one arrives.
+ * WhatsApp (staff): our messages carry delivery ticks; a voice note, image… shows its kind and caption (the
+ * file itself is not stored yet); `onRetryFailed` adds "retry" to a staff message that was not sent.
  */
 export function MessageList({
   messages,
@@ -16,6 +20,8 @@ export function MessageList({
   ownLabel,
   aiLabel,
   onRetry,
+  channel,
+  onRetryFailed,
   className,
 }: {
   messages: ChatMessage[];
@@ -26,6 +32,10 @@ export function MessageList({
   /** Staff screen: AI replies are labelled with this (and their sources) instead of looking like a staff reply. */
   aiLabel?: string;
   onRetry: (clientMessageId: string) => void;
+  /** Staff screen: WhatsApp shows delivery ticks on outbound messages. */
+  channel?: ConversationChannel;
+  /** Staff screen, WhatsApp window open: resend a stored staff message that failed. */
+  onRetryFailed?: (messageId: string) => void;
   className?: string;
 }) {
   const t = useTranslations("chat");
@@ -55,6 +65,8 @@ export function MessageList({
         const mine = m.pending || m.failed || m.direction === own;
         const agent = Boolean(aiLabel) && m.senderType === "AI";
         const sender = agent ? aiLabel : mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
+        const ticks = channel === "WHATSAPP" && m.direction === "OUTBOUND" && !m.pending && !m.failed;
+        const notSent = ticks && m.status === "FAILED";
         return (
           <Fragment key={m.id}>
           {newDay && (
@@ -70,10 +82,11 @@ export function MessageList({
                 "rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
                 agent ? "bg-agent text-foreground" : mine ? "bg-primary text-primary-foreground" : "bg-black/5 text-foreground",
                 m.pending && "opacity-70",
-                m.failed && "bg-destructive/10 text-destructive",
+                (m.failed || notSent) && "bg-destructive/10 text-destructive",
               )}
             >
-              <bdi>{m.body}</bdi>
+              {m.contentType !== "TEXT" && <span className="block font-medium">{t(`contentType.${m.contentType}`)}</span>}
+              {(m.contentType === "TEXT" || m.body) && <bdi>{m.body}</bdi>}
             </div>
             <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
               {sender && <bdi>{sender}</bdi>}
@@ -91,7 +104,15 @@ export function MessageList({
                   </button>
                 </>
               ) : (
-                <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
+                <>
+                  <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
+                  {ticks && <DeliveryTicks status={m.status} />}
+                  {notSent && m.senderType === "USER" && onRetryFailed && (
+                    <button type="button" className="font-medium text-primary hover:underline" onClick={() => onRetryFailed(m.id)}>
+                      {t("retry")}
+                    </button>
+                  )}
+                </>
               )}
             </div>
             {agent && m.sources && m.sources.length > 0 && (

@@ -249,5 +249,19 @@ describe("staff side of WhatsApp", () => {
     expect(web.windowOpenUntil).toBeNull();
     expect((await staffMessagesAfter(c.staff, web.conversationId, 0)).windowOpenUntil).toBeNull();
   });
+
+  test("getContactConversation returns otherConversation when the contact has both channels", async () => {
+    const c = await clinic("a");
+    const v = await visitor(c.scope);
+    const web = (await getContactConversation(c.staff, v.contactId))!;
+    expect(web.otherConversation).toBeNull();
+
+    const wa = await scopedDb(c.ctx).conversation.create({
+      data: { workspaceId: c.ctx.workspaceId, contactId: v.contactId, channel: "WHATSAPP", lastMessageAt: new Date(Date.now() + 1000) },
+    });
+    const latest = (await getContactConversation(c.staff, v.contactId))!;
+    expect(latest.conversationId).toBe(wa.id); // the most recent one is shown
+    expect(latest.otherConversation).toEqual({ id: web.conversationId, channel: "WEB_CHAT" });
+  });
 });
 

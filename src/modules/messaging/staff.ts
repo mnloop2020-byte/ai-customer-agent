@@ -101,7 +101,10 @@ async function withStaffNames(
   });
 }
 
-/** The customer's conversation with its latest 100 messages (oldest first), or null when there is none. */
+/**
+ * The customer's latest conversation with its latest 100 messages (oldest first), or null when there is none.
+ * `otherConversation`: the customer's most recent conversation on another channel (the page links to it).
+ */
 export async function getContactConversation(
   headers: Headers,
   contactId: string,
@@ -112,6 +115,7 @@ export async function getContactConversation(
   lastSeq: number;
   agent: AgentState;
   windowOpenUntil: string | null;
+  otherConversation: { id: string; channel: ConversationChannel } | null;
 } | null> {
   requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
@@ -127,7 +131,14 @@ export async function getContactConversation(
   if (!conversation) return null;
 
   const after = Math.max(conversation.lastSeq - LATEST_TAKE, 0);
-  const page = await messagesAfter(db, conversation.id, after, LATEST_TAKE);
+  const [page, other] = await Promise.all([
+    messagesAfter(db, conversation.id, after, LATEST_TAKE),
+    db.conversation.findFirst({
+      where: { contactId, channel: { not: conversation.channel } },
+      orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
+      select: { id: true, channel: true },
+    }),
+  ]);
   return {
     conversationId: conversation.id,
     channel: conversation.channel,
@@ -135,6 +146,7 @@ export async function getContactConversation(
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
     windowOpenUntil: windowOf(conversation),
+    otherConversation: other,
   };
 }
 

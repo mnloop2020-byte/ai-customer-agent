@@ -44,6 +44,7 @@ export default async function InboxConversationPage({ params }: { params: Promis
         messages: conversation.messages,
         lastSeq: conversation.lastSeq,
         agent: conversation.agent,
+        windowOpenUntil: conversation.windowOpenUntil,
       }}
       contact={contact}
       replies={replies.map((r) => ({ id: r.id, title: r.title, body: r.body }))}

@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useRef, useState } from "react";
 import type { QuickReplyView } from "@/modules/inbox/quick-replies";
 import { ConversationPane, type PaneConversation } from "@/shared/ui/chat/conversation-pane";
+import { WhatsAppMark } from "@/shared/ui/chat/whatsapp-mark";
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
 import { useInboxQuery } from "../inbox-list";
 import { useQuickReplyPicker } from "../quick-reply-picker";
@@ -63,7 +64,8 @@ export function InboxConversation({
             <span className="truncate text-xs text-muted-foreground">{t("inbox.info")}</span>
           </span>
         </button>
-        <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-primary">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-primary">
+          {conversation.channel === "WHATSAPP" && <WhatsAppMark className="size-3.5" />}
           {t(`conversation.channel_${conversation.channel}`)}
         </span>
       </header>
