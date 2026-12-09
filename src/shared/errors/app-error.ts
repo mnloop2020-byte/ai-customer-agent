@@ -1,6 +1,6 @@
 import { logger } from "@/shared/logging/logger";
 
-export type AppErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "VALIDATION" | "RATE_LIMITED" | "CONFLICT";
+export type AppErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "VALIDATION" | "RATE_LIMITED" | "CONFLICT" | "WINDOW_CLOSED";
 
 const STATUS: Record<AppErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -9,6 +9,8 @@ const STATUS: Record<AppErrorCode, number> = {
   VALIDATION: 422,
   RATE_LIMITED: 429,
   CONFLICT: 409,
+  /** WhatsApp: the customer's 24-hour window is closed, so a free-form message cannot be sent. */
+  WINDOW_CLOSED: 409,
 };
 
 /** An expected failure with a stable code that the UI translates. Never carries user data in `message`. */

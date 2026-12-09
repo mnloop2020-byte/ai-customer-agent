@@ -18,7 +18,9 @@
     "db:seed": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs prisma/seed.ts",
     "db:reset": "prisma migrate reset --force && npm run db:seed",
     "mail": "mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025",
-    "typecheck": "tsc --noEmit --incremental false"
+    "typecheck": "tsc --noEmit --incremental false",
+    "whatsapp:link": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs scripts/whatsapp-link.ts",
+    "sweep:loop": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs scripts/sweep-loop.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",

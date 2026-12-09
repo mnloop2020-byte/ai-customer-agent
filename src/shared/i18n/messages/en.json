@@ -23,6 +23,7 @@
     "VALIDATION": "Check the details and try again.",
     "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
     "CONFLICT": "This can't be done right now.",
+    "WINDOW_CLOSED": "More than 24 hours have passed since the customer's last message, so WhatsApp does not allow a message now until they write again.",
     "INTERNAL": "Something went wrong. Please try again."
   },
   "nav": {
@@ -372,7 +373,24 @@
     "agent": "AI agent",
     "sources": "From: {titles}",
     "today": "Today",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "ticks": {
+      "PENDING": "Sending",
+      "SENT": "Sent",
+      "DELIVERED": "Delivered",
+      "READ": "Read",
+      "FAILED": "Not sent"
+    },
+    "contentType": {
+      "AUDIO": "🎤 Voice message",
+      "IMAGE": "🖼️ Image",
+      "VIDEO": "🎬 Video",
+      "DOCUMENT": "📄 Document",
+      "STICKER": "Sticker",
+      "LOCATION": "📍 Location",
+      "CONTACTS": "👤 Contact",
+      "UNSUPPORTED": "A message that can't be shown here"
+    }
   },
   "inbox": {
     "title": "Chats",
@@ -425,7 +443,8 @@
     "title": "Conversation",
     "channel_WEB_CHAT": "Website chat",
     "channel_WHATSAPP": "WhatsApp",
-    "whatsappSoon": "Replying on WhatsApp is available once it is connected.",
+    "windowClosed": "It's been 24 hours since the customer's last message, and WhatsApp doesn't allow replies after that. You can reply when the customer writes again.",
+    "otherChannelLink": "This customer also has a conversation on {channel}",
     "empty": "No messages yet.",
     "unavailable": "Couldn't load the conversation. Refresh the page.",
     "needsHumanTitle": "Needs you",
@@ -433,7 +452,8 @@
       "AGENT_UNKNOWN": "The agent did not know the answer and told the customer the team will reply.",
       "CUSTOMER_REQUEST": "The customer asked to talk to a person.",
       "MEDICAL": "The customer asked a medical question; only your team can answer it.",
-      "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you."
+      "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you.",
+      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read."
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
@@ -462,7 +482,9 @@
   },
   "agentReplies": {
     "guardBlocked": "Let me check that with the team and get back to you.",
-    "failed": "We got your message. The team will reply to you shortly."
+    "failed": "We got your message. The team will reply to you shortly.",
+    "askToWrite": "Thanks for your message. I can't listen to voice notes or see images and files — could you type your question?",
+    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly."
   },
   "agentSettings": {
     "title": "AI agent",
@@ -607,6 +629,7 @@
       "CUSTOMER_REQUEST": "asked to talk to a person",
       "MEDICAL": "a medical question that needs a professional",
       "AGENT_ERROR": "the agent couldn't reply",
+      "NON_TEXT": "sent voice notes or images without text",
       "AWAITING_REPLY": "a new message is waiting for a reply"
     },
     "test": "This is a test alert: notifications work on this device.",
@@ -653,5 +676,8 @@
       "label": "Play a sound when an alert arrives",
       "hint": "This browser only, while the app is open."
     }
+  },
+  "whatsapp": {
+    "customerFallbackName": "WhatsApp customer"
   }
 }

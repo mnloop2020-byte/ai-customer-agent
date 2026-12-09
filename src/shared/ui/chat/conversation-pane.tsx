@@ -7,12 +7,14 @@ import { toast } from "sonner";
 import type { ConversationChannel } from "@/generated/prisma/enums";
 import { resumeAgentAction } from "@/modules/agent/actions";
 import { markConversationReadAction } from "@/modules/inbox/actions";
-import { sendStaffMessageAction } from "@/modules/messaging/actions";
+import { retryFailedMessageAction, sendStaffMessageAction } from "@/modules/messaging/actions";
 import type { AgentState, StaffMessageView } from "@/modules/messaging/staff";
 import type { ActionFailure } from "@/shared/errors/action-result";
 import { useAttendedRef } from "@/shared/ui/chat/attended";
 import { MessageList } from "@/shared/ui/chat/message-list";
+import type { StatusUpdate } from "@/shared/ui/chat/polling";
 import { useMessagePolling } from "@/shared/ui/chat/use-message-polling";
+import { ComposerGate, isWindowClosed } from "@/shared/ui/chat/window-lock";
 import { Button } from "@/shared/ui/components/button";
 import { cn } from "@/shared/ui/cn";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
@@ -23,6 +25,8 @@ export type PaneConversation = {
   messages: StaffMessageView[];
   lastSeq: number;
   agent: AgentState;
+  /** WhatsApp: the last moment staff can reply (ISO); null = never (or another channel). */
+  windowOpenUntil: string | null;
 };
 
 /** What a composer add-on (the inbox's saved-replies picker) can read and change. */
@@ -39,13 +43,36 @@ export type ComposerAddon = {
 
 const BODY_MAX = 2000;
 const READ_DEBOUNCE_MS = 1000;
-const STATUS_OF: Partial<Record<ActionFailure["code"], number>> = { NOT_FOUND: 404, VALIDATION: 422, RATE_LIMITED: 429, UNAUTHENTICATED: 401 };
+const STATUS_OF: Partial<Record<ActionFailure["code"], number>> = {
+  NOT_FOUND: 404,
+  VALIDATION: 422,
+  RATE_LIMITED: 429,
+  UNAUTHENTICATED: 401,
+  WINDOW_CLOSED: 409,
+};
+/** How often an open pane re-checks the WhatsApp window without waiting for a poll. */
+const WINDOW_CHECK_MS = 60_000;
 
 /** The server action's result in the shape the polling hook expects from a send. */
-async function sendViaAction(conversationId: string, msg: { clientMessageId: string; body: string }): Promise<Response> {
+async function sendViaAction(
+  conversationId: string,
+  msg: { clientMessageId: string; body: string },
+  onWindowClosed: () => void,
+): Promise<Response> {
   const result = await sendStaffMessageAction(conversationId, msg);
   if (result.ok) return Response.json({ message: result.value });
+  if (result.code === "WINDOW_CLOSED") onWindowClosed();
   return new Response(null, { status: STATUS_OF[result.code] ?? 500 });
+}
+
+/** The current time, refreshed every minute: the WhatsApp window closes even when nothing is polled. */
+function useMinuteClock(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), WINDOW_CHECK_MS);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 }
 
 /**
@@ -76,7 +103,8 @@ function useMarkRead(conversationId: string, maxShownSeq: number, attended: { cu
 
 /**
  * A conversation for staff — the customer page's panel and the inbox's open pane: the agent banner with
- * "resume", the messages (polled), and the reply box. The agent flags arrive with every poll.
+ * "resume", the messages (polled), and the reply box. The agent flags, the WhatsApp ticks and reply window
+ * arrive with every poll; after the window closes the reply box gives way to the reason (spec §5.8).
  * `fill`: grow to the parent's height (inbox) instead of a 420 px box (customer page).
  */
 export function ConversationPane({
@@ -91,9 +119,15 @@ export function ConversationPane({
   const t = useTranslations();
   const { conversationId, channel } = conversation;
   const [agent, setAgent] = useState<AgentState>(conversation.agent);
+  const [windowOpenUntil, setWindowOpenUntil] = useState(conversation.windowOpenUntil);
+  const now = useMinuteClock();
   const resume = useCrmAction();
   const attended = useAttendedRef();
-  const { messages, send, retry, unavailable } = useMessagePolling<{ agent?: AgentState }>({
+  const { messages, send, retry, applyStatuses, unavailable } = useMessagePolling<{
+    agent?: AgentState;
+    windowOpenUntil?: string | null;
+    statuses?: StatusUpdate[];
+  }>({
     initial: conversation.messages,
     // `attended=1` while a person is at the pane: the conversation then does not alert the team (Part 4b).
     fetchAfter: (after) =>
@@ -101,11 +135,15 @@ export function ConversationPane({
         `/api/conversations/${encodeURIComponent(conversationId)}/messages?after=${after}${attended.current() ? "&attended=1" : ""}`,
         { cache: "no-store" },
       ),
-    send: (msg) => sendViaAction(conversationId, msg),
-    onPage: (page) => page.agent && setAgent(page.agent),
+    send: (msg) => sendViaAction(conversationId, msg, () => setWindowOpenUntil(null)),
+    onPage: (page) => {
+      if (page.agent) setAgent(page.agent);
+      if (page.windowOpenUntil !== undefined) setWindowOpenUntil(page.windowOpenUntil);
+    },
   });
   const [draft, setDraft] = useState("");
-  const canReply = channel === "WEB_CHAT" && !unavailable;
+  const windowClosed = isWindowClosed(channel, windowOpenUntil, now);
+  const canReply = !unavailable && !windowClosed;
   const controls: ComposerControls = { draft, setDraft, disabled: !canReply };
   const maxShownSeq = messages.reduce((max, m) => (m.pending || m.failed ? max : Math.max(max, m.seq)), 0);
   useMarkRead(conversationId, maxShownSeq, attended);
@@ -118,6 +156,13 @@ export function ConversationPane({
         toast.success(t("conversation.resumed"));
       },
     );
+  }
+
+  /** Resends a staff WhatsApp message that failed; the poll then shows its new ticks. */
+  async function retryFailed(messageId: string) {
+    const result = await retryFailedMessageAction(messageId);
+    if (result.ok) applyStatuses([{ id: messageId, status: "PENDING", failureCode: null }]);
+    else toast.error(t(`errors.${result.code}`));
   }
 
   function submit() {
@@ -163,7 +208,15 @@ export function ConversationPane({
         {messages.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t("conversation.empty")}</p>
         ) : (
-          <MessageList messages={messages} own="OUTBOUND" ownLabel={t("chat.you")} aiLabel={t("chat.agent")} onRetry={retry} />
+          <MessageList
+            messages={messages}
+            own="OUTBOUND"
+            ownLabel={t("chat.you")}
+            aiLabel={t("chat.agent")}
+            onRetry={retry}
+            channel={channel}
+            onRetryFailed={windowClosed ? undefined : (id) => void retryFailed(id)}
+          />
         )}
       </div>
       {unavailable && (
@@ -171,9 +224,7 @@ export function ConversationPane({
           {t("conversation.unavailable")}
         </p>
       )}
-      {channel === "WHATSAPP" ? (
-        <p className="mt-2 text-sm text-muted-foreground">{t("conversation.whatsappSoon")}</p>
-      ) : (
+      <ComposerGate channel={channel} windowOpenUntil={windowOpenUntil} now={now}>
         <form
           className="relative mt-2.5 flex items-end gap-2"
           onSubmit={(event) => {
@@ -206,7 +257,7 @@ export function ConversationPane({
             <SendHorizontal className="size-4 rtl:-scale-x-100" />
           </Button>
         </form>
-      )}
+      </ComposerGate>
     </div>
   );
 }

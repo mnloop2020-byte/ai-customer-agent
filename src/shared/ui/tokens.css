@@ -30,6 +30,7 @@
   --success: #16794c; /* deal won, appointment confirmed */
   --success-soft: #e4f4ec;
   --lost: #9b2c2c; /* deal lost */
+  --read: #1d8fe1; /* WhatsApp message read (blue ticks); 3.3:1 on the chat background (icons need 3:1) */
   --lost-soft: #f3e8e8;
 
   /* depth */

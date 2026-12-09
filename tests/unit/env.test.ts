@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseEnv } from "@/shared/config/env";
+import { parseEnv, whatsappConfigured } from "@/shared/config/env";
 
 const valid = {
   NODE_ENV: "test",
@@ -92,6 +92,41 @@ describe("parseEnv", () => {
 
     test("a subject that is neither mailto: nor https: is rejected", () => {
       expect(() => parseEnv({ ...valid, ...vapid, VAPID_SUBJECT: "http://example.com" })).toThrow(/VAPID_SUBJECT/);
+    });
+  });
+  describe("env: WhatsApp (Part 3b)", () => {
+    const wa = {
+      WHATSAPP_APP_SECRET: "app-secret-value",
+      WHATSAPP_VERIFY_TOKEN: "verify-token-value",
+      WHATSAPP_ACCESS_TOKEN: "access-token-value",
+      WHATSAPP_GRAPH_VERSION: "v23.0",
+    };
+
+    test("WhatsApp vars: all four or none; GRAPH_VERSION must match v<n>.0; CRON_SECRET ≥ 32 chars when set", () => {
+      const none = parseEnv({ ...valid, WHATSAPP_APP_SECRET: "", WHATSAPP_VERIFY_TOKEN: "", WHATSAPP_ACCESS_TOKEN: "", WHATSAPP_GRAPH_VERSION: "" });
+      expect(whatsappConfigured(none)).toBe(false);
+      const all = parseEnv({ ...valid, ...wa });
+      expect(whatsappConfigured(all)).toBe(true);
+      expect(all.WHATSAPP_GRAPH_VERSION).toBe("v23.0");
+
+      let message = "";
+      try {
+        parseEnv({ ...valid, WHATSAPP_ACCESS_TOKEN: wa.WHATSAPP_ACCESS_TOKEN });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/WHATSAPP_APP_SECRET/);
+      expect(message).toMatch(/WHATSAPP_VERIFY_TOKEN/);
+      expect(message).toMatch(/WHATSAPP_GRAPH_VERSION/);
+      expect(message).not.toContain("access-token-value");
+
+      for (const bad of ["23.0", "v23", "v23.1", "latest"]) {
+        expect(() => parseEnv({ ...valid, ...wa, WHATSAPP_GRAPH_VERSION: bad })).toThrow(/WHATSAPP_GRAPH_VERSION/);
+      }
+
+      expect(parseEnv({ ...valid, CRON_SECRET: "" }).CRON_SECRET).toBeUndefined();
+      expect(() => parseEnv({ ...valid, CRON_SECRET: "c".repeat(31) })).toThrow(/CRON_SECRET/);
+      expect(parseEnv({ ...valid, CRON_SECRET: "c".repeat(32) }).CRON_SECRET).toBe("c".repeat(32));
     });
   });
 });

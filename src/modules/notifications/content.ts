@@ -5,7 +5,7 @@ import type { Locale } from "@/shared/i18n/config";
 // What an alert says (spec §5.6), in the recipient's language: title = workspace name, body = contact display
 // name + reason. Never the customer's message text.
 
-export type AlertReason = "AGENT_UNKNOWN" | "CUSTOMER_REQUEST" | "MEDICAL" | "AGENT_ERROR" | "AWAITING_REPLY";
+export type AlertReason = "AGENT_UNKNOWN" | "CUSTOMER_REQUEST" | "MEDICAL" | "AGENT_ERROR" | "NON_TEXT" | "AWAITING_REPLY";
 
 const copy: Record<Locale, (typeof ar)["notifications"]> = { ar: ar.notifications, en: en.notifications };
 

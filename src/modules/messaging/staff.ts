@@ -1,11 +1,13 @@
 import { z } from "zod";
-import type { ConversationChannel, NeedsHumanReason } from "@/generated/prisma/client";
+import type { ConversationChannel, MessageStatus, NeedsHumanReason } from "@/generated/prisma/client";
 import { loadAgentSettingsInTx } from "@/modules/agent/settings";
 import { recordAuditInTx } from "@/modules/audit/record";
 import { requireId } from "@/modules/crm/ids";
 import { clientMessageId as clientMessageIdSchema, messageBody } from "@/modules/messaging/body";
 import { appendMessageInTx, messagesAfter, type MessageView } from "@/modules/messaging/conversations";
 import { markWatched } from "@/modules/notifications/watch";
+import { scheduleDrain } from "@/modules/whatsapp/outbox";
+import { isWindowOpen, windowOpenUntil } from "@/modules/whatsapp/window";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb, type ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -14,6 +16,11 @@ import { AppError } from "@/shared/errors/app-error";
 // rights; another workspace's ids → NOT_FOUND. Staff see who wrote each message (the visitor side does not).
 
 const LATEST_TAKE = 100;
+/** How many of the latest outbound messages the poll reports statuses for (ticks change after a message is shown). */
+const STATUS_TAKE = 50;
+
+/** A shown message's current delivery status (WhatsApp ticks, failures). */
+export type MessageStatusView = { id: string; status: MessageStatus; failureCode: string | null };
 
 /** A message as staff see it: AI messages also carry the titles of the catalog items they used. */
 export type StaffMessageView = MessageView & { sources?: string[] };
@@ -32,11 +39,15 @@ function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
 async function requireConversation(db: ScopedTx, conversationId: string) {
   const conversation = await db.conversation.findFirst({
     where: { id: conversationId },
-    select: { id: true, contactId: true, channel: true, ...AGENT_STATE_SELECT },
+    select: { id: true, contactId: true, channel: true, lastInboundAt: true, ...AGENT_STATE_SELECT },
   });
   if (!conversation) throw new AppError("NOT_FOUND");
   return conversation;
 }
+
+/** WhatsApp only: the last moment staff can reply (ISO), or null (never wrote, or another channel). */
+const windowOf = (c: { channel: ConversationChannel; lastInboundAt: Date | null }): string | null =>
+  c.channel === "WHATSAPP" ? (windowOpenUntil(c.lastInboundAt)?.toISOString() ?? null) : null;
 
 const agentStateOf = (c: AgentState): AgentState => ({
   needsHuman: c.needsHuman,
@@ -90,7 +101,10 @@ async function withStaffNames(
   });
 }
 
-/** The customer's conversation with its latest 100 messages (oldest first), or null when there is none. */
+/**
+ * The customer's latest conversation with its latest 100 messages (oldest first), or null when there is none.
+ * `otherConversation`: the customer's most recent conversation on another channel (the page links to it).
+ */
 export async function getContactConversation(
   headers: Headers,
   contactId: string,
@@ -100,6 +114,8 @@ export async function getContactConversation(
   messages: StaffMessageView[];
   lastSeq: number;
   agent: AgentState;
+  windowOpenUntil: string | null;
+  otherConversation: { id: string; channel: ConversationChannel } | null;
 } | null> {
   requireId(contactId);
   const ctx = await requireWorkspaceContext(headers);
@@ -110,18 +126,27 @@ export async function getContactConversation(
   const conversation = await db.conversation.findFirst({
     where: { contactId },
     orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
-    select: { id: true, channel: true, lastSeq: true, ...AGENT_STATE_SELECT },
+    select: { id: true, channel: true, lastSeq: true, lastInboundAt: true, ...AGENT_STATE_SELECT },
   });
   if (!conversation) return null;
 
   const after = Math.max(conversation.lastSeq - LATEST_TAKE, 0);
-  const page = await messagesAfter(db, conversation.id, after, LATEST_TAKE);
+  const [page, other] = await Promise.all([
+    messagesAfter(db, conversation.id, after, LATEST_TAKE),
+    db.conversation.findFirst({
+      where: { contactId, channel: { not: conversation.channel } },
+      orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
+      select: { id: true, channel: true },
+    }),
+  ]);
   return {
     conversationId: conversation.id,
     channel: conversation.channel,
     messages: await withSources(db, await withStaffNames(db, ctx.userId, contactId, page.messages)),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
+    windowOpenUntil: windowOf(conversation),
+    otherConversation: other,
   };
 }
 
@@ -139,13 +164,14 @@ export async function getConversationForStaff(
   messages: StaffMessageView[];
   lastSeq: number;
   agent: AgentState;
+  windowOpenUntil: string | null;
 }> {
   requireId(conversationId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const conversation = await db.conversation.findFirst({
     where: { id: conversationId },
-    select: { id: true, contactId: true, channel: true, lastSeq: true, ...AGENT_STATE_SELECT },
+    select: { id: true, contactId: true, channel: true, lastSeq: true, lastInboundAt: true, ...AGENT_STATE_SELECT },
   });
   if (!conversation) throw new AppError("NOT_FOUND");
 
@@ -158,11 +184,14 @@ export async function getConversationForStaff(
     messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
+    windowOpenUntil: windowOf(conversation),
   };
 }
 
 /**
- * Messages after `after` and the agent flags (the staff screen's polling). `attended`: a person is at the pane
+ * Messages after `after` and the agent flags (the staff screen's polling). Also the current status of the
+ * latest 50 outbound messages (newest first), since a shown message's ticks change later, and the
+ * WhatsApp reply window. `attended`: a person is at the pane
  * (visible, focused, recent input) — the conversation is marked as watched, so it does not alert (Part 4b).
  */
 export async function staffMessagesAfter(
@@ -170,23 +199,39 @@ export async function staffMessagesAfter(
   conversationId: string,
   after: number,
   opts?: { attended?: boolean },
-): Promise<{ messages: StaffMessageView[]; lastSeq: number; agent: AgentState }> {
+): Promise<{
+  messages: StaffMessageView[];
+  lastSeq: number;
+  agent: AgentState;
+  statuses: MessageStatusView[];
+  windowOpenUntil: string | null;
+}> {
   requireId(conversationId);
   const ctx = await requireWorkspaceContext(headers);
   const db = scopedDb(ctx);
   const conversation = await requireConversation(db, conversationId);
   if (opts?.attended) await markWatched(ctx.workspaceId, conversationId);
-  const page = await messagesAfter(db, conversationId, after);
+  const [page, statuses] = await Promise.all([
+    messagesAfter(db, conversationId, after),
+    db.message.findMany({
+      where: { conversationId, direction: "OUTBOUND" },
+      orderBy: { seq: "desc" },
+      take: STATUS_TAKE,
+      select: { id: true, status: true, failureCode: true },
+    }),
+  ]);
   return {
     messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
+    statuses,
+    windowOpenUntil: windowOf(conversation),
   };
 }
 
 /**
- * A staff reply. WhatsApp sending arrives in Part 3b; until then a WhatsApp conversation → VALIDATION.
- * A person has now answered, so the "needs human" flag clears; when the workspace's agent is on, it also
+ * A staff reply. On WhatsApp it is stored PENDING and sent by the outbox after the commit; outside the
+ * customer's 24-hour window → WINDOW_CLOSED and nothing is stored. A person has now answered, so the "needs human" flag clears; when the workspace's agent is on, it also
  * goes quiet in this conversation until staff resume it (spec §5.7). Same transaction as the message.
  */
 export async function sendStaffMessage(
@@ -201,7 +246,8 @@ export async function sendStaffMessage(
   const db = scopedDb(ctx);
 
   const conversation = await requireConversation(db, conversationId);
-  if (conversation.channel !== "WEB_CHAT") throw new AppError("VALIDATION");
+  const whatsapp = conversation.channel === "WHATSAPP";
+  if (whatsapp && !isWindowOpen(conversation.lastInboundAt, new Date())) throw new AppError("WINDOW_CLOSED");
 
   const message = await db.$transaction(async (tx) => {
     const appended = await appendMessageInTx(tx, conversationId, {
@@ -210,7 +256,7 @@ export async function sendStaffMessage(
       senderUserId: ctx.userId,
       body,
       clientMessageId,
-      status: "SENT",
+      status: whatsapp ? "PENDING" : "SENT",
     });
     const { enabled } = await loadAgentSettingsInTx(tx);
     await tx.conversation.updateMany({
@@ -219,6 +265,7 @@ export async function sendStaffMessage(
     });
     return appended;
   });
+  if (whatsapp) scheduleDrain(ctx.workspaceId, conversationId);
   const [named] = await withStaffNames(db, ctx.userId, conversation.contactId, [message]);
   return named;
 }

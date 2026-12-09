@@ -1,7 +1,7 @@
-import type { ConversationChannel, MessageStatus, Prisma } from "@/generated/prisma/client";
+import type { ConversationChannel, MessageContentType, MessageStatus, Prisma } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { requireId } from "@/modules/crm/ids";
-import { messageBody } from "@/modules/messaging/body";
+import { caption, inboundWhatsAppBody, messageBody } from "@/modules/messaging/body";
 import type { ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
 
@@ -16,6 +16,10 @@ export type MessageView = {
   status: MessageStatus;
   clientMessageId: string | null;
   createdAt: Date;
+  /** TEXT, or the kind of attachment a customer sent on WhatsApp (body is then its caption, maybe ""). */
+  contentType: MessageContentType;
+  /** Why a WhatsApp message failed (a Meta code, WINDOW_CLOSED, RETRIES_EXHAUSTED…); null otherwise. */
+  failureCode: string | null;
 };
 
 export type NewMessage = {
@@ -25,7 +29,24 @@ export type NewMessage = {
   body: string;
   clientMessageId?: string;
   status: MessageStatus;
+  /** Default TEXT. Non-text WhatsApp messages store their caption (or "") as body. */
+  contentType?: MessageContentType;
+  /** WhatsApp message id (wamid): unique per workspace, so a re-delivered webhook is stored once. */
+  providerMessageId?: string;
+  /**
+   * How the body is validated. default: 1–2000 (Web Chat, staff, agent); whatsappInbound: a customer's
+   * WhatsApp text, 1–4096; caption: a non-text message's caption, 0–4096.
+   */
+  bodySchema?: "default" | "whatsappInbound" | "caption";
+  /**
+   * When the customer sent it, by the provider's clock (WhatsApp). An inbound message then moves
+   * `lastInboundAt` to the later of its current value and this time (capped at now), never backwards,
+   * so the 24-hour window follows Meta's clock. Without it, `lastInboundAt` = the stored time.
+   */
+  providerTimestamp?: Date;
 };
+
+const BODY_SCHEMAS = { default: messageBody, whatsappInbound: inboundWhatsAppBody, caption } as const;
 
 const VIEW_SELECT = {
   id: true,
@@ -37,6 +58,8 @@ const VIEW_SELECT = {
   status: true,
   clientMessageId: true,
   createdAt: true,
+  contentType: true,
+  failureCode: true,
 } as const;
 
 type MessageRow = Prisma.MessageGetPayload<{ select: typeof VIEW_SELECT }>;
@@ -52,6 +75,8 @@ function toView(row: MessageRow): MessageView {
     status: row.status,
     clientMessageId: row.clientMessageId,
     createdAt: row.createdAt,
+    contentType: row.contentType,
+    failureCode: row.failureCode,
   };
 }
 
@@ -101,7 +126,7 @@ export async function openConversationInTx(
  */
 export async function appendMessageInTx(tx: Tx, conversationId: string, msg: NewMessage): Promise<MessageView> {
   requireId(conversationId);
-  const parsedBody = messageBody.safeParse(msg.body);
+  const parsedBody = BODY_SCHEMAS[msg.bodySchema ?? "default"].safeParse(msg.body);
   if (!parsedBody.success) throw new AppError("VALIDATION");
 
   const conversation = await tx.conversation.findFirst({
@@ -110,8 +135,8 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
   });
   if (!conversation) throw new AppError("NOT_FOUND");
 
-  const [locked] = await tx.$queryRaw<Array<{ lastSeq: number }>>`
-    SELECT "lastSeq" FROM "conversation"
+  const [locked] = await tx.$queryRaw<Array<{ lastSeq: number; lastInboundAt: Date | null }>>`
+    SELECT "lastSeq", "lastInboundAt" FROM "conversation"
     WHERE "id" = ${conversation.id} AND "workspaceId" = ${conversation.workspaceId}
     FOR UPDATE`;
   if (!locked) throw new AppError("NOT_FOUND"); // deleted between the two reads
@@ -140,11 +165,18 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
       body: parsedBody.data,
       status: msg.status,
       clientMessageId: msg.clientMessageId,
+      providerMessageId: msg.providerMessageId,
+      contentType: msg.contentType,
     } as Prisma.MessageUncheckedCreateInput, // workspaceId from scopedDb
     select: VIEW_SELECT,
   });
 
   const inbound = msg.direction === "INBOUND";
+  let lastInboundAt = created.createdAt;
+  if (inbound && msg.providerTimestamp) {
+    const sentAt = Math.min(msg.providerTimestamp.getTime(), created.createdAt.getTime());
+    lastInboundAt = new Date(Math.max(sentAt, locked.lastInboundAt?.getTime() ?? 0));
+  }
   await tx.conversation.updateMany({
     where: { id: conversationId },
     data: {
@@ -152,7 +184,7 @@ export async function appendMessageInTx(tx: Tx, conversationId: string, msg: New
       lastMessageAt: created.createdAt,
       awaitingReply: inbound,
       // Team-wide unread (Part 4a): only customer messages count; reads recompute it (inbox/read-state.ts).
-      ...(inbound ? { lastInboundAt: created.createdAt, unreadCount: { increment: 1 } } : { lastOutboundAt: created.createdAt }),
+      ...(inbound ? { lastInboundAt, unreadCount: { increment: 1 } } : { lastOutboundAt: created.createdAt }),
     },
   });
   await tx.contact.updateMany({ where: { id: conversation.contactId }, data: { lastActivityAt: created.createdAt } });

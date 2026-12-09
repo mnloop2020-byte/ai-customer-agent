@@ -8,6 +8,8 @@ const booleanString = z
   .default("false")
   .transform((v) => v === "true");
 
+const WHATSAPP_KEYS = ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_GRAPH_VERSION"] as const;
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
@@ -30,6 +32,14 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: optionalString,
   VAPID_PRIVATE_KEY: optionalString,
   VAPID_SUBJECT: optionalString,
+  // WhatsApp Cloud API (Part 3b): all four or none. None → WhatsApp is "not configured" (webhook 404, nothing sent).
+  // GRAPH_VERSION is Meta's Graph API version, e.g. v23.0.
+  WHATSAPP_APP_SECRET: optionalString,
+  WHATSAPP_VERIFY_TOKEN: optionalString,
+  WHATSAPP_ACCESS_TOKEN: optionalString,
+  WHATSAPP_GRAPH_VERSION: optionalString,
+  // Bearer secret of the per-minute sweep route (/api/internal/sweep). Absent → the route answers 404.
+  CRON_SECRET: optionalString,
 }).superRefine((value, ctx) => {
   if (value.OPENROUTER_API_KEY && !value.OPENROUTER_MODEL) {
     ctx.addIssue({ code: "custom", path: ["OPENROUTER_MODEL"], message: "required when OPENROUTER_API_KEY is set" });
@@ -41,6 +51,17 @@ const envSchema = z.object({
   }
   if (value.VAPID_SUBJECT && !/^(mailto:|https:\/\/)/.test(value.VAPID_SUBJECT)) {
     ctx.addIssue({ code: "custom", path: ["VAPID_SUBJECT"], message: "must start with mailto: or https://" });
+  }
+  const whatsapp = WHATSAPP_KEYS;
+  const missingWhatsApp = whatsapp.filter((key) => !value[key]);
+  if (missingWhatsApp.length > 0 && missingWhatsApp.length < whatsapp.length) {
+    for (const key of missingWhatsApp) ctx.addIssue({ code: "custom", path: [key], message: "WhatsApp keys are all set or none" });
+  }
+  if (value.WHATSAPP_GRAPH_VERSION && !/^v\d+\.0$/.test(value.WHATSAPP_GRAPH_VERSION)) {
+    ctx.addIssue({ code: "custom", path: ["WHATSAPP_GRAPH_VERSION"], message: "must look like v23.0" });
+  }
+  if (value.CRON_SECRET !== undefined && value.CRON_SECRET.length < 32) {
+    ctx.addIssue({ code: "custom", path: ["CRON_SECRET"], message: "must be at least 32 characters" });
   }
 });
 
@@ -61,3 +82,8 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 }
 
 export const env: Env = parseEnv(process.env);
+
+/** True when the WhatsApp Cloud API is configured (parseEnv guarantees all four keys or none). */
+export function whatsappConfigured(e: Env = env): boolean {
+  return WHATSAPP_KEYS.every((key) => Boolean(e[key]));
+}

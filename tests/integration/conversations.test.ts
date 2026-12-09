@@ -128,6 +128,8 @@ describe("conversation core", () => {
       status: "RECEIVED",
       clientMessageId: null,
       createdAt: expect.any(Date),
+      contentType: "TEXT",
+      failureCode: null,
     });
 
     expect((await messagesAfter(c.db, c.conversationId, 4)).messages).toEqual([]);

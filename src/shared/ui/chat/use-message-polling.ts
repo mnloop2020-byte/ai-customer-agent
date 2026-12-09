@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageView } from "@/modules/messaging/conversations";
-import { initialCursor, mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
+import { applyStatuses, initialCursor, mergeMessages, nextPollDelay, type ChatMessage, type StatusUpdate } from "@/shared/ui/chat/polling";
 
 type Send = (msg: { clientMessageId: string; body: string }) => Promise<Response>;
 
@@ -24,6 +24,8 @@ export function useMessagePolling<Page extends object = object>(opts: {
   messages: ChatMessage[];
   send(body: string): void;
   retry(clientMessageId: string): void;
+  /** Moves the ticks of shown messages (the staff poll's `statuses`, or a local change such as a resend). */
+  applyStatuses(updates: StatusUpdate[]): void;
   unavailable: boolean;
 } {
   const [messages, setMessages] = useState<ChatMessage[]>(() => mergeMessages([], opts.initial));
@@ -87,8 +89,12 @@ export function useMessagePolling<Page extends object = object>(opts: {
           const seconds = Number(res.headers.get("retry-after"));
           retryAfterSec.current = Number.isFinite(seconds) && seconds > 0 ? seconds : 15;
         } else if (res.ok) {
-          const page = (await res.json()) as { messages: MessageView[]; lastSeq: number };
+          const page = (await res.json()) as { messages: MessageView[]; lastSeq: number; statuses?: StatusUpdate[] };
           addStored(page.messages, true);
+          if (page.statuses) {
+            const statuses = page.statuses;
+            setMessages((current) => applyStatuses(current, statuses));
+          }
           onPage.current?.(page as unknown as Page);
           more = page.messages.length > 0 && cursor.current < page.lastSeq; // a capped page: fetch the rest now
         }
@@ -145,6 +151,8 @@ export function useMessagePolling<Page extends object = object>(opts: {
         status: "PENDING",
         clientMessageId,
         createdAt: new Date(),
+        contentType: "TEXT",
+        failureCode: null,
         pending: true,
       };
       setMessages((current) => [...current, optimistic]);
@@ -165,5 +173,9 @@ export function useMessagePolling<Page extends object = object>(opts: {
     [messages, deliver],
   );
 
-  return { messages, send, retry, unavailable };
+  const applyStatusUpdates = useCallback((updates: StatusUpdate[]) => {
+    setMessages((current) => applyStatuses(current, updates));
+  }, []);
+
+  return { messages, send, retry, applyStatuses: applyStatusUpdates, unavailable };
 }

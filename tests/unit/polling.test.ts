@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { initialCursor, mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
+import { applyStatuses, initialCursor, mergeMessages, nextPollDelay, type ChatMessage } from "@/shared/ui/chat/polling";
 
 describe("nextPollDelay", () => {
   test("hidden tab → null", () => expect(nextPollDelay({ hidden: true, lastNewMessageAt: 0, now: 1 })).toBeNull());
@@ -25,6 +25,8 @@ const msg = (seq: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
   status: "RECEIVED",
   clientMessageId: null,
   createdAt: new Date(0),
+  contentType: "TEXT",
+  failureCode: null,
   ...over,
 });
 
@@ -62,3 +64,18 @@ describe("initialCursor", () => {
     expect(initialCursor([])).toBe(0);
   });
 });
+
+describe("applyStatuses", () => {
+  test("updates the status and failure of shown messages; unknown ids are ignored; nothing changed → same array", () => {
+    const shown = [msg(1, { direction: "OUTBOUND", status: "PENDING" }), msg(2, { direction: "OUTBOUND", status: "SENT" }), msg(3)];
+    const next = applyStatuses(shown, [
+      { id: "m1", status: "FAILED", failureCode: "131026" },
+      { id: "m2", status: "READ", failureCode: null },
+      { id: "elsewhere", status: "READ", failureCode: null },
+    ]);
+    expect(next.map((m) => [m.status, m.failureCode])).toEqual([["FAILED", "131026"], ["READ", null], ["RECEIVED", null]]);
+    expect(next[2]).toBe(shown[2]);
+    expect(applyStatuses(next, [{ id: "m2", status: "READ", failureCode: null }])).toBe(next);
+  });
+});
+

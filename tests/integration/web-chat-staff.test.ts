@@ -9,7 +9,11 @@ import { acceptInvitation, inviteMember } from "@/modules/workspaces/members";
 import { prisma } from "@/shared/db/client";
 import { scopedDb } from "@/shared/db/scoped";
 import { clearMemoryOutbox } from "@/shared/email/send";
-import { AppError } from "@/shared/errors/app-error";
+import { AppError, toHttpResponse } from "@/shared/errors/app-error";
+import { appendMessageInTx } from "@/modules/messaging/conversations";
+import { getConversationForStaff } from "@/modules/messaging/staff";
+import { windowOpenUntil } from "@/modules/whatsapp/window";
+import { clearAfter, pendingAfter } from "../helpers/after-queue";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { signUpVerified } from "../helpers/auth";
@@ -18,6 +22,7 @@ beforeEach(async () => {
   await resetDatabase();
   await resetRedis();
   clearMemoryOutbox();
+  clearAfter();
 });
 
 afterAll(async () => {
@@ -127,7 +132,7 @@ describe("staff side of web chat", () => {
     expect(await getContactConversation(c.staff, contactId)).toBeNull();
   });
 
-  test("sendStaffMessage validates input and refuses WhatsApp until Part 3b", async () => {
+  test("sendStaffMessage validates input", async () => {
     const c = await clinic("a");
     const v = await visitor(c.scope);
     const conv = (await getContactConversation(c.staff, v.contactId))!;
@@ -135,10 +140,6 @@ describe("staff side of web chat", () => {
     await expectAppError(sendStaffMessage(c.staff, conv.conversationId, { clientMessageId: randomUUID(), body: " " }), "VALIDATION");
     await expectAppError(sendStaffMessage(c.staff, { not: "" } as unknown as string, { clientMessageId: randomUUID(), body: "hi" }), "VALIDATION");
 
-    const wa = await scopedDb(c.ctx).conversation.create({
-      data: { workspaceId: c.ctx.workspaceId, contactId: v.contactId, channel: "WHATSAPP" },
-    });
-    await expectAppError(sendStaffMessage(c.staff, wa.id, { clientMessageId: randomUUID(), body: "hi" }), "VALIDATION");
     expect(await prisma.message.count()).toBe(1);
   });
 
@@ -184,3 +185,83 @@ describe("staff side of web chat", () => {
     expect((await getContact(c.staff, v.contactId)).webVisitor).toBe(false);
   });
 });
+
+describe("staff side of WhatsApp", () => {
+  /** A WhatsApp conversation of a new customer whose last message arrived at `lastInboundAt`. */
+  async function whatsappConversation(c: Awaited<ReturnType<typeof clinic>>, lastInboundAt: Date | null) {
+    const { contactId } = await createContact(c.owner, { displayName: "نورة", phone: "0500000002" });
+    return scopedDb(c.ctx).conversation.create({
+      data: { workspaceId: c.ctx.workspaceId, contactId, channel: "WHATSAPP", lastInboundAt },
+    });
+  }
+
+  test("staff reply on WhatsApp → PENDING + drain; window closed → WINDOW_CLOSED (409), nothing stored", async () => {
+    const c = await clinic("a");
+    const open = await whatsappConversation(c, new Date(Date.now() - 3600e3));
+    const sent = await sendStaffMessage(c.staff, open.id, { clientMessageId: randomUUID(), body: "أهلاً نورة" });
+    expect(sent).toMatchObject({ status: "PENDING", senderType: "USER", contentType: "TEXT", failureCode: null });
+    expect(pendingAfter()).toBe(1);
+    clearAfter();
+
+    const c2 = await clinic("b");
+    const closed = await whatsappConversation(c2, new Date(Date.now() - 24 * 3600e3));
+    await expectAppError(sendStaffMessage(c2.staff, closed.id, { clientMessageId: randomUUID(), body: "أهلاً" }), "WINDOW_CLOSED");
+    expect(await prisma.message.count({ where: { conversationId: closed.id } })).toBe(0);
+    expect(pendingAfter()).toBe(0);
+    expect(toHttpResponse(new AppError("WINDOW_CLOSED")).status).toBe(409);
+  });
+
+  test("a WhatsApp customer who never wrote → WINDOW_CLOSED", async () => {
+    const c = await clinic("a");
+    const never = await whatsappConversation(c, null);
+    await expectAppError(sendStaffMessage(c.staff, never.id, { clientMessageId: randomUUID(), body: "أهلاً" }), "WINDOW_CLOSED");
+  });
+
+  test("poll returns statuses of the latest outbound messages and windowOpenUntil", async () => {
+    const c = await clinic("a");
+    const wa = await whatsappConversation(c, new Date(Date.now() - 3600e3));
+    const db = scopedDb(c.ctx);
+    const ids: string[] = [];
+    for (let i = 0; i < 52; i += 1) {
+      const m = await db.$transaction((tx) =>
+        appendMessageInTx(tx, wa.id, { direction: "OUTBOUND", senderType: "AI", body: `رد ${i}`, status: i === 51 ? "PENDING" : "SENT" }),
+      );
+      ids.push(m.id);
+    }
+    await prisma.message.update({ where: { id: ids[50] }, data: { status: "FAILED", failureCode: "131026" } });
+    await db.$transaction((tx) => appendMessageInTx(tx, wa.id, { direction: "INBOUND", senderType: "CONTACT", body: "شكراً", status: "RECEIVED" }));
+
+    const poll = await staffMessagesAfter(c.staff, wa.id, 53);
+    expect(poll.messages).toEqual([]);
+    expect(poll.statuses.map((s) => s.id)).toEqual(ids.slice(2).reverse()); // the latest 50 outbound, newest first
+    expect(poll.statuses[0]).toEqual({ id: ids[51], status: "PENDING", failureCode: null });
+    expect(poll.statuses[1]).toEqual({ id: ids[50], status: "FAILED", failureCode: "131026" });
+    const stored = await prisma.conversation.findUniqueOrThrow({ where: { id: wa.id } }); // the reply above moved lastInboundAt
+    expect(poll.windowOpenUntil).toBe(windowOpenUntil(stored.lastInboundAt)!.toISOString());
+
+    const opened = await getConversationForStaff(c.staff, wa.id);
+    expect(opened.windowOpenUntil).toBe(poll.windowOpenUntil);
+    expect(opened.messages.find((m) => m.id === ids[50])).toMatchObject({ status: "FAILED", failureCode: "131026", contentType: "TEXT" });
+    expect((await getContactConversation(c.staff, wa.contactId))!.windowOpenUntil).toBe(poll.windowOpenUntil);
+
+    const v = await visitor(c.scope);
+    const web = (await getContactConversation(c.staff, v.contactId))!;
+    expect(web.windowOpenUntil).toBeNull();
+    expect((await staffMessagesAfter(c.staff, web.conversationId, 0)).windowOpenUntil).toBeNull();
+  });
+
+  test("getContactConversation returns otherConversation when the contact has both channels", async () => {
+    const c = await clinic("a");
+    const v = await visitor(c.scope);
+    const web = (await getContactConversation(c.staff, v.contactId))!;
+    expect(web.otherConversation).toBeNull();
+
+    const wa = await scopedDb(c.ctx).conversation.create({
+      data: { workspaceId: c.ctx.workspaceId, contactId: v.contactId, channel: "WHATSAPP", lastMessageAt: new Date(Date.now() + 1000) },
+    });
+    const latest = (await getContactConversation(c.staff, v.contactId))!;
+    expect(latest.conversationId).toBe(wa.id); // the most recent one is shown
+    expect(latest.otherConversation).toEqual({ id: web.conversationId, channel: "WEB_CHAT" });
+  });
+});
+

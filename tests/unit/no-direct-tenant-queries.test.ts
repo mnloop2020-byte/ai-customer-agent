@@ -3,8 +3,16 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, test } from "vitest";
 import { TENANT_MODELS, TENANT_RELATIONS } from "@/shared/db/scoped";
 
-/** Files allowed to touch tenant tables with the raw client. */
-const ALLOWED = new Set(["src/shared/db/scoped.ts", "src/shared/db/client.ts", "src/modules/audit/record.ts"]);
+/**
+ * Files allowed to touch tenant tables with the raw client. whatsapp/numbers.ts resolves Meta's
+ * phoneNumberId to its workspace: the workspace is unknown until that read, like a public chat slug.
+ */
+const ALLOWED = new Set([
+  "src/shared/db/scoped.ts",
+  "src/shared/db/client.ts",
+  "src/modules/audit/record.ts",
+  "src/modules/whatsapp/numbers.ts",
+]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
