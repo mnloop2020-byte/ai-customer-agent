@@ -92,4 +92,15 @@ describe("WhatsApp delivery statuses", () => {
     await status(a.scope, "wamid.IN.X", "read");
     expect((await stored(inbound.id)).status).toBe("RECEIVED");
   });
+
+  test("a failed status on an agent reply → the conversation awaits a reply, needs a person, agent paused", async () => {
+    const m = await sentMessage("a", "1001", "wamid.OUT.F");
+    await status(m.scope, "wamid.OUT.F", "failed", "131026");
+    expect(await stored(m.messageId)).toEqual({ status: "FAILED", failureCode: "131026" });
+    const c = await prisma.conversation.findUniqueOrThrow({ where: { id: m.conversationId } });
+    expect([c.awaitingReply, c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, true, "AGENT_ERROR", true]);
+
+    await status(m.scope, "wamid.OUT.F", "failed", "131026"); // repeated webhook: nothing more happens
+    expect((await stored(m.messageId)).status).toBe("FAILED");
+  });
 });

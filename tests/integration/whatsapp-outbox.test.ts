@@ -195,6 +195,60 @@ describe("WhatsApp outbox", () => {
     expect(wa.sent[0].to).toEqual({ bsuid: "SA.hidden01" });
   });
 
+  test("customer changed number (same WhatsApp account) → the reply goes to the number they last wrote from", async () => {
+    const c = await chat();
+    await processWebhook(...signedText("1001", { ...ahmad, phone: "966509999999" }, "رقمي الجديد", { id: "wamid.IN.1001.new" }), {
+      appSecret: TEST_APP_SECRET,
+    });
+    clearAfter();
+    await queue(c, "أهلاً");
+    const wa = fakeWhatsApp();
+    await drainConversation(c.workspaceId, c.conversationId, { client: wa });
+    expect(wa.sent[0].to).toEqual({ phone: "+966509999999" });
+  });
+
+  test("a phone staff typed on a contact who never wrote from it is not used; the WhatsApp account is", async () => {
+    const c = await chat({ sender: { bsuid: "SA.hidden02", name: "مستخدم" } });
+    const contactId = (await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } })).contactId;
+    await prisma.contactIdentity.create({
+      data: { workspaceId: c.workspaceId, contactId, kind: "PHONE", value: "+966507777777", source: "MANUAL" },
+    });
+    await queue(c, "أهلاً");
+    const wa = fakeWhatsApp();
+    await drainConversation(c.workspaceId, c.conversationId, { client: wa });
+    expect(wa.sent[0].to).toEqual({ bsuid: "SA.hidden02" });
+  });
+
+  test("an agent reply that cannot be sent → the conversation awaits a reply, needs a person, agent paused, team alerted", async () => {
+    const c = await chat();
+    const msg = await queue(c, "رد الوكيل");
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } })).awaitingReply).toBe(false);
+    const wa = fakeWhatsApp([{ ok: false, retryable: false, code: "190" }]); // e.g. the access token expired
+
+    await drainConversation(c.workspaceId, c.conversationId, { client: wa });
+    expect(await row(msg.id)).toMatchObject({ status: "FAILED", failureCode: "190" });
+    const conv = await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } });
+    expect([conv.awaitingReply, conv.needsHuman, conv.needsHumanReason, conv.agentPaused]).toEqual([true, true, "AGENT_ERROR", true]);
+    expect(conv.alertPendingSince).not.toBeNull();
+  });
+
+  test("an agent reply failing on a closed window is flagged the same way; a failed staff reply changes no flags", async () => {
+    const c = await chat();
+    const ai = await queue(c, "رد الوكيل");
+    const later = new Date(Date.now() + 25 * 3600_000);
+    await drainConversation(c.workspaceId, c.conversationId, { client: fakeWhatsApp(), now: () => later });
+    expect(await row(ai.id)).toMatchObject({ status: "FAILED", failureCode: "WINDOW_CLOSED" });
+    let conv = await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } });
+    expect([conv.awaitingReply, conv.needsHuman, conv.agentPaused]).toEqual([true, true, true]);
+
+    const d = await chat({ label: "b", phoneNumberId: "2002" });
+    const staff = await queue(d, "رد الموظف", "USER");
+    await drainConversation(d.workspaceId, d.conversationId, { client: fakeWhatsApp([{ ok: false, retryable: false, code: "131026" }]) });
+    expect(await row(staff.id)).toMatchObject({ status: "FAILED", failureCode: "131026" });
+    conv = await prisma.conversation.findUniqueOrThrow({ where: { id: d.conversationId } });
+    expect([conv.awaitingReply, conv.needsHuman, conv.agentPaused]).toEqual([false, false, false]);
+  });
+
   test("client not configured → messages stay PENDING, nothing throws", async () => {
     const c = await chat();
     const msg = await queue(c, "رد");

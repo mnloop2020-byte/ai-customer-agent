@@ -8,6 +8,7 @@ import { AppError } from "@/shared/errors/app-error";
 import { logger } from "@/shared/logging/logger";
 import { defaultWhatsAppClient, type WhatsAppClient } from "./client";
 import { numberOfWorkspace } from "./numbers";
+import { alertUndeliveredAgentReply, flagUndeliveredAgentReplyInTx } from "./undelivered";
 import { isWindowOpen } from "./window";
 
 // The message table is the outbox (spec §5.6): an outbound WhatsApp message is stored PENDING and sent
@@ -23,7 +24,7 @@ const MAX_ATTEMPTS = 5;
 /** Meta codes meaning our token or app setup is wrong: logged at error level so someone notices. */
 const CONFIG_ERROR_CODES = new Set(["190", "10", "200"]);
 
-type Claimed = { id: string; body: string; sendAttempts: number };
+type Claimed = { id: string; body: string; sendAttempts: number; senderType: string };
 
 const errName = (error: unknown) => (error instanceof Error ? error.name : typeof error);
 
@@ -50,20 +51,21 @@ export async function drainConversation(workspaceId: string, conversationId: str
     logger.warn({ workspaceId, conversationId }, "whatsapp messages waiting: no number linked to the workspace");
     return 0;
   }
-  const identities = await db.contactIdentity.findMany({
-    where: { contactId: conversation.contactId, kind: { in: ["PHONE", "WHATSAPP_USER"] } },
-    select: { kind: true, value: true },
-    orderBy: { createdAt: "asc" },
-  });
-  const phone = identities.find((i) => i.kind === "PHONE")?.value;
-  const bsuid = identities.find((i) => i.kind === "WHATSAPP_USER")?.value;
-  const to = phone ? { phone } : bsuid ? { bsuid } : null;
+  const to = await recipientOf(db, conversation.contactId);
 
-  /** Writes the outcome of a claimed message (only while it is still PENDING) and touches the conversation. */
-  const settle = (id: string, data: Record<string, unknown>) =>
+  let undeliveredAgentReply = false;
+  /**
+   * Writes the outcome of a claimed message (only while it is still PENDING) and touches the conversation.
+   * An agent reply that ends FAILED puts the conversation back in the team's hands (see undelivered.ts).
+   */
+  const settle = (message: Claimed, data: Record<string, unknown>) =>
     db.$transaction(async (tx) => {
-      await tx.message.updateMany({ where: { id, status: "PENDING" }, data: { claimedUntil: null, ...data } });
+      const { count } = await tx.message.updateMany({ where: { id: message.id, status: "PENDING" }, data: { claimedUntil: null, ...data } });
       await tx.conversation.updateMany({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+      if (count === 1 && data.status === "FAILED" && message.senderType === "AI") {
+        await flagUndeliveredAgentReplyInTx(tx, conversationId);
+        undeliveredAgentReply = true;
+      }
     });
 
   let sent = 0;
@@ -82,15 +84,15 @@ export async function drainConversation(workspaceId: string, conversationId: str
         AND "status" = 'PENDING'
         AND ("claimedUntil" IS NULL OR "claimedUntil" < ${at})
         AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= ${at})
-      RETURNING "id", "body", "sendAttempts"`;
+      RETURNING "id", "body", "sendAttempts", "senderType"`;
     if (!message) break; // nothing pending, or the first one is not ours to send now
 
     if (!isWindowOpen(conversation.lastInboundAt, at)) {
-      await settle(message.id, { status: "FAILED", failureCode: "WINDOW_CLOSED" });
+      await settle(message, { status: "FAILED", failureCode: "WINDOW_CLOSED" });
       continue;
     }
     if (!to) {
-      await settle(message.id, { status: "FAILED", failureCode: "NO_RECIPIENT" });
+      await settle(message, { status: "FAILED", failureCode: "NO_RECIPIENT" });
       continue;
     }
 
@@ -104,23 +106,23 @@ export async function drainConversation(workspaceId: string, conversationId: str
     const attempts = message.sendAttempts + 1;
 
     if (result.ok) {
-      await settle(message.id, { status: "SENT", providerMessageId: result.wamid, sendAttempts: attempts, nextAttemptAt: null, failureCode: null });
+      await settle(message, { status: "SENT", providerMessageId: result.wamid, sendAttempts: attempts, nextAttemptAt: null, failureCode: null });
       sent += 1;
       continue;
     }
     const log = { workspaceId, conversationId, messageId: message.id, code: result.code, attempts };
     if (!result.retryable) {
-      await settle(message.id, { status: "FAILED", failureCode: result.code, sendAttempts: attempts });
+      await settle(message, { status: "FAILED", failureCode: result.code, sendAttempts: attempts });
       if (CONFIG_ERROR_CODES.has(result.code)) logger.error(log, "whatsapp send refused: check the access token and app setup");
       else logger.warn(log, "whatsapp send failed");
       continue;
     }
     if (attempts >= MAX_ATTEMPTS) {
-      await settle(message.id, { status: "FAILED", failureCode: "RETRIES_EXHAUSTED", sendAttempts: attempts });
+      await settle(message, { status: "FAILED", failureCode: "RETRIES_EXHAUSTED", sendAttempts: attempts });
       logger.warn(log, "whatsapp send failed after all retries");
       continue;
     }
-    await settle(message.id, {
+    await settle(message, {
       sendAttempts: attempts,
       nextAttemptAt: new Date(at.getTime() + BACKOFF_MS[attempts - 1]),
       failureCode: result.code,
@@ -129,8 +131,31 @@ export async function drainConversation(workspaceId: string, conversationId: str
     break; // the later messages wait behind this one
   }
 
+  if (undeliveredAgentReply) await alertUndeliveredAgentReply(workspaceId, conversationId);
   if (sent > 0) await markLatestInboundRead(workspaceId, conversationId, number.phoneNumberId, client);
   return sent;
+}
+
+/**
+ * Where the reply goes: the phone the customer last wrote from (receiveMessage stamps `lastUsedAt`), else
+ * a phone that came from WhatsApp (newest first, for rows from before the stamp), else their WhatsApp
+ * account id. A phone staff typed and the customer never wrote from is never used: after a number change
+ * the old number may belong to someone else (final review I-2).
+ */
+async function recipientOf(db: ReturnType<typeof scopedDb>, contactId: string): Promise<{ phone: string } | { bsuid: string } | null> {
+  const identities = await db.contactIdentity.findMany({
+    where: { contactId, kind: { in: ["PHONE", "WHATSAPP_USER"] } },
+    select: { kind: true, value: true, source: true, lastUsedAt: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  const phones = identities.filter((i) => i.kind === "PHONE");
+  const used = phones
+    .filter((i) => i.lastUsedAt)
+    .sort((a, b) => (b.lastUsedAt as Date).getTime() - (a.lastUsedAt as Date).getTime())[0];
+  const phone = used ?? phones.find((i) => i.source === "WHATSAPP");
+  if (phone) return { phone: phone.value };
+  const bsuid = identities.find((i) => i.kind === "WHATSAPP_USER");
+  return bsuid ? { bsuid: bsuid.value } : null;
 }
 
 /** Blue ticks, only after a reply went out (spec §5.7). Best effort: a failure is logged, never retried. */

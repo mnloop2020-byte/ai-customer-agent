@@ -361,12 +361,12 @@ async function onWhatsApp(workspaceId: string) {
   const phoneNumberId = `pn-${workspaceId.slice(0, 8)}`;
   await linkWhatsAppNumber({ workspaceSlug: org.slug, phoneNumberId, wabaId: "waba-1", displayPhoneNumber: "+966 11 000 0000" });
   const scope = (await resolveWhatsAppNumber(phoneNumberId)) as WhatsAppScope;
-  const send = async (contentType: MessageContentType, text: string) => {
+  const send = async (contentType: MessageContentType, text: string, timestamp = new Date()) => {
     const received = await receiveMessage(scope, {
       kind: "message",
       phoneNumberId,
       wamid: wamid(),
-      timestamp: new Date(),
+      timestamp,
       bsuid: null,
       phone: "966500000001",
       profileName: "سارة",
@@ -445,6 +445,43 @@ describe("runAgentTurn on WhatsApp", () => {
     expect(await turn("AUDIO", "")).toBe("ASKED_TO_WRITE");
     expect(await turn("TEXT", "مرحبا")).toBe("ANSWERED");
     expect(await turn("AUDIO", "")).toBe("ASKED_TO_WRITE");
+  });
+
+  test("two photos sent together (the first superseded) → the second asks to write, no handoff", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+    const first = await wa.send("IMAGE", "");
+    const second = await wa.send("IMAGE", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: first.messageId }, { model })).toBe("SKIPPED");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: second.messageId }, { model })).toBe("ASKED_TO_WRITE");
+    const c = await conversationOf(second.conversationId);
+    expect([c.needsHuman, c.agentPaused]).toEqual([false, false]);
+  });
+
+  test("a wordless message that arrived while paused does not count: after resuming, the next one asks to write", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+    const first = await wa.send("AUDIO", "");
+    await prisma.conversation.update({ where: { id: first.conversationId }, data: { agentPaused: true } });
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: first.messageId }, { model })).toBe("SKIPPED");
+    await prisma.conversation.update({ where: { id: first.conversationId }, data: { agentPaused: false } });
+    const second = await wa.send("AUDIO", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: second.messageId }, { model })).toBe("ASKED_TO_WRITE");
+  });
+
+  test("a WhatsApp message whose 24-hour window has already closed → SKIPPED window_closed, no model call, no reply", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.send("TEXT", "كم التبييض؟", new Date(Date.now() - 25 * 3600_000)); // Meta delivered it a day late
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model })).toBe("SKIPPED");
+    expect(model.calls).toHaveLength(0);
+    expect(await runOf(m.messageId)).toMatchObject({ outcome: "SKIPPED", skipReason: "window_closed" });
+    expect(await aiMessages(m.conversationId)).toEqual([]);
+    expect((await conversationOf(m.conversationId)).awaitingReply).toBe(true); // the alert after the turn tells the team
   });
 
   test("image with caption → model called; prompt shows the attachment marker and the caption", async () => {

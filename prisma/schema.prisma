@@ -306,7 +306,7 @@ model ContactIdentity {
   value       String // normalized (E.164 / lowercased email)
   verified    Boolean        @default(false)
   source      IdentitySource
-  lastUsedAt  DateTime? // WEB_VISITOR tokens expire after 90 days without use; null for other kinds
+  lastUsedAt  DateTime? // WEB_VISITOR: tokens expire after 90 days without use; PHONE: last WhatsApp message from it (replies go there); else null
   createdAt   DateTime       @default(now())
 
   workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

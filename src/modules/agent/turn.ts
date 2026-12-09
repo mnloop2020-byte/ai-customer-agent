@@ -8,6 +8,7 @@ import { fixedReply } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
 import { scheduleDrain } from "@/modules/whatsapp/outbox";
+import { isWindowOpen } from "@/modules/whatsapp/window";
 import { scopedDb } from "@/shared/db/scoped";
 import { logger } from "@/shared/logging/logger";
 
@@ -22,7 +23,7 @@ import { logger } from "@/shared/logging/logger";
 // image without text is not sent to the model: the first gets a fixed "please write" reply, a second one in a
 // row hands the conversation to the team (needsHuman NON_TEXT).
 
-type Skip = "paused" | "not_configured" | "superseded" | "daily_limit" | "staff_replied" | "disabled";
+type Skip = "paused" | "not_configured" | "superseded" | "daily_limit" | "staff_replied" | "disabled" | "window_closed";
 
 /** What the conversation flags become after each outcome (spec §5.2 table). */
 const NEEDS_HUMAN: Record<Exclude<ComposeResult["outcome"], "ANSWERED">, NeedsHumanReason | null> = {
@@ -55,16 +56,21 @@ async function recentHistory(tx: Tx, conversationId: string): Promise<PromptMess
 const isWordless = (m: { contentType: string; body: string }) => m.contentType !== "TEXT" && m.body.trim() === "";
 
 /**
- * The fixed reply to a wordless message: "please write", or — when the customer's previous message was
- * wordless too — a handoff to the team.
+ * The fixed reply to a wordless message: "please write", or — when the agent already asked them to write
+ * since their last message with words — a handoff to the team. Counting the agent's request (not just the
+ * previous message) means two photos sent together, or a voice note that arrived while the agent was
+ * paused, still get "please write" first (final review I-3).
  */
 async function wordlessReply(tx: Tx, conversationId: string, seq: number): Promise<"askToWrite" | "nonTextHandoff"> {
-  const previous = await tx.message.findFirst({
-    where: { conversationId, senderType: "CONTACT", seq: { lt: seq } },
+  const lastWithWords = await tx.message.findFirst({
+    where: { conversationId, senderType: "CONTACT", seq: { lt: seq }, OR: [{ contentType: "TEXT" }, { body: { not: "" } }] },
     orderBy: { seq: "desc" },
-    select: { contentType: true, body: true },
+    select: { seq: true },
   });
-  return previous && isWordless(previous) ? "nonTextHandoff" : "askToWrite";
+  const asked = await tx.agentRun.count({
+    where: { conversationId, outcome: "ASKED_TO_WRITE", triggerMessage: { seq: { gt: lastWithWords?.seq ?? 0, lt: seq } } },
+  });
+  return asked > 0 ? "nonTextHandoff" : "askToWrite";
 }
 
 /**
@@ -117,10 +123,13 @@ export async function runAgentTurn(
 
     const conversation = await db.conversation.findFirstOrThrow({
       where: { id: trigger.conversationId },
-      select: { agentPaused: true, needsHuman: true, channel: true },
+      select: { agentPaused: true, needsHuman: true, channel: true, lastInboundAt: true },
     });
     if (conversation.agentPaused || conversation.needsHuman) return await skip("paused");
     const whatsapp = conversation.channel === "WHATSAPP";
+    // A reply could not be delivered (e.g. Meta sent the message a day late): no model call; the alert
+    // that follows every turn tells the team, since the message still awaits a reply.
+    if (whatsapp && !isWindowOpen(conversation.lastInboundAt, (deps.now ?? (() => new Date()))())) return await skip("window_closed");
     const wordless = isWordless(trigger);
     const model = deps.model === undefined ? defaultModelClient() : deps.model;
     if (!model) return await skip("not_configured");

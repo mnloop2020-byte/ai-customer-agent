@@ -2,6 +2,7 @@ import type { MessageStatus } from "@/generated/prisma/enums";
 import { scopedDb } from "@/shared/db/scoped";
 import type { WhatsAppScope } from "./numbers";
 import type { StatusEvent } from "./payload";
+import { alertUndeliveredAgentReply, flagUndeliveredAgentReplyInTx } from "./undelivered";
 
 /**
  * The statuses each webhook status may move a message from: forward only (PENDING < SENT < DELIVERED <
@@ -22,16 +23,21 @@ const MOVES: Record<StatusEvent["status"], { to: MessageStatus; from: MessageSta
  */
 export async function applyStatus(scope: WhatsAppScope, e: StatusEvent): Promise<void> {
   const move = MOVES[e.status];
-  await scopedDb(scope).$transaction(async (tx) => {
+  const undelivered = await scopedDb(scope).$transaction(async (tx) => {
     const message = await tx.message.findFirst({
       where: { providerMessageId: e.wamid, direction: "OUTBOUND" },
-      select: { id: true, conversationId: true },
+      select: { id: true, conversationId: true, senderType: true },
     });
-    if (!message) return;
+    if (!message) return null;
     const { count } = await tx.message.updateMany({
       where: { id: message.id, status: { in: move.from } },
       data: { status: move.to, ...(move.to === "FAILED" ? { failureCode: e.errorCode ?? "unknown" } : {}) },
     });
-    if (count === 1) await tx.conversation.updateMany({ where: { id: message.conversationId }, data: { updatedAt: new Date() } });
+    if (count !== 1) return null;
+    await tx.conversation.updateMany({ where: { id: message.conversationId }, data: { updatedAt: new Date() } });
+    if (move.to !== "FAILED" || message.senderType !== "AI") return null;
+    await flagUndeliveredAgentReplyInTx(tx, message.conversationId); // the agent's reply never arrived
+    return message.conversationId;
   });
+  if (undelivered) await alertUndeliveredAgentReply(scope.workspaceId, undelivered);
 }

@@ -47,6 +47,10 @@ export async function receiveMessage(
     try {
       const messageId = await db.$transaction(async (tx) => {
         const contactId = await findOrCreateContact(tx, scope, { phone, bsuid, profileName: e.profileName });
+        // The outbox replies to the phone the customer last wrote from (it may have changed: final review I-2).
+        if (phone) {
+          await tx.contactIdentity.updateMany({ where: { contactId, kind: "PHONE", value: phone }, data: { lastUsedAt: new Date() } });
+        }
         const { conversationId } = await openConversationInTx(tx, { contactId, channel: "WHATSAPP" });
         const message = await appendMessageInTx(tx, conversationId, {
           direction: "INBOUND",
