@@ -1,7 +1,7 @@
 # Part 3d — WhatsApp images & voice for staff + voice-to-text — Design
 
 > **Date:** 2026-12-09
-> **Status:** Approved by the owner (2026-12-09) · Implemented on `feat/media` (2026-12-10; real-number acceptance pending)
+> **Status:** Approved by the owner (2026-12-09) · Implemented on `feat/media`; real-number acceptance passed with the owner (2026-12-10)
 > **Depends on:** [Product decisions](2026-11-20-product-decisions-design.md) §6 item 1 (voice notes), [WhatsApp (text)](2026-12-06-whatsapp-design.md) §5.4 (non-text), §5.6 (outbox + sweep), [Agent + catalog](2026-11-30-agent-catalog-design.md), [Inbox](2026-11-30-inbox-design.md). Parts 1–5a and 3b are merged into `main` (`764b4c7`).
 > **Branch:** `feat/media` from `main` (`764b4c7`)
 > **Next step after approval:** implementation plan, then step-by-step execution with the owner.
