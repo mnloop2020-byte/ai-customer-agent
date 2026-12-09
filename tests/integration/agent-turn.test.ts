@@ -372,6 +372,7 @@ async function onWhatsApp(workspaceId: string) {
       profileName: "سارة",
       contentType,
       text,
+      media: null,
     });
     const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversationId: true } });
     clearAfter();

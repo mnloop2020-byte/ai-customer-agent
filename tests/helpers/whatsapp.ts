@@ -34,6 +34,13 @@ export function messageItem(sender: Sender, content: MessageItem, opts: { id?: s
 }
 
 export const text = (body: string) => ({ type: "text", text: { body } });
+/** An image item part (Meta always sends id + mime_type + sha256 for media). */
+export const image = (id: string, caption?: string) => ({
+  type: "image",
+  image: { id, mime_type: "image/jpeg", sha256: "sha-img", ...(caption !== undefined ? { caption } : {}) },
+});
+/** A voice note item part. */
+export const audio = (id: string) => ({ type: "audio", audio: { id, mime_type: "audio/ogg; codecs=opus", sha256: "sha-ogg", voice: true } });
 
 /** One webhook POST body with one change for `phoneNumberId`. */
 export function webhookBody(

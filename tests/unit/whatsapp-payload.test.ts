@@ -24,6 +24,7 @@ describe("webhook payload parsing", () => {
       profileName: "أحمد",
       contentType: "TEXT",
       text: "كم سعر الشقة؟",
+      media: null,
     });
     expect(one({ type: "image", image: { id: "m1", mime_type: "image/jpeg", caption: "هل هذه متاحة؟" } })).toMatchObject({ contentType: "IMAGE", text: "هل هذه متاحة؟" });
     expect(one({ type: "video", video: { id: "m2" } })).toMatchObject({ contentType: "VIDEO", text: "" });
@@ -88,5 +89,31 @@ describe("webhook payload parsing", () => {
     const body = webhookBody(PNID, {});
     ((body.entry as Array<{ changes: Array<{ field: string }> }>)[0].changes[0]).field = "account_update";
     expect(parseWebhook(body)).toEqual([]);
+  });
+
+  describe("media ids (Part 3d)", () => {
+    test("image with id + mime + caption → media {kind:'IMAGE', id, mimeType}; text = caption", () => {
+      expect(one({ type: "image", image: { id: "m1", mime_type: "image/jpeg", sha256: "abc", caption: "هل هذه متاحة؟" } })).toMatchObject({
+        contentType: "IMAGE",
+        text: "هل هذه متاحة؟",
+        media: { kind: "IMAGE", id: "m1", mimeType: "image/jpeg", sha256: "abc" },
+      });
+    });
+
+    test("audio with id → media {kind:'AUDIO'}; audio without id → media null, still a message (no 500)", () => {
+      expect(one({ type: "audio", audio: { id: "m4", mime_type: "audio/ogg; codecs=opus", voice: true } })).toMatchObject({
+        contentType: "AUDIO",
+        text: "",
+        media: { kind: "AUDIO", id: "m4", mimeType: "audio/ogg; codecs=opus", sha256: null },
+      });
+      expect(one({ type: "audio", audio: { voice: true } })).toMatchObject({ kind: "message", contentType: "AUDIO", media: null });
+      expect(one({ type: "image", image: { caption: "بدون رقم" } })).toMatchObject({ kind: "message", contentType: "IMAGE", text: "بدون رقم", media: null });
+    });
+
+    test("video/document/sticker → media null (3b placeholder unchanged)", () => {
+      expect(one({ type: "video", video: { id: "m2", mime_type: "video/mp4" } })).toMatchObject({ contentType: "VIDEO", media: null });
+      expect(one({ type: "document", document: { id: "m3", mime_type: "application/pdf" } })).toMatchObject({ contentType: "DOCUMENT", media: null });
+      expect(one({ type: "sticker", sticker: { id: "m5", mime_type: "image/webp" } })).toMatchObject({ contentType: "STICKER", media: null });
+    });
   });
 });

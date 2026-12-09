@@ -62,6 +62,20 @@ export async function receiveMessage(
           providerMessageId: e.wamid,
           providerTimestamp: e.timestamp,
         });
+        if (e.media) {
+          // Downloaded, stored and (voice) transcribed after the commit, before the agent turn (Part 3d).
+          await tx.messageMedia.create({
+            data: {
+              workspaceId: scope.workspaceId,
+              messageId: message.id,
+              kind: e.media.kind,
+              providerMediaId: e.media.id,
+              mimeType: e.media.mimeType,
+              sha256: e.media.sha256,
+              transcriptStatus: e.media.kind === "AUDIO" ? "PENDING" : "NONE",
+            },
+          });
+        }
         return message.id;
       });
       return { messageId, duplicate: false };

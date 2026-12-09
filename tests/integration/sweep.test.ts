@@ -88,6 +88,7 @@ async function whatsappMessage(scope: WhatsAppScope, phone = "966500000001") {
     profileName: "سارة",
     contentType: "TEXT",
     text: "كم التبييض؟",
+    media: null,
   });
   clearAfter();
   const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversationId: true } });
