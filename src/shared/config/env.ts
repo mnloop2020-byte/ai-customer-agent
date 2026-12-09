@@ -8,6 +8,8 @@ const booleanString = z
   .default("false")
   .transform((v) => v === "true");
 
+const STT_KEYS = ["STT_BASE_URL", "STT_API_KEY", "STT_MODEL"] as const;
+
 const WHATSAPP_KEYS = ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_GRAPH_VERSION"] as const;
 
 const envSchema = z.object({
@@ -40,6 +42,15 @@ const envSchema = z.object({
   WHATSAPP_GRAPH_VERSION: optionalString,
   // Bearer secret of the per-minute sweep route (/api/internal/sweep). Absent → the route answers 404.
   CRON_SECRET: optionalString,
+  // Media files (Part 3d): where WhatsApp images and voice notes are kept. Only "local" exists today
+  // (a git-ignored folder); an S3-compatible driver comes with the hosting decision.
+  STORAGE_DRIVER: z.enum(["local"]).default("local"),
+  STORAGE_LOCAL_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("./storage")),
+  // Voice-to-text (Part 3d): an OpenAI-compatible /audio/transcriptions endpoint (Groq, OpenRouter…).
+  // All three or none. None → voice notes are not transcribed (the agent asks the customer to write).
+  STT_BASE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  STT_API_KEY: optionalString,
+  STT_MODEL: optionalString,
 }).superRefine((value, ctx) => {
   if (value.OPENROUTER_API_KEY && !value.OPENROUTER_MODEL) {
     ctx.addIssue({ code: "custom", path: ["OPENROUTER_MODEL"], message: "required when OPENROUTER_API_KEY is set" });
@@ -59,6 +70,10 @@ const envSchema = z.object({
   }
   if (value.WHATSAPP_GRAPH_VERSION && !/^v\d+\.0$/.test(value.WHATSAPP_GRAPH_VERSION)) {
     ctx.addIssue({ code: "custom", path: ["WHATSAPP_GRAPH_VERSION"], message: "must look like v23.0" });
+  }
+  const missingStt = STT_KEYS.filter((key) => !value[key]);
+  if (missingStt.length > 0 && missingStt.length < STT_KEYS.length) {
+    for (const key of missingStt) ctx.addIssue({ code: "custom", path: [key], message: "STT keys are all set or none" });
   }
   if (value.CRON_SECRET !== undefined && value.CRON_SECRET.length < 32) {
     ctx.addIssue({ code: "custom", path: ["CRON_SECRET"], message: "must be at least 32 characters" });
@@ -86,4 +101,9 @@ export const env: Env = parseEnv(process.env);
 /** True when the WhatsApp Cloud API is configured (parseEnv guarantees all four keys or none). */
 export function whatsappConfigured(e: Env = env): boolean {
   return WHATSAPP_KEYS.every((key) => Boolean(e[key]));
+}
+
+/** True when voice-to-text is configured (parseEnv guarantees all three STT keys or none). */
+export function sttConfigured(e: Env = env): boolean {
+  return STT_KEYS.every((key) => Boolean(e[key]));
 }

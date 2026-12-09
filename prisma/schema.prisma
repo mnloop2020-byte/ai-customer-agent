@@ -118,6 +118,7 @@ model Organization {
   tenantNotificationSettings NotificationSettings[]
   tenantPushSubscriptions    PushSubscription[]
   tenantWhatsAppNumbers      WhatsAppNumber[]
+  tenantMessageMedia         MessageMedia[]
 
   @@map("organization")
 }
@@ -456,6 +457,23 @@ enum MessageContentType {
   UNSUPPORTED
 }
 
+/// A stored WhatsApp image/voice note (Part 3d): PENDING until downloaded into our storage.
+enum MediaStatus {
+  PENDING
+  STORED
+  FAILED // permanent error or retries exhausted
+  TOO_LARGE
+}
+
+/// Voice-to-text of an AUDIO media row. NONE: not audio. OFF: STT not configured when it was prepared.
+enum TranscriptStatus {
+  NONE
+  PENDING
+  DONE
+  FAILED
+  OFF
+}
+
 enum MessageStatus {
   RECEIVED
   PENDING
@@ -526,6 +544,7 @@ model Message {
 
   unansweredQuestions UnansweredQuestion[]
   agentRuns           AgentRun[]
+  media               MessageMedia?
 
   @@unique([workspaceId, id])
   @@unique([conversationId, seq])
@@ -533,6 +552,40 @@ model Message {
   @@unique([workspaceId, providerMessageId])
   @@index([status, nextAttemptAt]) // global: the sweep finds due PENDING messages of every workspace
   @@map("message")
+}
+
+/// The file behind a customer's WhatsApp image or voice note (Part 3d), plus its transcript. One row per
+/// IMAGE/AUDIO message. The transcript is message content: staff and the agent only, never logs/audit.
+model MessageMedia {
+  id               String             @id @default(cuid())
+  workspaceId      String
+  messageId        String
+  kind             MessageContentType // IMAGE or AUDIO
+  providerMediaId  String // Meta media id (valid 7 days); never logged
+  mimeType         String?
+  sizeBytes        Int?
+  sha256           String?
+  status           MediaStatus        @default(PENDING)
+  attempts         Int                @default(0)
+  nextAttemptAt    DateTime? // not before this time (backoff after a retryable failure)
+  claimedUntil     DateTime? // a prepare holds this row until then (crash-safe claim)
+  failureCode      String? // a code only (too_large, bad_mime, http_404, …), never message text
+  storageKey       String? // {workspaceId}/{messageId}
+  transcriptStatus TranscriptStatus   @default(NONE)
+  transcript       String?
+  transcriptModel  String?
+  audioSeconds     Float?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  message   Message      @relation(fields: [workspaceId, messageId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, messageId]) // one file per message
+  @@index([status, nextAttemptAt]) // global: the sweep retries due downloads in every workspace
+  @@index([transcriptStatus, nextAttemptAt]) // global: the sweep retries due transcripts
+  @@map("message_media")
 }
 
 // ───────────────────────────── Agent + business catalog (Part 5a) ─────────────────────────────

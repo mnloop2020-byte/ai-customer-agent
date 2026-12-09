@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseEnv, whatsappConfigured } from "@/shared/config/env";
+import { parseEnv, sttConfigured, whatsappConfigured } from "@/shared/config/env";
 
 const valid = {
   NODE_ENV: "test",
@@ -128,5 +128,27 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ ...valid, CRON_SECRET: "c".repeat(31) })).toThrow(/CRON_SECRET/);
       expect(parseEnv({ ...valid, CRON_SECRET: "c".repeat(32) }).CRON_SECRET).toBe("c".repeat(32));
     });
+  });
+  test("STT vars: all three or none; STORAGE_DRIVER only 'local'", () => {
+    const stt = { STT_BASE_URL: "https://api.groq.com/openai/v1", STT_API_KEY: "stt-secret-value", STT_MODEL: "whisper-large-v3-turbo" };
+    const none = parseEnv(valid);
+    expect(sttConfigured(none)).toBe(false);
+    expect(none.STORAGE_DRIVER).toBe("local");
+    expect(none.STORAGE_LOCAL_DIR).toBe("./storage");
+    expect(sttConfigured(parseEnv({ ...valid, ...stt }))).toBe(true);
+
+    let message = "";
+    try {
+      parseEnv({ ...valid, STT_API_KEY: stt.STT_API_KEY });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/STT_BASE_URL/);
+    expect(message).toMatch(/STT_MODEL/);
+    expect(message).not.toContain("stt-secret-value");
+    expect(() => parseEnv({ ...valid, ...stt, STT_BASE_URL: "not a url" })).toThrow(/STT_BASE_URL/);
+
+    expect(() => parseEnv({ ...valid, STORAGE_DRIVER: "s3" })).toThrow(/STORAGE_DRIVER/);
+    expect(parseEnv({ ...valid, STORAGE_LOCAL_DIR: "D:/media" }).STORAGE_LOCAL_DIR).toBe("D:/media");
   });
 });
