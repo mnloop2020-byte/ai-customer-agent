@@ -21,6 +21,7 @@ import { clearAfter } from "../helpers/after-queue";
 import { answer, fakeModel } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 import { fakeWhatsApp, wamid } from "../helpers/whatsapp";
+import { fakeDownloader, fakeStt, tempStorage } from "../helpers/media";
 
 const originalKey = env.OPENROUTER_API_KEY;
 const originalCron = env.CRON_SECRET;
@@ -95,6 +96,26 @@ async function whatsappMessage(scope: WhatsAppScope, phone = "966500000001") {
   return { messageId: received!.messageId, conversationId: row.conversationId };
 }
 
+/** A caption-less voice note, stored with its turn never run. */
+async function voiceNote(scope: WhatsAppScope, mediaId = "ogg-sweep") {
+  const received = await receiveMessage(scope, {
+    kind: "message",
+    phoneNumberId: scope.phoneNumberId,
+    wamid: wamid(),
+    timestamp: new Date(),
+    bsuid: null,
+    phone: "966500000002",
+    profileName: "سارة",
+    contentType: "AUDIO",
+    text: "",
+    media: { kind: "AUDIO", id: mediaId, mimeType: "audio/ogg; codecs=opus", sha256: null },
+  });
+  clearAfter();
+  const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversationId: true } });
+  const media = await prisma.messageMedia.findFirstOrThrow({ where: { messageId: received!.messageId } });
+  return { messageId: received!.messageId, conversationId: row.conversationId, mediaRowId: media.id };
+}
+
 const aiReplies = (conversationId: string) => prisma.message.findMany({ where: { conversationId, senderType: "AI" } });
 const replyModel = () => fakeModel(() => answer("التبييض بـ 800 ريال"));
 
@@ -106,7 +127,7 @@ describe("runSweep: lost agent turns", () => {
 
     expect(await runSweep({ model, client: null, now: later(3 * MIN) })).toMatchObject({ recovered: 1 });
     expect(await aiReplies(m.conversationId)).toHaveLength(1);
-    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0 });
+    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 });
     expect(await aiReplies(m.conversationId)).toHaveLength(1);
     expect(model.calls).toHaveLength(1);
   });
@@ -169,8 +190,8 @@ describe("runSweep: lost agent turns", () => {
     await prisma.agentRun.create({ data: { workspaceId: b.workspaceId, conversationId: m.conversationId, triggerMessageId: m.messageId } });
     const model = replyModel();
 
-    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0 }); // still running
-    expect(await runSweep({ model, client: null, now: later(6 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1 });
+    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 }); // still running
+    expect(await runSweep({ model, client: null, now: later(6 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0 });
     expect(model.calls).toHaveLength(0);
     expect(await aiReplies(m.conversationId)).toHaveLength(0);
     expect((await prisma.conversation.findUniqueOrThrow({ where: { id: m.conversationId } })).alertPendingSince).not.toBeNull();
@@ -183,7 +204,7 @@ describe("runSweep: lost agent turns", () => {
     const m = await webMessage(b.scope);
     const model = replyModel();
 
-    expect(await runSweep({ model, client: null, now: later(120 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1 });
+    expect(await runSweep({ model, client: null, now: later(120 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0 });
     expect(model.calls).toHaveLength(0);
     expect(await aiReplies(m.conversationId)).toHaveLength(0);
     expect(getMemoryOutbox()).toHaveLength(1);
@@ -207,9 +228,73 @@ describe("runSweep: pending sends", () => {
     }
     const client = fakeWhatsApp();
 
-    expect(await runSweep({ model: null, client, now: later(1 * MIN) })).toEqual({ sent: 2, recovered: 0, alerted: 0 });
+    expect(await runSweep({ model: null, client, now: later(1 * MIN) })).toEqual({ sent: 2, recovered: 0, alerted: 0, media: 0 });
     expect(client.sent).toHaveLength(2);
     expect((await prisma.message.findMany({ where: { id: { in: sent } } })).map((m) => m.status)).toEqual(["SENT", "SENT"]);
+  });
+});
+
+describe("runSweep: media (Part 3d)", () => {
+  let store: Awaited<ReturnType<typeof tempStorage>>;
+  beforeEach(async () => {
+    store = await tempStorage();
+  });
+  afterEach(async () => {
+    await store.cleanup();
+  });
+
+  test("sweep retries due media and never creates an agent_run or an AI message", async () => {
+    const b = await business();
+    const v = await voiceNote(b.waScope);
+    // An earlier attempt failed; its retry time has come. The message is 20 min old: no lost-turn rerun.
+    await prisma.messageMedia.update({ where: { id: v.mediaRowId }, data: { attempts: 1, failureCode: "http_500", nextAttemptAt: new Date() } });
+    const downloader = fakeDownloader();
+    const stt = fakeStt();
+    const model = replyModel();
+
+    const result = await runSweep({ model, client: null, downloader, stt, storage: store.storage, now: later(20 * MIN) });
+    expect(result.media).toBe(1);
+    expect(await prisma.messageMedia.findUniqueOrThrow({ where: { id: v.mediaRowId } })).toMatchObject({ status: "STORED", transcriptStatus: "DONE" });
+    expect(await prisma.agentRun.count({ where: { conversationId: v.conversationId } })).toBe(0);
+    expect(await aiReplies(v.conversationId)).toHaveLength(0);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  test("sweep picks up a never-tried row over 2 minutes old (its turn was lost before preparing)", async () => {
+    const b = await business();
+    await setAgentEnabled(b.owner, false); // no lost-turn rerun: only the media step acts
+    const v = await voiceNote(b.waScope);
+    const downloader = fakeDownloader();
+    await runSweep({ model: replyModel(), client: null, downloader, stt: fakeStt(), storage: store.storage, now: later(1 * MIN) });
+    expect(downloader.calls).toHaveLength(0);
+    await runSweep({ model: replyModel(), client: null, downloader, stt: fakeStt(), storage: store.storage, now: later(3 * MIN) });
+    expect(downloader.calls).toHaveLength(1);
+    expect(await prisma.messageMedia.findUniqueOrThrow({ where: { id: v.mediaRowId } })).toMatchObject({ transcriptStatus: "DONE" });
+  });
+
+  test("sweep skips media of messages older than 7 days", async () => {
+    const b = await business();
+    const v = await voiceNote(b.waScope);
+    await prisma.messageMedia.update({ where: { id: v.mediaRowId }, data: { attempts: 1, nextAttemptAt: new Date() } });
+    const downloader = fakeDownloader();
+    const result = await runSweep({ model: replyModel(), client: null, downloader, stt: fakeStt(), storage: store.storage, now: later(8 * 24 * 60 * MIN) });
+    expect(result.media).toBe(0);
+    expect(downloader.calls).toHaveLength(0);
+  });
+
+  test("lost turn in the sweep prepares media before the turn", async () => {
+    const b = await business();
+    const v = await voiceNote(b.waScope);
+    const downloader = fakeDownloader();
+    const stt = fakeStt();
+    const result = await runSweep({ model: replyModel(), client: fakeWhatsApp(), downloader, stt, storage: store.storage, now: later(3 * MIN) });
+    expect(result.recovered).toBe(1);
+    expect(downloader.calls).toHaveLength(1);
+    expect(stt.calls).toHaveLength(1);
+    const run = await prisma.agentRun.findFirstOrThrow({ where: { triggerMessageId: v.messageId } });
+    const media = await prisma.messageMedia.findUniqueOrThrow({ where: { id: v.mediaRowId } });
+    expect(media.transcriptStatus).toBe("DONE");
+    expect(media.updatedAt.getTime()).toBeLessThanOrEqual(run.createdAt.getTime());
   });
 });
 
@@ -229,6 +314,6 @@ describe("POST /api/internal/sweep", () => {
     const ok = await call(`Bearer ${SECRET}`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toContain("no-store");
-    expect(await ok.json()).toEqual({ sent: 0, recovered: 0, alerted: 0 });
+    expect(await ok.json()).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 });
   });
 });

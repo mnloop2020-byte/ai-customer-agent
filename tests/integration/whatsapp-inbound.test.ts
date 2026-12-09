@@ -6,7 +6,7 @@ import { prisma } from "@/shared/db/client";
 import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
-import { clearAfter, pendingAfter } from "../helpers/after-queue";
+import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
 import { expectNoPii } from "../helpers/crm";
 import { audio, image, messageItem, sign, signed, signedText, TEST_APP_SECRET, text, wamid, webhookBody, type Sender } from "../helpers/whatsapp";
 
@@ -306,6 +306,16 @@ describe("receiving WhatsApp messages", () => {
       expect(await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, { type: "audio", audio: { voice: true } })] })))).toEqual({ status: 200 });
       expect(await prisma.message.count({ where: { workspaceId: a.workspaceId } })).toBe(2);
       expect(await prisma.messageMedia.count({ where: { workspaceId: a.workspaceId } })).toBe(0);
+    });
+
+    test("the scheduled turn prepares the media first (here WhatsApp downloads are not configured → retry later)", async () => {
+      const a = await workspaceWithNumber("a", "1001");
+      await prisma.agentSettings.upsert({ where: { workspaceId: a.workspaceId }, create: { workspaceId: a.workspaceId, enabled: true }, update: { enabled: true } });
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-ogg-3"))] })));
+      await flushAfter();
+      const row = await prisma.messageMedia.findFirstOrThrow({ where: { workspaceId: a.workspaceId } });
+      expect(row).toMatchObject({ status: "PENDING", attempts: 1, failureCode: "not_configured" });
+      expect(row.nextAttemptAt).not.toBeNull();
     });
 
     test("logs of a media webhook contain no media id or caption", async () => {
