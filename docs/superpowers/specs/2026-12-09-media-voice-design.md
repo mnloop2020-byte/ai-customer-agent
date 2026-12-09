@@ -1,7 +1,7 @@
 # Part 3d — WhatsApp images & voice for staff + voice-to-text — Design
 
 > **Date:** 2026-12-09
-> **Status:** Approved by the owner (2026-12-09)
+> **Status:** Approved by the owner (2026-12-09) · Implemented on `feat/media` (2026-12-10; real-number acceptance pending)
 > **Depends on:** [Product decisions](2026-11-20-product-decisions-design.md) §6 item 1 (voice notes), [WhatsApp (text)](2026-12-06-whatsapp-design.md) §5.4 (non-text), §5.6 (outbox + sweep), [Agent + catalog](2026-11-30-agent-catalog-design.md), [Inbox](2026-11-30-inbox-design.md). Parts 1–5a and 3b are merged into `main` (`764b4c7`).
 > **Branch:** `feat/media` from `main` (`764b4c7`)
 > **Next step after approval:** implementation plan, then step-by-step execution with the owner.
@@ -106,7 +106,7 @@ New table `message_media` (one row per IMAGE/AUDIO message; my call: a separate 
 
 ### 5.3 Prepare, then answer
 `scheduleAgentTurn` becomes: `prepareMedia(messageId)` → `runAgentTurn` → `considerAlert`.
-- `prepareMedia`: lookup URL → download (timeout, size check against the Meta limits and `file_size`) → mime allow-list → `storage.put` → STORED. For AUDIO: STT call (timeout ~20 s, **no `language` sent — the provider detects it**, so an English-speaking customer is not forced into Arabic; 1 retry on 429/5xx) → DONE + transcript, or FAILED. Request `response_format=verbose_json`: `audioSeconds` = its `duration`, else OpenRouter's `usage.seconds`, else null (verified on Groq 2026-12-09: `verbose_json` returns `duration` and `language`; auto-detect kept the Gulf dialect).
+- `prepareMedia`: lookup URL → download (timeout, size check against the Meta limits and `file_size`) → mime allow-list → `storage.put` → STORED. For AUDIO: STT call (timeout ~20 s, **no `language` sent — the provider detects it**, so an English-speaking customer is not forced into Arabic; a fixed Arabic + English `prompt` hint is sent (owner-approved 2026-12-10 after acceptance: ~3 s Saudi-dialect notes came back as Latin gibberish; on the same files no hint 1/3 right, `language=ar` garbled, hint 3/3); 1 retry on 429/5xx) → DONE + transcript, or FAILED. Request `response_format=verbose_json`: `audioSeconds` = its `duration`, else OpenRouter's `usage.seconds`, else null (verified on Groq 2026-12-09: `verbose_json` returns `duration` and `language`; auto-detect kept the Gulf dialect).
 - **Per conversation, not per message (builder check):** before a turn builds its history, it prepares every PENDING media item among the customer's messages since the last agent/staff reply (bounded, e.g. the last 5), not only the trigger's. A row is claimed with one conditional UPDATE (like the outbox claim), so two turns never download the same file twice; a turn that finds a row claimed by another waits for it up to a short limit (builder's numbers), then goes on without it. Reason: a customer who sends a voice note and then "؟" must get the voice note answered — the voice note's own turn is superseded by the newer message.
 - A failure never throws out of `after()`; the agent turn always runs.
 - **Wordless rule (changes 3b §5.4):** an AUDIO message whose transcript is DONE and non-empty counts as **having words**; otherwise wordless as before (please-write, then handoff). Images unchanged.
