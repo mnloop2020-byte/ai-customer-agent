@@ -390,6 +390,13 @@
       "LOCATION": "📍 Location",
       "CONTACTS": "👤 Contact",
       "UNSUPPORTED": "A message that can't be shown here"
+    },
+    "media": {
+      "autoTranscript": "Automatic transcript",
+      "transcribing": "Transcribing…",
+      "downloading": "Loading…",
+      "failed": "Could not load the file",
+      "openImage": "Open the full-size image"
     }
   },
   "inbox": {

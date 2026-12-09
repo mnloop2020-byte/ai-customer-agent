@@ -390,6 +390,13 @@
       "LOCATION": "📍 موقع",
       "CONTACTS": "👤 جهة اتصال",
       "UNSUPPORTED": "رسالة لا يمكن عرضها هنا"
+    },
+    "media": {
+      "autoTranscript": "نص تلقائي",
+      "transcribing": "جارٍ التحويل إلى نص…",
+      "downloading": "جارٍ التحميل…",
+      "failed": "تعذّر تحميل الملف",
+      "openImage": "فتح الصورة بالحجم الكامل"
     }
   },
   "inbox": {

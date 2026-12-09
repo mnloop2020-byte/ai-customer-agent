@@ -1,5 +1,8 @@
 import type { MessageStatus } from "@/generated/prisma/enums";
+import type { MediaView } from "@/modules/media/views";
 import type { MessageView } from "@/modules/messaging/conversations";
+
+export type { MediaView };
 
 /** A message on screen: stored ones, plus the user's own sends that are still pending or failed. */
 export type ChatMessage = MessageView & {
@@ -7,6 +10,8 @@ export type ChatMessage = MessageView & {
   failed?: boolean;
   /** Staff only: titles of the catalog items an AI reply used. */
   sources?: string[];
+  /** Staff only: a customer's WhatsApp image/voice note (file state and transcript). */
+  media?: MediaView;
 };
 
 const ACTIVE_DELAY_MS = 3000;
@@ -60,6 +65,28 @@ export function applyStatuses(current: ChatMessage[], updates: StatusUpdate[]): 
     if (!u || (u.status === m.status && u.failureCode === m.failureCode)) return m;
     changed = true;
     return { ...m, status: u.status, failureCode: u.failureCode };
+  });
+  return changed ? next : current;
+}
+
+/** A shown message's current image/voice-note state, as the staff poll reports it (Part 3d). */
+export type MediaUpdate = { id: string; media: MediaView };
+
+const sameMedia = (a: MediaView | undefined, b: MediaView) =>
+  a !== undefined && a.status === b.status && a.transcriptStatus === b.transcriptStatus && a.transcript === b.transcript && a.mimeType === b.mimeType;
+
+/**
+ * Updates the file state and transcript of messages already on screen (a voice note is transcribed after it
+ * was shown). Unknown ids are ignored; when nothing changes the same array comes back.
+ */
+export function applyMedia(current: ChatMessage[], updates: MediaUpdate[]): ChatMessage[] {
+  const byId = new Map(updates.map((u) => [u.id, u.media]));
+  let changed = false;
+  const next = current.map((m) => {
+    const media = byId.get(m.id);
+    if (!media || sameMedia(m.media, media)) return m;
+    changed = true;
+    return { ...m, media };
   });
   return changed ? next : current;
 }

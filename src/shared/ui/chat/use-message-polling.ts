@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageView } from "@/modules/messaging/conversations";
-import { applyStatuses, initialCursor, mergeMessages, nextPollDelay, type ChatMessage, type StatusUpdate } from "@/shared/ui/chat/polling";
+import {
+  applyMedia,
+  applyStatuses,
+  initialCursor,
+  mergeMessages,
+  nextPollDelay,
+  type ChatMessage,
+  type MediaUpdate,
+  type StatusUpdate,
+} from "@/shared/ui/chat/polling";
 
 type Send = (msg: { clientMessageId: string; body: string }) => Promise<Response>;
 
@@ -89,11 +98,15 @@ export function useMessagePolling<Page extends object = object>(opts: {
           const seconds = Number(res.headers.get("retry-after"));
           retryAfterSec.current = Number.isFinite(seconds) && seconds > 0 ? seconds : 15;
         } else if (res.ok) {
-          const page = (await res.json()) as { messages: MessageView[]; lastSeq: number; statuses?: StatusUpdate[] };
+          const page = (await res.json()) as { messages: MessageView[]; lastSeq: number; statuses?: StatusUpdate[]; media?: MediaUpdate[] };
           addStored(page.messages, true);
           if (page.statuses) {
             const statuses = page.statuses;
             setMessages((current) => applyStatuses(current, statuses));
+          }
+          if (page.media) {
+            const media = page.media;
+            setMessages((current) => applyMedia(current, media));
           }
           onPage.current?.(page as unknown as Page);
           more = page.messages.length > 0 && cursor.current < page.lastSeq; // a capped page: fetch the rest now
