@@ -43,17 +43,24 @@ async function recentHistory(tx: Tx, conversationId: string): Promise<PromptMess
     where: { conversationId, senderType: { in: ["CONTACT", "USER", "AI"] } },
     orderBy: { seq: "desc" },
     take: HISTORY_LIMIT,
-    select: { senderType: true, body: true, contentType: true },
+    select: { senderType: true, body: true, contentType: true, media: { select: { transcriptStatus: true, transcript: true } } },
   });
-  return rows.reverse().map((m) => ({
-    role: SENDER_ROLE[m.senderType as keyof typeof SENDER_ROLE],
-    body: m.body,
-    ...(m.contentType !== "TEXT" ? { attachment: m.contentType } : {}),
-  }));
+  return rows.reverse().map((m) => {
+    const role = SENDER_ROLE[m.senderType as keyof typeof SENDER_ROLE];
+    const spoken = transcriptOf(m);
+    if (spoken) return { role, body: spoken, transcript: true as const }; // a voice note's words (Part 3d)
+    return { role, body: m.body, ...(m.contentType !== "TEXT" ? { attachment: m.contentType } : {}) };
+  });
 }
 
-/** A voice note, image, sticker… with no caption: there is nothing the model could read. */
-const isWordless = (m: { contentType: string; body: string }) => m.contentType !== "TEXT" && m.body.trim() === "";
+type WithMedia = { contentType: string; body: string; media?: { transcriptStatus: string; transcript: string | null } | null };
+
+/** A voice note's transcript when it has words (Part 3d); null otherwise. */
+const transcriptOf = (m: WithMedia): string | null =>
+  m.contentType === "AUDIO" && m.media?.transcriptStatus === "DONE" && m.media.transcript?.trim() ? m.media.transcript : null;
+
+/** A voice note, image, sticker… with no caption and no transcript: there is nothing the model could read. */
+const isWordless = (m: WithMedia) => m.contentType !== "TEXT" && m.body.trim() === "" && !transcriptOf(m);
 
 /**
  * The fixed reply to a wordless message: "please write", or — when the agent already asked them to write
@@ -63,7 +70,13 @@ const isWordless = (m: { contentType: string; body: string }) => m.contentType !
  */
 async function wordlessReply(tx: Tx, conversationId: string, seq: number): Promise<"askToWrite" | "nonTextHandoff"> {
   const lastWithWords = await tx.message.findFirst({
-    where: { conversationId, senderType: "CONTACT", seq: { lt: seq }, OR: [{ contentType: "TEXT" }, { body: { not: "" } }] },
+    where: {
+      conversationId,
+      senderType: "CONTACT",
+      seq: { lt: seq },
+      // A transcribed voice note has words too (Part 3d).
+      OR: [{ contentType: "TEXT" }, { body: { not: "" } }, { contentType: "AUDIO", media: { transcriptStatus: "DONE", transcript: { not: "" } } }],
+    },
     orderBy: { seq: "desc" },
     select: { seq: true },
   });
@@ -98,7 +111,7 @@ export async function runAgentTurn(
 
     const trigger = await db.message.findFirst({
       where: { id: triggerMessageId, direction: "INBOUND", senderType: "CONTACT" },
-      select: { id: true, seq: true, body: true, contentType: true, conversationId: true },
+      select: { id: true, seq: true, body: true, contentType: true, conversationId: true, media: { select: { transcriptStatus: true, transcript: true } } },
     });
     if (!trigger) return null;
     conversationId = trigger.conversationId;
@@ -206,7 +219,7 @@ export async function runAgentTurn(
         });
       }
       if (result.outcome === "UNKNOWN" || result.outcome === "GUARD_BLOCKED") {
-        const question = (result.outcome === "UNKNOWN" && result.question) || cut(trigger.body, QUESTION_MAX);
+        const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);
         await tx.unansweredQuestion.create({
           data: { workspaceId, conversationId: trigger.conversationId, messageId: trigger.id, question: cut(question, QUESTION_MAX) },
         });

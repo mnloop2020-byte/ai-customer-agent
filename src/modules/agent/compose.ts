@@ -1,5 +1,5 @@
 import type { Tx } from "@/modules/crm/activity";
-import { allowedNumbers, checkReply, priceNumbers } from "@/modules/agent/guard";
+import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from "@/modules/agent/guard";
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
 import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
@@ -67,21 +67,24 @@ export async function composeReply(
   }
   const usage = { model: generated.model, inputTokens: generated.inputTokens, outputTokens: generated.outputTokens };
 
-  const allowed = allowedNumbers({
+  const typed = allowedNumbers({
     items: context.items,
     businessDescription: context.businessDescription,
     openingHours: context.openingHours,
     timeZone: context.workspace.timeZone,
     now,
-    customerTexts: sent.filter((m) => m.role === "customer").map((m) => m.body),
+    customerTexts: sent.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),
     staffTexts: sent.filter((m) => m.role === "staff").map((m) => m.body),
   });
+  // Numbers only heard in a voice note: allowed, but only asked back as a question (guard.ts).
+  const transcriptOnly = transcriptOnlyNumbers(sent.filter((m) => m.transcript).map((m) => m.body), typed);
+  const allowed = new Set([...typed, ...transcriptOnly]);
   const prices = priceNumbers({
     items: context.items,
     businessDescription: context.businessDescription,
     staffTexts: sent.filter((m) => m.role === "staff").map((m) => m.body),
   });
-  const checked = checkReply(generated.json, { allowed, prices, activeIds: new Set(context.items.map((i) => i.id)) });
+  const checked = checkReply(generated.json, { allowed, prices, activeIds: new Set(context.items.map((i) => i.id)), transcriptOnly });
 
   if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...usage, latencyMs: elapsed() };
   if (!checked.ok) {

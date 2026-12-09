@@ -7,8 +7,11 @@ import type { ChatMessage } from "@/modules/agent/model";
 // block (escaped so no catalog or customer text can close it), then the recent conversation.
 // A pure function: the same input always gives the same prompt, so it is tested without a model.
 
-/** `attachment`: what a customer sent on WhatsApp besides text (never TEXT); `body` is then its caption, maybe "". */
-export type PromptMessage = { role: "customer" | "staff" | "agent"; body: string; attachment?: MessageContentType };
+/**
+ * `attachment`: what a customer sent on WhatsApp besides text (never TEXT); `body` is then its caption, maybe "".
+ * `transcript`: a voice note the customer sent, turned into text (Part 3d); `body` is the transcript.
+ */
+export type PromptMessage = { role: "customer" | "staff" | "agent"; body: string; attachment?: MessageContentType; transcript?: true };
 
 export type PromptInput = {
   workspace: { name: string; template: WorkspaceTemplate; timeZone: string; defaultLocale: "ar" | "en" };
@@ -43,6 +46,12 @@ function rules(input: PromptInput): string {
     // Only when there is one, so the prompt of a conversation without attachments stays exactly as before.
     lines.push("- If the customer's message has an attachment you cannot see and the question depends on it, ask them to name or describe it in words.");
   }
+  if (input.history.slice(-HISTORY_LIMIT).some((m) => m.transcript)) {
+    lines.push(
+      "- A voice-note transcript may mishear words. If a place, product or name in it does not match the catalog, ask the customer to confirm instead of guessing.",
+      "- When you repeat a number that you only heard in a voice note, ask it back as a question (e.g. 'رقمك 0501234567، صح؟').",
+    );
+  }
   if (input.workspace.template === "CLINIC") {
     lines.push(
       '- This is a medical clinic. Never diagnose, suggest treatment or medicine, or comment on a medical condition or symptom. For any such question set outcome "HANDOFF" with handoffReason "MEDICAL" and say a member of the team will help.',
@@ -74,7 +83,9 @@ function dataBlock(input: PromptInput): string {
 
 /** A customer's attachment as the model sees it: a marker (it cannot see the file), then the caption if any. */
 const withAttachment = (m: PromptMessage) =>
-  m.attachment && m.attachment !== "TEXT"
+  m.transcript
+    ? `[voice note — automatic transcript, may contain errors] ${m.body}`
+    : m.attachment && m.attachment !== "TEXT"
     ? `[${m.attachment.toLowerCase()} attached — not visible to you] ${m.body}`.trimEnd()
     : m.body;
 

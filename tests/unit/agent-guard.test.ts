@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { agentReplySchema, allowedNumbers, checkReply, numbersIn, priceNumbers, pricedNumbersIn } from "@/modules/agent/guard";
+import { agentReplySchema, allowedNumbers, checkReply, numbersIn, priceNumbers, pricedNumbersIn, transcriptOnlyNumbers } from "@/modules/agent/guard";
 import { EMPTY_HOURS } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 
@@ -161,5 +161,33 @@ describe("checkReply: shape", () => {
 
   test("agentReplySchema rejects an unknown handoff reason", () => {
     expect(agentReplySchema.safeParse(reply("مرحبا", { outcome: "HANDOFF", handoffReason: "BORED" })).success).toBe(false);
+  });
+});
+
+describe("checkReply: numbers heard in a voice note (Part 3d)", () => {
+  const voiceCtx = (transcripts: string[], typed: string[] = []) => {
+    const base = allowed(typed);
+    const transcriptOnly = transcriptOnlyNumbers(transcripts, base);
+    return { allowed: new Set([...base, ...transcriptOnly]), prices: prices(), activeIds: new Set(["i1", "i2"]), transcriptOnly };
+  };
+
+  test("transcriptOnlyNumbers: numbers in transcripts not already allowed", () => {
+    expect([...transcriptOnlyNumbers(["رقمي 0501234567 والتبييض 800"], allowed())]).toEqual(["501234567"]);
+  });
+
+  test("guard: number only in a transcript, reply with '؟' → ok; without '؟'/'?' → GUARD_BLOCKED", () => {
+    const c = voiceCtx(["رقمي 0501234567"]);
+    expect(checkReply(reply("رقمك 0501234567، صح؟", { sourceIds: [] }), c).ok).toBe(true);
+    expect(checkReply(reply("Your number is 0501234567, right?", { sourceIds: [] }), c).ok).toBe(true);
+    expect(checkReply(reply("تمام، رقمك 0501234567", { sourceIds: [] }), c)).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "501234567" });
+  });
+
+  test("guard: number also in the catalog or a typed message → ok without a question mark", () => {
+    const c = voiceCtx(["التبييض بـ 800 والموعد 5"], ["أبي يوم 5"]);
+    expect(checkReply(reply("التبييض بـ 800 ريال، والموعد يوم 5"), c).ok).toBe(true);
+  });
+
+  test("guard: without transcripts nothing changes (no transcriptOnly set)", () => {
+    expect(checkReply(reply("رقمك 0501234567؟"), ctx()).ok).toBe(false);
   });
 });
