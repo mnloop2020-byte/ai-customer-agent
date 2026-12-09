@@ -3,7 +3,9 @@ import { baseMime, TRANSCRIPT_MAX } from "./types";
 
 // Voice-to-text through any OpenAI-compatible /audio/transcriptions endpoint (Groq today, OpenRouter or
 // another provider by changing STT_* in .env — spec §4.2). No language is sent: the provider detects it, so
-// a customer speaking English is not forced into Arabic. Tests inject fakeStt and never call a provider.
+// a customer speaking English is not forced into Arabic. A fixed Arabic + English `prompt` (part of the
+// OpenAI-compatible API) steers detection: without it, short Saudi-dialect notes (~3 s) came back as Latin
+// gibberish (owner's acceptance spike, 2026-12-10: 1/3 right → 3/3). Tests inject fakeStt and never call a provider.
 // Results carry a code only — never the key, the audio or the provider's message text.
 
 export type SttResult = { ok: true; text: string; seconds: number | null; model: string } | { ok: false; retryable: boolean; code: string };
@@ -11,6 +13,9 @@ export type SttResult = { ok: true; text: string; seconds: number | null; model:
 export type SttClient = { transcribe(audio: Buffer, mimeType: string): Promise<SttResult> };
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+
+/** Style/language hint only — never customer text, never added to the transcript. */
+export const STT_PROMPT_HINT = "السلام عليكم، وش أسعاركم؟ وين مكانكم؟ Hello, how much is it?";
 
 const EXTENSION: Record<string, string> = {
   "audio/ogg": "ogg",
@@ -46,6 +51,7 @@ export function openAiCompatibleStt(opts: {
       form.append("file", new Blob([new Uint8Array(audio)], { type }), `voice.${EXTENSION[type] ?? "ogg"}`);
       form.append("model", opts.model);
       form.append("response_format", "verbose_json");
+      form.append("prompt", STT_PROMPT_HINT);
 
       const controller = new AbortController();
       let timedOut = false;

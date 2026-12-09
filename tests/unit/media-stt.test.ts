@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { openAiCompatibleStt } from "@/modules/media/stt";
+import { openAiCompatibleStt, STT_PROMPT_HINT } from "@/modules/media/stt";
 import { jsonResponse, queuedFetch } from "../helpers/fetch";
 
 const KEY = "gsk_very_secret_stt_key";
@@ -27,6 +27,15 @@ describe("OpenAI-compatible STT client", () => {
     expect(file.name).toBe("voice.ogg");
     expect(file.type).toBe("audio/ogg");
     expect(Buffer.from(await file.arrayBuffer()).toString()).toBe("OggS");
+  });
+
+  test("stt: sends a fixed Arabic + English prompt hint (short dialect notes were misdetected as other languages)", async () => {
+    const { c, requests } = stt([jsonResponse({ text: "وين مكانكم؟", duration: 3.4 })]);
+    await c.transcribe(Buffer.from("OggS"), "audio/ogg");
+    const prompt = (requests[0].init.body as FormData).get("prompt");
+    expect(prompt).toBe(STT_PROMPT_HINT);
+    expect(STT_PROMPT_HINT).toMatch(/[؀-ۿ]/);
+    expect(STT_PROMPT_HINT).toMatch(/[A-Za-z]/);
   });
 
   test("stt: file name follows the type (mp3, m4a, aac, amr)", async () => {
