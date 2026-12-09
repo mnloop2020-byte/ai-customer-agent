@@ -490,7 +490,7 @@
   "agentReplies": {
     "guardBlocked": "Let me check that with the team and get back to you.",
     "failed": "We got your message. The team will reply to you shortly.",
-    "askToWrite": "Thanks for your message. I can't listen to voice notes or see images and files — could you type your question?",
+    "askToWrite": "Thanks for your message. I couldn't understand it — I can't see images or files, and sometimes I can't make out voice notes. Could you type your question?",
     "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly."
   },
   "agentSettings": {
