@@ -39,6 +39,20 @@ WhatsApp is off until all four `WHATSAPP_*` values are set. To try it with Meta'
 
 Then message the test number from your allow-listed phone: the customer appears in the inbox under a WhatsApp mark and the agent (if it is on) answers.
 
+## WhatsApp images and voice notes
+
+Staff see a customer's images and voice notes in the conversation; voice notes are turned into text and the agent answers them. Files are kept by `STORAGE_DRIVER` (today `local`: the git-ignored folder `STORAGE_LOCAL_DIR`, default `./storage`).
+
+Voice-to-text is off until all three `STT_*` values are set (then voice notes are stored and played, and the agent asks the customer to write). Any OpenAI-compatible transcription endpoint works; for development, Groq is free without a card:
+
+```
+STT_BASE_URL="https://api.groq.com/openai/v1"
+STT_API_KEY="<your Groq key>"
+STT_MODEL="whisper-large-v3-turbo"
+```
+
+Switching provider later is a `.env` change only. Restart `npm run dev` after editing `.env`. Before real customers, use a provider whose terms say audio is not kept or used for training.
+
 ## Commands
 
 | Command | What it does |

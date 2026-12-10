@@ -119,5 +119,14 @@ describe("buildPrompt", () => {
     expect(system(prompt)).toContain("If the customer's message has an attachment you cannot see and the question depends on it, ask them to name or describe it in words.");
     expect(system(buildPrompt(input()))).not.toContain("attachment"); // no attachment → no extra rule
   });
+
+  test("prompt: transcribed voice note shows the transcript marker and the two rules; no rules without transcripts", () => {
+    const prompt = buildPrompt(input({ history: [{ role: "customer", body: "عندكم شقة بالملقا؟", transcript: true }] }));
+    expect(prompt[1]).toEqual({ role: "user", content: "[voice note — automatic transcript, may contain errors] عندكم شقة بالملقا؟" });
+    expect(system(prompt)).toContain("A voice-note transcript may mishear words. If a place, product or name in it does not match the catalog, ask the customer to confirm instead of guessing.");
+    expect(system(prompt)).toContain("When you repeat a number that you only heard in a voice note, ask it back as a question");
+    expect(system(prompt)).not.toContain("attachment you cannot see");
+    expect(system(buildPrompt(input()))).not.toContain("voice-note transcript");
+  });
 });
 

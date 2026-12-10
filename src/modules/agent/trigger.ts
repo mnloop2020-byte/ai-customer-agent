@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import { runAgentTurn } from "@/modules/agent/turn";
+import { prepareConversationMedia } from "@/modules/media/prepare";
 import { considerAlert } from "@/modules/notifications/consider";
+import { scopedDb } from "@/shared/db/scoped";
 import { logger } from "@/shared/logging/logger";
 
 /**
@@ -13,11 +15,17 @@ import { logger } from "@/shared/logging/logger";
  * the caller must not fail: the turn is skipped and the message stays "awaiting reply" for staff.
  *
  * After the turn — also when it throws — the team is alerted if the message still needs a person (Part 4b).
+ *
+ * Before the turn, the conversation's new images/voice notes are downloaded, stored and transcribed (Part 3d),
+ * so the agent reads a voice note's words — also one sent just before this message. This runs even with the
+ * agent off: staff still see the files. It never throws.
  */
 export function scheduleAgentTurn(workspaceId: string, messageId: string): void {
   try {
     after(async () => {
       try {
+        const message = await scopedDb({ workspaceId }).message.findFirst({ where: { id: messageId }, select: { conversationId: true } });
+        if (message) await prepareConversationMedia(workspaceId, message.conversationId);
         await runAgentTurn({ workspaceId, triggerMessageId: messageId });
       } finally {
         await considerAlert({ workspaceId, triggerMessageId: messageId });

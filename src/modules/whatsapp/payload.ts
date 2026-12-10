@@ -17,7 +17,11 @@ export type InboundEvent = {
   contentType: MessageContentType;
   /** The text for TEXT; the caption (or "") otherwise. */
   text: string;
+  /** An image or voice note we keep (Part 3d); null for every other type, or when Meta sent no media id. */
+  media: InboundMedia | null;
 };
+
+export type InboundMedia = { kind: "IMAGE" | "AUDIO"; id: string; mimeType: string | null; sha256: string | null };
 
 export type StatusEvent = {
   kind: "status";
@@ -63,6 +67,10 @@ const messageBase = z.object({
 
 const textPart = z.object({ text: z.object({ body: z.string() }) });
 const captioned = z.object({ caption: z.string().optional() }).optional();
+/** The media fields of an image/audio item; parsed loosely so a missing id never rejects the message. */
+const mediaFields = z.object({ id: z.string().min(1).optional(), mime_type: z.string().optional(), sha256: z.string().optional() });
+const keptMediaPart = z.object({ image: mediaFields.optional(), audio: mediaFields.optional() });
+const KEPT_MEDIA = { image: "IMAGE", audio: "AUDIO" } as const;
 const mediaPart = z.object({ image: captioned, video: captioned, document: captioned });
 const systemPart = z.object({
   system: z.object({ type: z.string(), user_id: z.string().min(1).optional(), previous_user_id: z.string().min(1).optional() }),
@@ -166,7 +174,18 @@ function parseMessage(phoneNumberId: string, item: unknown, contacts: MetaContac
     profileName: contact?.profile?.name ?? null,
     contentType,
     text,
+    media: keptMedia(m.type, item),
   };
+}
+
+/** The media id of an image or voice note, or null (other types, or no id). */
+function keptMedia(type: string, item: unknown): InboundMedia | null {
+  if (!(type in KEPT_MEDIA)) return null;
+  const key = type as keyof typeof KEPT_MEDIA;
+  const part = keptMediaPart.safeParse(item);
+  const fields = part.success ? part.data[key] : undefined;
+  if (!fields?.id) return null;
+  return { kind: KEPT_MEDIA[key], id: fields.id, mimeType: fields.mime_type ?? null, sha256: fields.sha256 ?? null };
 }
 
 function parseStatus(phoneNumberId: string, item: unknown): WebhookEvent | null {

@@ -372,12 +372,21 @@ async function onWhatsApp(workspaceId: string) {
       profileName: "سارة",
       contentType,
       text,
+      media: null,
     });
     const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversationId: true } });
     clearAfter();
     return { messageId: received!.messageId, conversationId: row.conversationId };
   };
-  return { send };
+  /** A caption-less voice note whose media row already has this transcript state (as prepareMedia leaves it). */
+  const voice = async (transcriptStatus: "DONE" | "FAILED" | "OFF", transcript: string | null = null) => {
+    const m = await send("AUDIO", "");
+    await prisma.messageMedia.create({
+      data: { workspaceId, messageId: m.messageId, kind: "AUDIO", providerMediaId: `media-${m.messageId}`, status: "STORED", transcriptStatus, transcript },
+    });
+    return m;
+  };
+  return { send, voice };
 }
 
 describe("runAgentTurn on WhatsApp", () => {
@@ -494,5 +503,76 @@ describe("runAgentTurn on WhatsApp", () => {
     expect(model.calls).toHaveLength(1);
     expect(model.calls[0].at(-1)).toEqual({ role: "user", content: "[image attached — not visible to you] هل هذي متوفرة؟" });
   });
+
+describe("runAgentTurn on voice notes (Part 3d)", () => {
+  test("turn: voice note with transcript → model called, history body = transcript, ANSWERED reply stored", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.voice("DONE", "كم التبييض؟");
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
+
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model })).toBe("ANSWERED");
+    expect(model.calls).toHaveLength(1);
+    expect(model.calls[0].at(-1)).toEqual({ role: "user", content: "[voice note — automatic transcript, may contain errors] كم التبييض؟" });
+    expect((await aiMessages(m.conversationId)).map((r) => r.body)).toEqual(["التبييض بـ 800 ريال"]);
+  });
+
+  test("turn: a number only heard in the voice note must come back as a question", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const asked = await wa.voice("DONE", "رقمي 0501234567 أبي موعد");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: asked.messageId }, { model: fakeModel(() => answer("رقمك 0501234567، صح؟")) })).toBe("ANSWERED");
+
+    const b2 = await business("z");
+    const wa2 = await onWhatsApp(b2.workspaceId);
+    const stated = await wa2.voice("DONE", "رقمي 0501234567 أبي موعد");
+    expect(await runAgentTurn({ workspaceId: b2.workspaceId, triggerMessageId: stated.messageId }, { model: fakeModel(() => answer("تمام، بنتصل على 0501234567")) })).toBe("GUARD_BLOCKED");
+  });
+
+  test("turn: voice note with FAILED/OFF transcript → askToWrite (no model call); a second one → NON_TEXT handoff", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+    const first = await wa.voice("FAILED");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: first.messageId }, { model })).toBe("ASKED_TO_WRITE");
+    const second = await wa.voice("OFF");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: second.messageId }, { model })).toBe("HANDOFF");
+    expect(model.calls).toHaveLength(0);
+    expect((await conversationOf(first.conversationId)).needsHumanReason).toBe("NON_TEXT");
+  });
+
+  test("turn: an empty transcript counts as wordless", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.voice("DONE", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model: fakeModel(() => answer("x")) })).toBe("ASKED_TO_WRITE");
+  });
+
+  test("turn: transcribed voice note, then a wordless image → askToWrite (the voice note counted as words)", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
+    const askedBefore = await wa.send("AUDIO", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: askedBefore.messageId }, { model })).toBe("ASKED_TO_WRITE");
+    const spoken = await wa.voice("DONE", "كم التبييض؟");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: spoken.messageId }, { model })).toBe("ANSWERED");
+    const photo = await wa.send("IMAGE", "");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: photo.messageId }, { model })).toBe("ASKED_TO_WRITE");
+  });
+
+  test("turn: UNKNOWN on a voice note → unanswered question text = transcript when the model gives none", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await wa.voice("DONE", "عندكم فلل للإيجار بالملقا؟");
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: m.messageId }, { model: fakeModel(() => answer("خلني أتأكد لك", [])) });
+    expect(await prisma.unansweredQuestion.count()).toBe(0);
+
+    const b2 = await business("q");
+    const wa2 = await onWhatsApp(b2.workspaceId);
+    const n = await wa2.voice("DONE", "عندكم فلل للإيجار بالملقا؟");
+    await runAgentTurn({ workspaceId: b2.workspaceId, triggerMessageId: n.messageId }, { model: fakeModel(() => ({ outcome: "UNKNOWN", reply: "خلني أتأكد لك", sourceIds: [], question: null, handoffReason: null })) });
+    expect((await prisma.unansweredQuestion.findFirstOrThrow({ where: { workspaceId: b2.workspaceId } })).question).toBe("عندكم فلل للإيجار بالملقا؟");
+  });
+});
 });
 

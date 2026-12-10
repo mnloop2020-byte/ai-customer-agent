@@ -11,7 +11,7 @@ describe("expectNoPii", () => {
     },
   );
 
-  test.each(["cmw6070012tg", "2026-12-01T07:00:00.000Z", "displayName,phone", "QUALIFIED"])("allows %s", (value) => {
+  test.each(["cmw6070012tg", "2026-12-01T07:00:00.000Z", "displayName,phone", "QUALIFIED", "62e79fac-3967-4631-a8c2-1d2e3f4a5b6c", "12345678-1234-4123-8123-123456789012"])("allows %s", (value) => {
     expect(() => expectNoPii(entry(value))).not.toThrow();
   });
 });

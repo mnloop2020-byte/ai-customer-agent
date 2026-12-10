@@ -6,9 +6,9 @@ import { prisma } from "@/shared/db/client";
 import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
-import { clearAfter, pendingAfter } from "../helpers/after-queue";
+import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
 import { expectNoPii } from "../helpers/crm";
-import { messageItem, sign, signed, signedText, TEST_APP_SECRET, text, wamid, webhookBody, type Sender } from "../helpers/whatsapp";
+import { audio, image, messageItem, sign, signed, signedText, TEST_APP_SECRET, text, wamid, webhookBody, type Sender } from "../helpers/whatsapp";
 
 const deps = { appSecret: TEST_APP_SECRET };
 const ahmad: Sender = { phone: "966501234567", bsuid: "SA.ahmad0001", name: "أحمد" };
@@ -272,5 +272,57 @@ describe("receiving WhatsApp messages", () => {
 
     expect(logs.length).toBeGreaterThan(0);
     expectNoPii(logs.map((args) => ({ data: args })), ["SA.ahmad0001", "أحمد", "نص سري", "wamid."]);
+  });
+
+  describe("media (Part 3d)", () => {
+    const mediaOf = (workspaceId: string) =>
+      prisma.messageMedia.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" }, include: { message: { select: { contentType: true } } } });
+
+    test("receive image → one message_media row PENDING, transcriptStatus NONE; audio → transcriptStatus PENDING", async () => {
+      const a = await workspaceWithNumber("a", "1001");
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, image("media-img-1", "هل هذه متاحة؟"))] })));
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-ogg-1"))] })));
+
+      const rows = await mediaOf(a.workspaceId);
+      expect(rows.map((r) => [r.kind, r.message.contentType, r.providerMediaId, r.mimeType, r.sha256, r.status, r.transcriptStatus, r.attempts])).toEqual([
+        ["IMAGE", "IMAGE", "media-img-1", "image/jpeg", "sha-img", "PENDING", "NONE", 0],
+        ["AUDIO", "AUDIO", "media-ogg-1", "audio/ogg; codecs=opus", "sha-ogg", "PENDING", "PENDING", 0],
+      ]);
+      expect(pendingAfter()).toBe(2);
+    });
+
+    test("same wamid twice → one message, one media row", async () => {
+      const a = await workspaceWithNumber("a", "1001");
+      const payload = webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-ogg-2"), { id: "wamid.same-voice" })] });
+      await Promise.all([post(...signed(payload)), post(...signed(payload))]);
+      await post(...signed(payload));
+      expect(await prisma.message.count({ where: { workspaceId: a.workspaceId } })).toBe(1);
+      expect(await prisma.messageMedia.count({ where: { workspaceId: a.workspaceId } })).toBe(1);
+    });
+
+    test("video and audio without an id → message stored, no media row", async () => {
+      const a = await workspaceWithNumber("a", "1001");
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, { type: "video", video: { id: "v1", mime_type: "video/mp4" } })] })));
+      expect(await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, { type: "audio", audio: { voice: true } })] })))).toEqual({ status: 200 });
+      expect(await prisma.message.count({ where: { workspaceId: a.workspaceId } })).toBe(2);
+      expect(await prisma.messageMedia.count({ where: { workspaceId: a.workspaceId } })).toBe(0);
+    });
+
+    test("the scheduled turn prepares the media first (here WhatsApp downloads are not configured → retry later)", async () => {
+      const a = await workspaceWithNumber("a", "1001");
+      await prisma.agentSettings.upsert({ where: { workspaceId: a.workspaceId }, create: { workspaceId: a.workspaceId, enabled: true }, update: { enabled: true } });
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-ogg-3"))] })));
+      await flushAfter();
+      const row = await prisma.messageMedia.findFirstOrThrow({ where: { workspaceId: a.workspaceId } });
+      expect(row).toMatchObject({ status: "PENDING", attempts: 1, failureCode: "not_configured" });
+      expect(row.nextAttemptAt).not.toBeNull();
+    });
+
+    test("logs of a media webhook contain no media id or caption", async () => {
+      await workspaceWithNumber("a", "1001");
+      await post(...signed(webhookBody("1001", { senders: [ahmad], messages: [messageItem(ahmad, image("media-secret-id", "تعليق سري"))] })));
+      await post(...signed(webhookBody("9999", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-secret-id"))] })));
+      expectNoPii(logs.map((args) => ({ data: args })), ["media-secret-id", "تعليق سري", "sha-img"]);
+    });
   });
 });

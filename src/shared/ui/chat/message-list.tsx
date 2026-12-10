@@ -4,15 +4,16 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Fragment, useEffect, useRef } from "react";
 import type { ConversationChannel } from "@/generated/prisma/enums";
 import { DeliveryTicks } from "@/shared/ui/chat/delivery-ticks";
-import type { ChatMessage } from "@/shared/ui/chat/polling";
+import type { ChatMessage, MediaView } from "@/shared/ui/chat/polling";
 import { cn } from "@/shared/ui/cn";
 
 /**
  * A conversation as bubbles. Bodies are plain text inside <bdi> (never HTML; mixed Arabic/English keeps its
  * own direction). The viewer's own messages sit on the end side. Each bubble shows its sender and time.
  * Scrolls its scrollable parent (not the page) to the newest message when one arrives.
- * WhatsApp (staff): our messages carry delivery ticks; a voice note, image… shows its kind and caption (the
- * file itself is not stored yet); `onRetryFailed` adds "retry" to a staff message that was not sent.
+ * WhatsApp (staff): our messages carry delivery ticks; a voice note, image… shows its kind and caption; a
+ * stored image shows as a thumbnail (opens full size) and a voice note as a player with its automatic
+ * transcript (Part 3d); `onRetryFailed` adds "retry" to a staff message that was not sent.
  */
 export function MessageList({
   messages,
@@ -86,6 +87,7 @@ export function MessageList({
               )}
             >
               {m.contentType !== "TEXT" && <span className="block font-medium">{t(`contentType.${m.contentType}`)}</span>}
+              {m.media && <MediaBody id={m.id} kind={m.contentType} media={m.media} />}
               {(m.contentType === "TEXT" || m.body) && <bdi>{m.body}</bdi>}
             </div>
             <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
@@ -125,5 +127,35 @@ export function MessageList({
         );
       })}
     </ol>
+  );
+}
+
+/** A customer's image or voice note (staff): the file from /api/media, its transcript, or why it is missing. */
+function MediaBody({ id, kind, media }: { id: string; kind: ChatMessage["contentType"]; media: MediaView }) {
+  const t = useTranslations("chat.media");
+  const src = `/api/media/${encodeURIComponent(id)}`;
+  const note = (text: string) => <span className="block text-xs opacity-75">{text}</span>;
+
+  if (media.status === "PENDING") return note(t("downloading"));
+  if (media.status !== "STORED") return note(t("failed"));
+  if (kind === "IMAGE") {
+    return (
+      <a href={src} target="_blank" rel="noopener noreferrer" className="my-1 block" aria-label={t("openImage")}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a private, authenticated file; next/image would proxy it */}
+        <img src={src} alt="" loading="lazy" className="max-h-60 max-w-60 rounded-lg object-cover" />
+      </a>
+    );
+  }
+  return (
+    <span className="my-1 flex flex-col gap-1">
+      <audio controls preload="none" src={src} className="h-9 max-w-64" />
+      {media.transcriptStatus === "PENDING" && note(t("transcribing"))}
+      {media.transcriptStatus === "DONE" && media.transcript && (
+        <>
+          <bdi>{media.transcript}</bdi>
+          {note(`✎ ${t("autoTranscript")}`)}
+        </>
+      )}
+    </span>
   );
 }

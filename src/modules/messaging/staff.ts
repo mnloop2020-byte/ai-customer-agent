@@ -5,6 +5,7 @@ import { recordAuditInTx } from "@/modules/audit/record";
 import { requireId } from "@/modules/crm/ids";
 import { clientMessageId as clientMessageIdSchema, messageBody } from "@/modules/messaging/body";
 import { appendMessageInTx, messagesAfter, type MessageView } from "@/modules/messaging/conversations";
+import { mediaViewsOf, recentMediaUpdates, type MediaView } from "@/modules/media/views";
 import { markWatched } from "@/modules/notifications/watch";
 import { scheduleDrain } from "@/modules/whatsapp/outbox";
 import { isWindowOpen, windowOpenUntil } from "@/modules/whatsapp/window";
@@ -22,8 +23,11 @@ const STATUS_TAKE = 50;
 /** A shown message's current delivery status (WhatsApp ticks, failures). */
 export type MessageStatusView = { id: string; status: MessageStatus; failureCode: string | null };
 
-/** A message as staff see it: AI messages also carry the titles of the catalog items they used. */
-export type StaffMessageView = MessageView & { sources?: string[] };
+/**
+ * A message as staff see it: AI messages also carry the titles of the catalog items they used; a customer's
+ * WhatsApp image/voice note carries its file state and transcript (Part 3d — staff only, never the visitor).
+ */
+export type StaffMessageView = MessageView & { sources?: string[]; media?: MediaView };
 
 /** The conversation's agent flags, for the staff screen's banner and "resume" button. */
 export type AgentState = { needsHuman: boolean; needsHumanReason: NeedsHumanReason | null; agentPaused: boolean };
@@ -54,6 +58,14 @@ const agentStateOf = (c: AgentState): AgentState => ({
   needsHumanReason: c.needsHumanReason,
   agentPaused: c.agentPaused,
 });
+
+/** Adds `media` to messages that have an image/voice note. */
+async function withMedia(db: ScopedTx, messages: StaffMessageView[]): Promise<StaffMessageView[]> {
+  const ids = messages.filter((m) => m.contentType === "IMAGE" || m.contentType === "AUDIO").map((m) => m.id);
+  const views = await mediaViewsOf(db, ids);
+  if (views.size === 0) return messages;
+  return messages.map((m) => (views.has(m.id) ? { ...m, media: views.get(m.id) } : m));
+}
 
 /** Adds `sources` to AI messages: the titles of the run's catalog items (archived ones included). */
 async function withSources(db: ScopedTx, messages: StaffMessageView[]): Promise<StaffMessageView[]> {
@@ -142,7 +154,7 @@ export async function getContactConversation(
   return {
     conversationId: conversation.id,
     channel: conversation.channel,
-    messages: await withSources(db, await withStaffNames(db, ctx.userId, contactId, page.messages)),
+    messages: await withMedia(db, await withSources(db, await withStaffNames(db, ctx.userId, contactId, page.messages))),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
     windowOpenUntil: windowOf(conversation),
@@ -181,7 +193,7 @@ export async function getConversationForStaff(
     conversationId: conversation.id,
     contactId: conversation.contactId,
     channel: conversation.channel,
-    messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
+    messages: await withMedia(db, await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages))),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
     windowOpenUntil: windowOf(conversation),
@@ -204,6 +216,7 @@ export async function staffMessagesAfter(
   lastSeq: number;
   agent: AgentState;
   statuses: MessageStatusView[];
+  media: Array<{ id: string; media: MediaView }>;
   windowOpenUntil: string | null;
 }> {
   requireId(conversationId);
@@ -211,7 +224,7 @@ export async function staffMessagesAfter(
   const db = scopedDb(ctx);
   const conversation = await requireConversation(db, conversationId);
   if (opts?.attended) await markWatched(ctx.workspaceId, conversationId);
-  const [page, statuses] = await Promise.all([
+  const [page, statuses, media] = await Promise.all([
     messagesAfter(db, conversationId, after),
     db.message.findMany({
       where: { conversationId, direction: "OUTBOUND" },
@@ -219,12 +232,14 @@ export async function staffMessagesAfter(
       take: STATUS_TAKE,
       select: { id: true, status: true, failureCode: true },
     }),
+    recentMediaUpdates(db, conversationId), // a file or transcript arrives after the message was shown
   ]);
   return {
-    messages: await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages)),
+    messages: await withMedia(db, await withSources(db, await withStaffNames(db, ctx.userId, conversation.contactId, page.messages))),
     lastSeq: page.lastSeq,
     agent: agentStateOf(conversation),
     statuses,
+    media,
     windowOpenUntil: windowOf(conversation),
   };
 }
