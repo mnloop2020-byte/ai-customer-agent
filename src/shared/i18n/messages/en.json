@@ -492,7 +492,57 @@
     "guardBlocked": "Let me check that with the team and get back to you.",
     "failed": "We got your message. The team will reply to you shortly.",
     "askToWrite": "Thanks for your message. I couldn't understand it — I can't see images or files, and sometimes I can't make out voice notes. Could you type your question?",
-    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly."
+    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly.",
+    "closed": {
+      "handoff": "We've received your request and passed it to the team. We're closed now; someone from the team will reply {when}.",
+      "medical": "We've recorded your request; someone from the team will reply {when}.",
+      "complaint": "We're sorry about what happened, and we've passed your feedback to the team. Someone from the team will reply {when}.",
+      "unknown": "I've passed your question to the team; they'll reply {when}. If you have another question, go ahead.",
+      "unknownAgain": "I've passed this question to the team too.",
+      "ack": "We got your message; the team will reply {when}.",
+      "expiredHandoff": "We're closed now. Please message us {when} and the team will help you.",
+      "expiredUnknown": "I don't have an answer to this question right now. Please message us {when} and we'll help you.",
+      "expiredUnknownAgain": "I don't have an answer to this question right now.",
+      "expiredAck": "We got your message. We're closed now; please message us {when} and the team will help you.",
+      "complaintApology": "We're sorry about what happened.",
+      "holiday": "We're closed for {name} from {start} to {end}.",
+      "emergency": "If this is an emergency, go to the nearest emergency room right away.",
+      "whenFallback": "when we're back",
+      "when": {
+        "today": "today at {time}",
+        "tomorrow": "tomorrow at {time}",
+        "weekday": "on {weekday} at {time}",
+        "date": "on {month} {day} at {time}"
+      },
+      "dayMonth": "{month} {day}",
+      "time": "{hm} {period}",
+      "am": "AM",
+      "pm": "PM",
+      "weekdays": [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday"
+      ],
+      "months": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+      ]
+    },
+    "closedPreview": "Outside opening hours now: this is what the customer would receive."
   },
   "agentSettings": {
     "title": "AI agent",
