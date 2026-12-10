@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ConversationChannel, MessageStatus, NeedsHumanReason } from "@/generated/prisma/client";
-import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { isClosedForCustomer, nextOpening } from "@/modules/agent/hours";
+import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { recordAuditInTx } from "@/modules/audit/record";
 import { requireId } from "@/modules/crm/ids";
 import { clientMessageId as clientMessageIdSchema, messageBody } from "@/modules/messaging/body";
@@ -248,13 +249,17 @@ export async function staffMessagesAfter(
  * A staff reply. On WhatsApp it is stored PENDING and sent by the outbox after the commit; outside the
  * customer's 24-hour window → WINDOW_CLOSED and nothing is stored. A person has now answered, so the "needs human" flag clears; when the workspace's agent is on, it also
  * goes quiet in this conversation until staff resume it (spec §5.7). Same transaction as the message.
+ * Out of hours (Part 4c) the reply counts as this night's notice, so no automatic "the team replies at…"
+ * interrupts a conversation staff are handling.
  */
 export async function sendStaffMessage(
   headers: Headers,
   conversationId: string,
   input: { clientMessageId: string; body: string },
+  deps: { now?: () => Date } = {},
 ): Promise<MessageView> {
   requireId(conversationId);
+  const now = (deps.now ?? (() => new Date()))();
   const body = parse(messageBody, input.body);
   const clientMessageId = parse(clientMessageIdSchema, input.clientMessageId);
   const ctx = await requireWorkspaceContext(headers);
@@ -262,7 +267,7 @@ export async function sendStaffMessage(
 
   const conversation = await requireConversation(db, conversationId);
   const whatsapp = conversation.channel === "WHATSAPP";
-  if (whatsapp && !isWindowOpen(conversation.lastInboundAt, new Date())) throw new AppError("WINDOW_CLOSED");
+  if (whatsapp && !isWindowOpen(conversation.lastInboundAt, now)) throw new AppError("WINDOW_CLOSED");
 
   const message = await db.$transaction(async (tx) => {
     const appended = await appendMessageInTx(tx, conversationId, {
@@ -273,10 +278,20 @@ export async function sendStaffMessage(
       clientMessageId,
       status: whatsapp ? "PENDING" : "SENT",
     });
-    const { enabled } = await loadAgentSettingsInTx(tx);
+    const [{ enabled }, schedule] = await Promise.all([loadAgentSettingsInTx(tx), loadScheduleInTx(tx, ctx.workspaceId, now)]);
+    const closedNoticeUntil = isClosedForCustomer(schedule, now)
+      ? (nextOpening(schedule, now) ?? new Date(now.getTime() + 24 * 3600_000))
+      : undefined;
     await tx.conversation.updateMany({
       where: { id: conversationId },
-      data: { needsHuman: false, needsHumanReason: null, alertPendingSince: null, ...(enabled ? { agentPaused: true } : {}) },
+      data: {
+        needsHuman: false,
+        needsHumanReason: null,
+        needsHumanWhileClosed: false,
+        alertPendingSince: null,
+        ...(enabled ? { agentPaused: true } : {}),
+        ...(closedNoticeUntil ? { closedNoticeUntil } : {}),
+      },
     });
     return appended;
   });
@@ -296,7 +311,7 @@ export async function resumeAgent(headers: Headers, conversationId: string): Pro
     await requireConversation(tx, conversationId);
     await tx.conversation.updateMany({
       where: { id: conversationId },
-      data: { agentPaused: false, needsHuman: false, needsHumanReason: null, alertPendingSince: null },
+      data: { agentPaused: false, needsHuman: false, needsHumanReason: null, needsHumanWhileClosed: false, alertPendingSince: null },
     });
     await recordAuditInTx(tx, {
       workspaceId: ctx.workspaceId,

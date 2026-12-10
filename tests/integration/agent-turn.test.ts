@@ -6,7 +6,8 @@ import { EMPTY_HOURS, type Schedule } from "@/modules/agent/hours";
 import { fixedReply } from "@/modules/agent/replies";
 import { saveAgentProfile, setAgentEnabled } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
-import { sendStaffMessage } from "@/modules/messaging/staff";
+import { resumeAgent, sendStaffMessage } from "@/modules/messaging/staff";
+import { markWatched } from "@/modules/notifications/watch";
 import { postVisitorMessage, resolvePublicChat, startVisitorChat, type PublicChatScope } from "@/modules/messaging/visitor";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { createWorkspace } from "@/modules/workspaces/create-workspace";
@@ -792,5 +793,123 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     await turn(b.workspaceId, voice.messageId, at("2026-12-16T10:01"), fakeModel(() => answer("x")));
     // A wordless message has no words: the workspace default language.
     expect((await aiMessages(voice.conversationId)).at(-1)?.body).toBe(fixedReply("ar", "askToWrite"));
+  });
+
+  // ----- the closed acknowledgement (Task 7) -----
+
+  const staffReply = (b: { staff: Headers }, conversationId: string, when: Date) =>
+    sendStaffMessage(b.staff, conversationId, { clientMessageId: randomUUID(), body: "أهلاً، معك أحمد" }, { now: () => when });
+
+  test("paused (staff replied at noon): one closedAck at night, still awaiting a reply, alert sent; a second message gets nothing", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "مرحبا");
+    await staffReply(b, v.conversationId, at("2026-12-16T12:00"));
+    const night = await post(b.scope, v.token, "متى تفتحون بكرة؟");
+    const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
+
+    expect(await turn(b.workspaceId, night.id, WED_NIGHT, model)).toBe("CLOSED_ACK");
+    expect(model.calls).toHaveLength(0);
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("ack")]);
+    expect(await runOf(night.id)).toMatchObject({ outcome: "CLOSED_ACK", replyMessageId: (await aiMessages(v.conversationId))[0].id });
+    let c = await conversationOf(v.conversationId);
+    expect([c.awaitingReply, c.agentPaused, c.needsHuman, c.closedNoticeUntil]).toEqual([true, true, false, THU_09]);
+    expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: night.id })).toBe("sent");
+
+    const again = await post(b.scope, v.token, "؟");
+    expect(await turn(b.workspaceId, again.id, at("2026-12-16T23:10"), model)).toBe("SKIPPED");
+    expect(await runOf(again.id)).toMatchObject({ skipReason: "paused" });
+    expect(await aiMessages(v.conversationId)).toHaveLength(1);
+    c = await conversationOf(v.conversationId);
+    expect(c.awaitingReply).toBe(true);
+  });
+
+  test("a daytime handoff still pending: the night message gets closedAck; the agent stays paused", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "ابغى موظف");
+    await turn(b.workspaceId, v.messageId, at("2026-12-16T10:00"), fakeModel(() => handoff("بيكلمك أحد", "CUSTOMER_REQUEST")));
+    const night = await post(b.scope, v.token, "ما أحد رد علي");
+    expect(await turn(b.workspaceId, night.id, WED_NIGHT, fakeModel(() => answer("x")))).toBe("CLOSED_ACK");
+    const c = await conversationOf(v.conversationId);
+    expect([c.agentPaused, c.needsHuman, c.needsHumanReason, c.needsHumanWhileClosed, c.awaitingReply]).toEqual([true, true, "CUSTOMER_REQUEST", false, true]);
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual(["بيكلمك أحد", closed("ack")]);
+  });
+
+  test("daily limit reached at night → closedAck with no model call", async () => {
+    const b = await withHours();
+    await redis.set(`rl:agent:daily:${b.workspaceId}`, "500", "EX", 3600);
+    const v = await visitor(b.scope);
+    const model = fakeModel(() => answer("x"));
+    expect(await turn(b.workspaceId, v.messageId, WED_NIGHT, model)).toBe("CLOSED_ACK");
+    expect(model.calls).toHaveLength(0);
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("ack")]);
+  });
+
+  test("staff talking at 23:00: the customer's 23:05 message gets no closedAck", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "مرحبا");
+    await staffReply(b, v.conversationId, WED_NIGHT);
+    expect((await conversationOf(v.conversationId)).closedNoticeUntil).toEqual(THU_09);
+    const reply = await post(b.scope, v.token, "تمام، شكراً");
+    expect(await turn(b.workspaceId, reply.id, at("2026-12-16T23:05"), fakeModel(() => answer("x")))).toBe("SKIPPED");
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+  });
+
+  test("someone is watching the conversation → no closedAck", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "مرحبا");
+    await staffReply(b, v.conversationId, at("2026-12-16T12:00"));
+    const night = await post(b.scope, v.token, "موجودين؟");
+    await markWatched(b.workspaceId, v.conversationId);
+    expect(await turn(b.workspaceId, night.id, WED_NIGHT, fakeModel(() => answer("x")))).toBe("SKIPPED");
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+  });
+
+  test("agent off, or the WhatsApp window already closed → nothing is sent", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "مرحبا");
+    await staffReply(b, v.conversationId, at("2026-12-16T12:00"));
+    const night = await post(b.scope, v.token, "موجودين؟");
+    await setAgentEnabled(b.owner, false);
+    expect(await turn(b.workspaceId, night.id, WED_NIGHT, fakeModel(() => answer("x")))).toBeNull();
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+
+    await setAgentEnabled(b.owner, true);
+    const wa = await onWhatsApp(b.workspaceId);
+    const m = await waAt(wa, "TEXT", "مرحبا", WED_NIGHT);
+    await prisma.conversation.update({
+      where: { id: m.conversationId },
+      data: { agentPaused: true, lastInboundAt: new Date(WED_NIGHT.getTime() - 25 * 3600_000) },
+    });
+    expect(await turn(b.workspaceId, m.messageId, WED_NIGHT, fakeModel(() => answer("x")))).toBe("SKIPPED");
+    expect(await aiMessages(m.conversationId)).toHaveLength(0);
+  });
+
+  test("WhatsApp closedAck is stored PENDING; expiring window → the 'expired' acknowledgement", async () => {
+    const b = await withHours();
+    const wa = await onWhatsApp(b.workspaceId);
+    const THU_NIGHT = at("2026-12-17T22:00");
+    const m = await waAt(wa, "TEXT", "مرحبا", THU_NIGHT);
+    await prisma.conversation.update({ where: { id: m.conversationId }, data: { agentPaused: true } });
+    expect(await turn(b.workspaceId, m.messageId, THU_NIGHT, fakeModel(() => answer("x")))).toBe("CLOSED_ACK");
+    const [ack] = await aiMessages(m.conversationId);
+    expect(ack).toMatchObject({
+      status: "PENDING",
+      body: "وصلت رسالتك. دوامنا انتهى الحين، فضلاً راسلنا يوم الأحد الساعة 9:00 صباحاً ويخدمك الفريق.",
+    });
+  });
+
+  test("a staff reply and resuming the agent clear «arrived after hours»", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "ابغى موظف");
+    await turn(b.workspaceId, v.messageId, WED_NIGHT, fakeModel(() => handoff("x", "CUSTOMER_REQUEST")));
+    expect((await conversationOf(v.conversationId)).needsHumanWhileClosed).toBe(true);
+    await staffReply(b, v.conversationId, at("2026-12-17T09:30"));
+    expect((await conversationOf(v.conversationId)).needsHumanWhileClosed).toBe(false);
+    expect((await conversationOf(v.conversationId)).closedNoticeUntil).toEqual(THU_09); // open: not moved
+
+    const w = await visitor(b.scope, "ابغى موظف");
+    await turn(b.workspaceId, w.messageId, WED_NIGHT, fakeModel(() => handoff("x", "CUSTOMER_REQUEST")));
+    await resumeAgent(b.owner, w.conversationId);
+    expect((await conversationOf(w.conversationId)).needsHumanWhileClosed).toBe(false);
   });
 });

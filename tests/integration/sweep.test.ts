@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { POST } from "@/app/api/internal/sweep/route";
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
-import { setAgentEnabled } from "@/modules/agent/settings";
+import { EMPTY_HOURS } from "@/modules/agent/hours";
+import { saveAgentProfile, setAgentEnabled } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
 import { sendStaffMessage } from "@/modules/messaging/staff";
 import { resolvePublicChat, startVisitorChat, type PublicChatScope } from "@/modules/messaging/visitor";
@@ -210,6 +211,43 @@ describe("runSweep: lost agent turns", () => {
     expect(getMemoryOutbox()).toHaveLength(1);
     expect(await runSweep({ model, client: null, now: later(121 * MIN) })).toMatchObject({ alerted: 0 });
     expect(getMemoryOutbox()).toHaveLength(1);
+  });
+});
+
+describe("runSweep: lost turns out of hours (Part 4c)", () => {
+  // Riyadh. 2026-12-16 is a Wednesday; open sun–thu 09:00–19:00.
+  const DAY = { open: "09:00", close: "19:00" };
+  const WEEK = { ...EMPTY_HOURS, sun: [DAY], mon: [DAY], tue: [DAY], wed: [DAY], thu: [DAY] };
+
+  /** A lost turn on a paused conversation whose message is 3 minutes old at `now`. */
+  async function lostPaused(prefix: string, now: Date) {
+    const b = await business(prefix);
+    await saveAgentProfile(b.owner, { businessDescription: "", openingHours: WEEK, alwaysOpen: false });
+    const m = await webMessage(b.scope);
+    await prisma.conversation.update({
+      where: { id: m.conversationId },
+      data: { agentPaused: true, lastMessageAt: new Date(now.getTime() - 3 * MIN) },
+    });
+    return { ...b, ...m };
+  }
+
+  test("at night: the paused conversation's lost turn sends one closedAck; the next sweep sends nothing", async () => {
+    const night = new Date("2026-12-16T23:00:00+03:00");
+    const p = await lostPaused("a", night);
+    const model = replyModel();
+    expect(await runSweep({ model, client: null, now: () => night })).toMatchObject({ recovered: 1 });
+    expect(model.calls).toHaveLength(0);
+    expect(await prisma.agentRun.findUnique({ where: { triggerMessageId: p.messageId } })).toMatchObject({ outcome: "CLOSED_ACK" });
+    expect(await prisma.message.count({ where: { conversationId: p.conversationId, senderType: "AI" } })).toBe(1);
+    expect(await runSweep({ model, client: null, now: () => new Date(night.getTime() + MIN) })).toMatchObject({ recovered: 0 });
+    expect(await prisma.message.count({ where: { conversationId: p.conversationId, senderType: "AI" } })).toBe(1);
+  });
+
+  test("during opening hours: a paused conversation is left alone as before (no run)", async () => {
+    const day = new Date("2026-12-16T10:00:00+03:00");
+    await lostPaused("a", day);
+    expect(await runSweep({ model: replyModel(), client: null, now: () => day })).toMatchObject({ recovered: 0 });
+    expect(await prisma.agentRun.count()).toBe(0);
   });
 });
 

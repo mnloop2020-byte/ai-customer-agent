@@ -9,9 +9,11 @@ import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
 import { closedCopy, fixedReply } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
+import { isWatched } from "@/modules/notifications/watch";
 import { scheduleDrain } from "@/modules/whatsapp/outbox";
 import { isWindowOpen, windowOpenUntil } from "@/modules/whatsapp/window";
 import { scopedDb } from "@/shared/db/scoped";
+import { isLocale } from "@/shared/i18n/config";
 import { logger } from "@/shared/logging/logger";
 
 // One agent turn: the agent's answer to one customer message (spec §5.2). Runs after the visitor's request
@@ -30,6 +32,10 @@ import { logger } from "@/shared/logging/logger";
 // medical, complaint, second wordless message) pauses the agent as always; UNKNOWN, GUARD_BLOCKED and FAILED
 // flag the conversation but do not pause it, so the agent keeps answering what it knows until opening time.
 // Fixed texts follow the language of the customer's message.
+//
+// When the agent will not answer at night (paused conversation, daily limit), the customer still gets one
+// code-written acknowledgement per closed stretch with the next opening ("closedAck", no model call), unless
+// someone is watching the conversation or staff already wrote tonight (closedNoticeUntil).
 
 type Skip = "paused" | "not_configured" | "superseded" | "daily_limit" | "staff_replied" | "disabled" | "window_closed";
 
@@ -141,10 +147,62 @@ export async function runAgentTurn(
     }
 
     const started = Date.now();
+    let whatsapp = false;
     const skip = async (reason: Skip) => {
       const outcome = await finish(db, "SKIPPED", { skipReason: reason, latencyMs: Date.now() - started });
       logger.info({ workspaceId, conversationId, runId, outcome, skipReason: reason }, "agent turn");
       return outcome;
+    };
+
+    /**
+     * The night's acknowledgement instead of a silent skip (spec §5.4). Null when it must not be sent: someone
+     * is watching, a newer customer or staff message exists, the agent was turned off, the business is open
+     * again, or this closed stretch already had its notice.
+     */
+    const closedAck = async (): Promise<AgentOutcome | null> => {
+      if (await isWatched(workspaceId, trigger.conversationId)) return null;
+      const sent = await db.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<Array<{ closedNoticeUntil: Date | null; lastInboundAt: Date | null }>>`
+          SELECT "closedNoticeUntil", "lastInboundAt" FROM "conversation"
+          WHERE "id" = ${trigger.conversationId} AND "workspaceId" = ${workspaceId}
+          FOR UPDATE`;
+        if (!locked) return null;
+        const later = await tx.message.count({
+          where: { conversationId: trigger.conversationId, seq: { gt: trigger.seq }, OR: [{ direction: "INBOUND" }, { senderType: "USER" }] },
+        });
+        if (later > 0 || !(await loadAgentSettingsInTx(tx)).enabled) return null;
+        const schedule = await loadScheduleInTx(tx, workspaceId, now);
+        if (!isClosedForCustomer(schedule, now)) return null;
+        const org = await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { template: true, defaultLocale: true } });
+        const notice = closedText({
+          kind: "ack",
+          schedule,
+          now,
+          locale: customerLocale(transcriptOf(trigger) ?? trigger.body, isLocale(org.defaultLocale) ? org.defaultLocale : "ar"),
+          clinic: org.template === "CLINIC",
+          windowEndsAt: whatsapp ? windowOpenUntil(locked.lastInboundAt) : null,
+          noticeActive: locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now,
+        });
+        if (!notice) return null;
+        const message = await appendMessageInTx(tx, trigger.conversationId, {
+          direction: "OUTBOUND",
+          senderType: "AI",
+          body: notice.text,
+          status: whatsapp ? "PENDING" : "SENT",
+        });
+        // Appending marked the conversation answered, but the customer still waits for a person: keep it in
+        // "needs you" and let considerAlert alert (plan Review Focus 1).
+        await tx.conversation.updateMany({
+          where: { id: trigger.conversationId },
+          data: { closedNoticeUntil: notice.noticeUntil, awaitingReply: true },
+        });
+        await finish(tx, "CLOSED_ACK", { replyMessageId: message.id, latencyMs: Date.now() - started });
+        return message.id;
+      });
+      if (!sent) return null;
+      logger.info({ workspaceId, conversationId, runId, outcome: "CLOSED_ACK" }, "agent turn");
+      if (whatsapp) scheduleDrain(workspaceId, trigger.conversationId);
+      return "CLOSED_ACK";
     };
 
     const conversation = await db.conversation.findFirstOrThrow({
@@ -154,20 +212,25 @@ export async function runAgentTurn(
     // A flagged conversation is staff's once the business is open; at night the agent keeps answering it
     // unless it was paused (a handoff). Re-checked under the lock below.
     const closedNow = isClosedForCustomer(await loadScheduleInTx(db, workspaceId, now), now);
-    if (conversation.agentPaused || (conversation.needsHuman && !closedNow)) return await skip("paused");
-    const whatsapp = conversation.channel === "WHATSAPP";
+    whatsapp = conversation.channel === "WHATSAPP";
     // A reply could not be delivered (e.g. Meta sent the message a day late): no model call; the alert
     // that follows every turn tells the team, since the message still awaits a reply.
-    if (whatsapp && !isWindowOpen(conversation.lastInboundAt, now)) return await skip("window_closed");
-    const wordless = isWordless(trigger);
+    const windowOpen = !whatsapp || isWindowOpen(conversation.lastInboundAt, now);
     const model = deps.model === undefined ? defaultModelClient() : deps.model;
+    /** At night, a skip for "paused" or "daily_limit" may become the acknowledgement (never when not configured). */
+    const ackOrSkip = async (reason: "paused" | "daily_limit") =>
+      (closedNow && model && windowOpen ? await closedAck() : null) ?? (await skip(reason));
+
+    if (conversation.agentPaused || (conversation.needsHuman && !closedNow)) return await ackOrSkip("paused");
+    if (!windowOpen) return await skip("window_closed");
+    const wordless = isWordless(trigger);
     if (!model) return await skip("not_configured");
     const newer = await db.message.count({
       where: { conversationId: trigger.conversationId, direction: "INBOUND", seq: { gt: trigger.seq } },
     });
     if (newer > 0) return await skip("superseded"); // the newer message's run answers everything
     // A fixed reply costs no model call, so it does not use up the daily quota.
-    if (!wordless && !(await consumeDailyRun(workspaceId))) return await skip("daily_limit");
+    if (!wordless && !(await consumeDailyRun(workspaceId))) return await ackOrSkip("daily_limit");
 
     const [context, history] = await Promise.all([
       loadAgentContext(db, workspaceId),
