@@ -308,7 +308,7 @@ export async function sendStaffMessage(
 }
 
 /**
- * Lets the agent answer this conversation again and clears "needs human". Messages already in the
+ * Lets the agent answer this conversation again and clears "needs human" (and the night's notice mark). Messages already in the
  * conversation stay unanswered: the agent starts with the customer's next message.
  */
 export async function resumeAgent(headers: Headers, conversationId: string): Promise<void> {
@@ -318,7 +318,15 @@ export async function resumeAgent(headers: Headers, conversationId: string): Pro
     await requireConversation(tx, conversationId);
     await tx.conversation.updateMany({
       where: { id: conversationId },
-      data: { agentPaused: false, needsHuman: false, needsHumanReason: null, needsHumanWhileClosed: false, alertPendingSince: null },
+      // closedNoticeUntil too: a staff reply at night set it, but the customer was never told when the team replies.
+      data: {
+        agentPaused: false,
+        needsHuman: false,
+        needsHumanReason: null,
+        needsHumanWhileClosed: false,
+        alertPendingSince: null,
+        closedNoticeUntil: null,
+      },
     });
     await recordAuditInTx(tx, {
       workspaceId: ctx.workspaceId,

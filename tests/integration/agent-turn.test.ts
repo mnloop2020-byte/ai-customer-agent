@@ -912,4 +912,16 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     await resumeAgent(b.owner, w.conversationId);
     expect((await conversationOf(w.conversationId)).needsHumanWhileClosed).toBe(false);
   });
+
+  test("staff reply at night, then resume: the next unknown question still says when the team replies", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "مرحبا");
+    await staffReply(b, v.conversationId, WED_NIGHT);
+    expect((await conversationOf(v.conversationId)).closedNoticeUntil).toEqual(THU_09);
+    await resumeAgent(b.owner, v.conversationId);
+
+    const m = await post(b.scope, v.token, "هل يوجد مواقف؟");
+    expect(await turn(b.workspaceId, m.id, WED_NIGHT, fakeModel(() => unknown("خلني أتأكد", "هل يوجد مواقف؟")))).toBe("UNKNOWN");
+    expect((await aiMessages(v.conversationId)).map((x) => x.body)).toEqual([closed("unknown")]);
+  });
 });
