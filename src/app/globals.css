@@ -41,6 +41,11 @@
   --color-success-soft: var(--success-soft);
   --color-lost: var(--lost);
   --color-read: var(--read);
+  --color-brand: var(--brand);
+  --color-night: var(--night);
+  --color-night-ink: var(--night-ink);
+  --color-dawn: var(--dawn);
+  --color-dawn-ink: var(--dawn-ink);
   --color-lost-soft: var(--lost-soft);
   --color-glass: var(--glass);
 

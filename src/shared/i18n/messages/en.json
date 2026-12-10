@@ -49,8 +49,8 @@
   },
   "auth": {
     "signIn": {
-      "title": "Sign in",
-      "subtitle": "Welcome back.",
+      "title": "Welcome back",
+      "subtitle": "Sign in to see what your assistant answered while you were away.",
       "submit": "Sign in",
       "forgot": "Forgot your password?",
       "noAccount": "Don't have an account?",
@@ -87,6 +87,16 @@
       "done": "Password changed. Sign in with it now.",
       "invalid": "This link is invalid or expired. Request a new one.",
       "requestNew": "Request a new link"
+    },
+    "panel": {
+      "time": "2:14",
+      "meridiem": "AM",
+      "caption": "The clinic is closed. The conversation isn't.",
+      "customer1": "Hi, how much is a teeth cleaning?",
+      "agent1": "Hi! A teeth cleaning is 250 SAR, and we open tomorrow at 9 am. Shall I book you in?",
+      "customer2": "Yes please, thank you 🙏",
+      "channel": "WhatsApp",
+      "agentName": "Assistant"
     }
   },
   "onboarding": {

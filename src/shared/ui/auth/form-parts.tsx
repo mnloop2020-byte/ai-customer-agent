@@ -34,7 +34,7 @@ export function FormMessage({ tone, children }: { tone: "error" | "success"; chi
       role={tone === "error" ? "alert" : "status"}
       className={cn(
         "rounded-lg px-3 py-2 text-sm leading-6",
-        tone === "error" ? "bg-attention-soft text-attention" : "bg-accent text-primary",
+        tone === "error" ? "bg-attention-soft text-attention" : "bg-accent text-brand",
       )}
     >
       {children}

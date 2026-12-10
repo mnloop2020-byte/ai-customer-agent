@@ -63,3 +63,45 @@
   --input: rgba(20, 24, 31, 0.14);
   --ring: var(--brand);
 }
+
+/*
+ * Signed-out screens, "night shift" look (docs/superpowers/specs/2026-12-11-sign-in-design.md).
+ * Scoped so the signed-in app keeps its tokens until the redesign reaches it. The primary button is dawn amber;
+ * links and focus use the indigo brand (`text-brand`), because amber text is unreadable on the light form.
+ */
+.auth-night {
+  --night: #121a3a;
+  --night-2: #2a3a7a;
+  --night-ink: #e8ebff;
+  --dawn: #f4a62a;
+  --dawn-ink: #1b1405;
+
+  --ink: #151a33;
+  --ink-2: #3a405c;
+  --muted-ink: #5a6081;
+  --surface-2: #f4f5fa;
+  --brand: #3b4bb8;
+  --brand-soft: #e4e7fa;
+  --input: #d9dcea;
+
+  --background: var(--surface-2);
+  --foreground: var(--ink);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--brand-soft);
+  --primary: var(--dawn);
+  --primary-foreground: var(--dawn-ink);
+  --ring: var(--brand);
+  font-family: var(--font-readex), var(--font-sans), sans-serif;
+  background: var(--surface-2);
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

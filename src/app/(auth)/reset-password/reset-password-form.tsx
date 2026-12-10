@@ -27,7 +27,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="grid gap-4">
         <FormMessage tone="success">{t("auth.reset.done")}</FormMessage>
-        <Link href="/sign-in" className="text-sm font-medium text-primary hover:underline">
+        <Link href="/sign-in" className="text-sm font-medium text-brand hover:underline">
           {t("common.backToSignIn")}
         </Link>
       </div>

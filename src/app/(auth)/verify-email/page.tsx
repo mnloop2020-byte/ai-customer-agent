@@ -16,7 +16,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
       // U+2068/U+2069 isolate the (left-to-right) email inside a possibly right-to-left sentence.
       subtitle={email ? t("auth.verify.body", { email: `⁨${email}⁩` }) : t("auth.verify.bodyNoEmail")}
       footer={
-        <Link href="/sign-in" className="font-medium text-primary hover:underline">
+        <Link href="/sign-in" className="font-medium text-brand hover:underline">
           {t("common.backToSignIn")}
         </Link>
       }
