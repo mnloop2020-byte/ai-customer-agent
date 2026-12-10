@@ -1,14 +1,16 @@
 import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/prisma/client";
 import type { Tx } from "@/modules/crm/activity";
+import { closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
+import { isClosedForCustomer } from "@/modules/agent/hours";
 import { consumeDailyRun } from "@/modules/agent/limits";
 import { defaultModelClient, type ModelClient } from "@/modules/agent/model";
 import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
-import { fixedReply } from "@/modules/agent/replies";
-import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { closedCopy, fixedReply } from "@/modules/agent/replies";
+import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
 import { scheduleDrain } from "@/modules/whatsapp/outbox";
-import { isWindowOpen } from "@/modules/whatsapp/window";
+import { isWindowOpen, windowOpenUntil } from "@/modules/whatsapp/window";
 import { scopedDb } from "@/shared/db/scoped";
 import { logger } from "@/shared/logging/logger";
 
@@ -22,6 +24,12 @@ import { logger } from "@/shared/logging/logger";
 // WhatsApp (Part 3b): the reply is stored PENDING and sent by the outbox after the commit. A voice note or
 // image without text is not sent to the model: the first gets a fixed "please write" reply, a second one in a
 // row hands the conversation to the team (needsHuman NON_TEXT).
+//
+// Out of hours (Part 4c): while the business is closed for the customer (agent/hours.ts), a reply that is not
+// ANSWERED is replaced by a fixed text that names the next opening (agent/closed.ts). A handoff (request,
+// medical, complaint, second wordless message) pauses the agent as always; UNKNOWN, GUARD_BLOCKED and FAILED
+// flag the conversation but do not pause it, so the agent keeps answering what it knows until opening time.
+// Fixed texts follow the language of the customer's message.
 
 type Skip = "paused" | "not_configured" | "superseded" | "daily_limit" | "staff_replied" | "disabled" | "window_closed";
 
@@ -32,6 +40,10 @@ const NEEDS_HUMAN: Record<Exclude<ComposeResult["outcome"], "ANSWERED">, NeedsHu
   GUARD_BLOCKED: "AGENT_UNKNOWN",
   FAILED: "AGENT_ERROR",
 };
+
+/** A night flag with one of these reasons, followed by one of the serious ones, alerts again (spec §5.4). */
+const MILD_REASONS: ReadonlySet<NeedsHumanReason> = new Set(["AGENT_UNKNOWN", "AGENT_ERROR"]);
+const SERIOUS_REASONS: ReadonlySet<NeedsHumanReason> = new Set(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", "NON_TEXT"]);
 
 const QUESTION_MAX = 300;
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join("");
@@ -97,6 +109,7 @@ export async function runAgentTurn(
 ): Promise<AgentOutcome | null> {
   const { workspaceId, triggerMessageId } = input;
   const db = scopedDb({ workspaceId });
+  const now = (deps.now ?? (() => new Date()))(); // one instant for the prompt, the hours and the window
   let runId: string | null = null;
   let conversationId: string | null = null;
 
@@ -138,11 +151,14 @@ export async function runAgentTurn(
       where: { id: trigger.conversationId },
       select: { agentPaused: true, needsHuman: true, channel: true, lastInboundAt: true },
     });
-    if (conversation.agentPaused || conversation.needsHuman) return await skip("paused");
+    // A flagged conversation is staff's once the business is open; at night the agent keeps answering it
+    // unless it was paused (a handoff). Re-checked under the lock below.
+    const closedNow = isClosedForCustomer(await loadScheduleInTx(db, workspaceId, now), now);
+    if (conversation.agentPaused || (conversation.needsHuman && !closedNow)) return await skip("paused");
     const whatsapp = conversation.channel === "WHATSAPP";
     // A reply could not be delivered (e.g. Meta sent the message a day late): no model call; the alert
     // that follows every turn tells the team, since the message still awaits a reply.
-    if (whatsapp && !isWindowOpen(conversation.lastInboundAt, (deps.now ?? (() => new Date()))())) return await skip("window_closed");
+    if (whatsapp && !isWindowOpen(conversation.lastInboundAt, now)) return await skip("window_closed");
     const wordless = isWordless(trigger);
     const model = deps.model === undefined ? defaultModelClient() : deps.model;
     if (!model) return await skip("not_configured");
@@ -159,14 +175,25 @@ export async function runAgentTurn(
     ]);
     const result: ComposeResult | null = wordless
       ? null
-      : await composeReply(context, history, model, (deps.now ?? (() => new Date()))());
+      : await composeReply(context, history, model, now);
 
     const { outcome, skipReason } = await db.$transaction(async (tx) => {
       // Lock the conversation, then re-check what may have changed while the model was thinking.
-      const [locked] = await tx.$queryRaw<Array<{ agentPaused: boolean; needsHuman: boolean }>>`
-        SELECT "agentPaused", "needsHuman" FROM "conversation"
+      const [locked] = await tx.$queryRaw<
+        Array<{
+          agentPaused: boolean;
+          needsHuman: boolean;
+          needsHumanReason: NeedsHumanReason | null;
+          closedNoticeUntil: Date | null;
+          lastInboundAt: Date | null;
+        }>
+      >`
+        SELECT "agentPaused", "needsHuman", "needsHumanReason", "closedNoticeUntil", "lastInboundAt" FROM "conversation"
         WHERE "id" = ${trigger.conversationId} AND "workspaceId" = ${workspaceId}
         FOR UPDATE`;
+      // Closed or open is decided here, under the lock, with the same instant as the prompt (spec §5.4).
+      const schedule = await loadScheduleInTx(tx, workspaceId, now);
+      const closed = isClosedForCustomer(schedule, now);
       const later = await tx.message.findMany({
         where: { conversationId: trigger.conversationId, seq: { gt: trigger.seq } },
         select: { direction: true, senderType: true },
@@ -177,7 +204,7 @@ export async function runAgentTurn(
           ? "staff_replied"
           : later.some((m) => m.direction === "INBOUND")
             ? "superseded"
-            : !locked || locked.agentPaused || locked.needsHuman
+            : !locked || locked.agentPaused || (locked.needsHuman && !closed)
               ? "paused"
               : null;
       const usage = result
@@ -185,7 +212,34 @@ export async function runAgentTurn(
         : { latencyMs: Date.now() - started };
       if (reason) return { outcome: await finish(tx, "SKIPPED", { skipReason: reason, ...usage }), skipReason: reason };
 
-      const locale = context.workspace.defaultLocale;
+      const locale = customerLocale(transcriptOf(trigger) ?? trigger.body, context.workspace.defaultLocale);
+      const closedReply = (kind: ClosedKind) =>
+        closedText({
+          kind,
+          schedule,
+          now,
+          locale,
+          clinic: context.workspace.template === "CLINIC",
+          // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).
+          windowEndsAt: whatsapp ? windowOpenUntil(locked.lastInboundAt) : null,
+          noticeActive: locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now,
+        })!; // never null: only "ack" can be
+      /** Flags the conversation for staff; `noticeUntil` is set only for a closed text. */
+      const flag = (needsHumanReason: NeedsHumanReason, pause: boolean, noticeUntil: Date | null) =>
+        tx.conversation.updateMany({
+          where: { id: trigger.conversationId },
+          data: {
+            needsHuman: true,
+            needsHumanReason,
+            ...(pause ? { agentPaused: true } : {}),
+            ...(closed ? { needsHumanWhileClosed: true } : {}),
+            ...(noticeUntil ? { closedNoticeUntil: noticeUntil } : {}),
+            // A more serious reason than the night's first flag: alert again, with this reason.
+            ...(locked.needsHuman && locked.needsHumanReason && MILD_REASONS.has(locked.needsHumanReason) && SERIOUS_REASONS.has(needsHumanReason)
+              ? { alertPendingSince: null }
+              : {}),
+          },
+        });
       const append = (body: string) =>
         appendMessageInTx(tx, trigger.conversationId, {
           direction: "OUTBOUND",
@@ -196,27 +250,32 @@ export async function runAgentTurn(
 
       if (!result) {
         const key = await wordlessReply(tx, trigger.conversationId, trigger.seq);
-        const message = await append(fixedReply(locale, key));
         if (key === "askToWrite") {
+          const message = await append(fixedReply(locale, key));
           return { outcome: await finish(tx, "ASKED_TO_WRITE", { replyMessageId: message.id, ...usage }), skipReason: null };
         }
-        await tx.conversation.updateMany({
-          where: { id: trigger.conversationId },
-          data: { needsHuman: true, needsHumanReason: "NON_TEXT", agentPaused: true },
-        });
+        const notice = closed ? closedReply("handoff") : null;
+        const message = await append(notice ? notice.text : fixedReply(locale, key));
+        await flag("NON_TEXT", true, notice?.noticeUntil ?? null);
         return { outcome: await finish(tx, "HANDOFF", { replyMessageId: message.id, ...usage }), skipReason: null };
       }
 
-      const body =
-        result.reply ?? fixedReply(locale, result.outcome === "GUARD_BLOCKED" ? "guardBlocked" : "failed");
-      const message = await append(body);
-
-      if (result.outcome !== "ANSWERED") {
+      let message: { id: string };
+      if (result.outcome === "ANSWERED") {
+        message = await append(result.reply as string);
+      } else {
         const needsHumanReason = NEEDS_HUMAN[result.outcome] ?? result.handoffReason ?? "CUSTOMER_REQUEST";
-        await tx.conversation.updateMany({
-          where: { id: trigger.conversationId },
-          data: { needsHuman: true, needsHumanReason, agentPaused: true },
-        });
+        if (closed) {
+          // The code writes every promise and every time outside hours (spec §4, approach 1).
+          const notice = closedReply(closedKindOf(result.outcome, result.handoffReason));
+          message = await append(notice.text);
+          await flag(needsHumanReason, result.outcome === "HANDOFF", notice.noticeUntil);
+        } else {
+          const text = result.reply ?? fixedReply(locale, result.outcome === "GUARD_BLOCKED" ? "guardBlocked" : "failed");
+          const medical = result.outcome === "HANDOFF" && needsHumanReason === "MEDICAL";
+          message = await append(medical ? `${text}\n\n${closedCopy(locale).emergency}` : text);
+          await flag(needsHumanReason, true, null);
+        }
       }
       if (result.outcome === "UNKNOWN" || result.outcome === "GUARD_BLOCKED") {
         const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);

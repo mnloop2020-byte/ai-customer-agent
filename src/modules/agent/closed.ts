@@ -104,3 +104,15 @@ export function closedText(input: ClosedTextInput): { text: string; noticeUntil:
   const text = [...holidayLine, ...main.map((t) => fill(t, { when })), ...emergency].join(" ");
   return { text, noticeUntil };
 }
+
+/**
+ * Which closed text replaces a reply that is not ANSWERED: a handoff keeps its reason (request, medical,
+ * complaint); UNKNOWN, GUARD_BLOCKED and FAILED are "unknown" (the agent keeps answering at night).
+ */
+export function closedKindOf(
+  outcome: "UNKNOWN" | "HANDOFF" | "GUARD_BLOCKED" | "FAILED",
+  handoffReason: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT" | undefined,
+): ClosedKind {
+  if (outcome !== "HANDOFF") return "unknown";
+  return handoffReason === "MEDICAL" ? "medical" : handoffReason === "COMPLAINT" ? "complaint" : "handoff";
+}

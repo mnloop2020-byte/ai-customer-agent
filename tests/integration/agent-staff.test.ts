@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
+import { EMPTY_HOURS } from "@/modules/agent/hours";
 import { tryAgent } from "@/modules/agent/playground";
+import { saveAgentProfile } from "@/modules/agent/settings";
 import { fixedReply } from "@/modules/agent/replies";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
@@ -18,7 +20,7 @@ import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, enableAgent, fakeModel, unknown } from "../helpers/agent";
+import { answer, enableAgent, fakeModel, handoff, unknown } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 
 const originalKey = env.OPENROUTER_API_KEY;
@@ -268,7 +270,7 @@ describe("tryAgent (playground)", () => {
     const ok = await tryAgent(b.staff, [{ role: "customer", body: "كم التبييض؟" }], {
       model: fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId])),
     });
-    expect(ok).toEqual({ outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sources: ["تبييض"] });
+    expect(ok).toEqual({ outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sources: ["تبييض"], closedNow: false });
 
     const blocked = await tryAgent(
       b.owner,
@@ -279,15 +281,40 @@ describe("tryAgent (playground)", () => {
       ],
       { model: fakeModel(() => answer("التنظيف بـ 350 ريال")) },
     );
-    expect(blocked).toEqual({ outcome: "GUARD_BLOCKED", reply: fixedReply("ar", "guardBlocked"), sources: [], blockedNumber: "350" });
+    expect(blocked).toEqual({ outcome: "GUARD_BLOCKED", reply: fixedReply("ar", "guardBlocked"), sources: [], blockedNumber: "350", closedNow: false });
 
     const failed = await tryAgent(b.owner, [{ role: "customer", body: "مرحبا" }], {
       model: fakeModel(() => {
         throw new Error("boom");
       }),
     });
-    expect(failed).toEqual({ outcome: "FAILED", reply: fixedReply("ar", "failed"), sources: [] });
+    expect(failed).toEqual({ outcome: "FAILED", reply: fixedReply("ar", "failed"), sources: [], closedNow: false });
 
+    expect(await rowCounts()).toEqual(before);
+  });
+
+  test("at night: what the customer would receive (closed text) and closedNow; nothing written (Part 4c)", async () => {
+    const b = await business();
+    const DAY = { open: "09:00", close: "19:00" };
+    const week = { ...EMPTY_HOURS, sun: [DAY], mon: [DAY], tue: [DAY], wed: [DAY], thu: [DAY] };
+    await saveAgentProfile(b.owner, { businessDescription: "", openingHours: week, alwaysOpen: false });
+    const before = await rowCounts();
+    const night = new Date("2026-12-16T23:00:00+03:00");
+    const result = await tryAgent(b.owner, [{ role: "customer", body: "ابغى أكلم موظف" }], {
+      model: fakeModel(() => handoff("بيكلمك أحد الحين", "CUSTOMER_REQUEST")),
+      now: () => night,
+    });
+    expect(result).toEqual({
+      outcome: "HANDOFF",
+      reply: "وصل طلبك وسجّلناه للفريق. دوامنا انتهى الحين، ويرد عليك أحد من الفريق بكرة الساعة 9:00 صباحاً.",
+      sources: [],
+      closedNow: true,
+    });
+    const answered = await tryAgent(b.owner, [{ role: "customer", body: "كم التبييض؟" }], {
+      model: fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId])),
+      now: () => night,
+    });
+    expect(answered).toMatchObject({ reply: "التبييض بـ 800 ريال", closedNow: true });
     expect(await rowCounts()).toEqual(before);
   });
 

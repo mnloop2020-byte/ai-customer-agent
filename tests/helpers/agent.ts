@@ -20,7 +20,7 @@ export function fakeModel(
 
 export const answer = (reply: string, sourceIds: string[] = []) => ({ outcome: "ANSWERED", reply, sourceIds, question: null, handoffReason: null });
 export const unknown = (reply: string, question: string) => ({ outcome: "UNKNOWN", reply, sourceIds: [], question, handoffReason: null });
-export const handoff = (reply: string, reason: "CUSTOMER_REQUEST" | "MEDICAL") => ({
+export const handoff = (reply: string, reason: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT") => ({
   outcome: "HANDOFF",
   reply,
   sourceIds: [],
