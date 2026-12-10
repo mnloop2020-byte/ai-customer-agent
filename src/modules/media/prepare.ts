@@ -35,6 +35,8 @@ const MAX_AGE_MS = 7 * 24 * 60 * MIN;
 const UNTRIED_MIN_AGE_MS = 2 * MIN;
 /** Customer messages prepared before a turn: the latest few since the last agent/staff reply. */
 const SCOPE = 5;
+/** The sweep's media step starts no new row after this long, so a hanging provider cannot stall the sweep. */
+const SWEEP_BUDGET_MS = 30_000;
 
 const errName = (error: unknown) => (error instanceof Error ? error.name : typeof error);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -218,13 +220,30 @@ export async function prepareConversationMedia(workspaceId: string, conversation
 }
 
 /**
- * The sweep's step (global, ids only, like the sweep's other queries): rows still needing work that are
- * due — after a failed attempt (nextAttemptAt passed), or never tried and over 2 minutes old (a turn lost to
- * a restart) — for messages under 7 days old. Prepares each in its own workspace. Never runs an agent turn:
- * a late file or transcript is for staff only. Returns how many rows were tried.
+ * The sweep's step (global, ids only, like the sweep's other queries). First, rows that can never finish —
+ * still PENDING after their last attempt, or for messages past Meta's 7 days — become FAILED, so staff see
+ * "could not load" instead of "loading" forever. Then rows still needing work that are due — after a failed
+ * attempt (nextAttemptAt passed), or never tried and over 2 minutes old (a turn lost to a restart) — are
+ * prepared, each in its own workspace, until `budgetMs` is spent (at least one row per run). Never runs an
+ * agent turn: a late file or transcript is for staff only. Returns how many rows were tried.
  */
-export async function retryDueMedia(deps: PrepareDeps, batch: number): Promise<number> {
+export async function retryDueMedia(deps: PrepareDeps, batch: number, budgetMs = SWEEP_BUDGET_MS): Promise<number> {
   const now = (deps.now ?? (() => new Date()))();
+  const expiredBefore = new Date(now.getTime() - MAX_AGE_MS);
+  await prisma.$executeRaw`
+    UPDATE "message_media" AS mm SET
+      "status" = CASE WHEN mm."status" = 'PENDING' THEN 'FAILED'::"MediaStatus" ELSE mm."status" END,
+      "transcriptStatus" = CASE WHEN mm."transcriptStatus" = 'PENDING' THEN 'FAILED'::"TranscriptStatus" ELSE mm."transcriptStatus" END,
+      "failureCode" = CASE WHEN m."createdAt" <= ${expiredBefore} THEN 'expired' ELSE COALESCE(mm."failureCode", 'gave_up') END,
+      "nextAttemptAt" = NULL,
+      "claimedUntil" = NULL,
+      "updatedAt" = ${now}
+    FROM "message" m
+    WHERE m."workspaceId" = mm."workspaceId" AND m."id" = mm."messageId"
+      AND (mm."status" = 'PENDING' OR mm."transcriptStatus" = 'PENDING')
+      AND (mm."claimedUntil" IS NULL OR mm."claimedUntil" < ${now})
+      AND (mm."attempts" >= ${MAX_ATTEMPTS} OR m."createdAt" <= ${expiredBefore})`;
+
   const rows = await prisma.$queryRaw<Array<{ workspaceId: string; id: string }>>`
     SELECT mm."workspaceId", mm."id"
     FROM "message_media" mm
@@ -234,9 +253,15 @@ export async function retryDueMedia(deps: PrepareDeps, batch: number): Promise<n
       AND (mm."claimedUntil" IS NULL OR mm."claimedUntil" < ${now})
       AND (mm."nextAttemptAt" <= ${now}
            OR (mm."nextAttemptAt" IS NULL AND mm."createdAt" <= ${new Date(now.getTime() - UNTRIED_MIN_AGE_MS)}))
-      AND m."createdAt" > ${new Date(now.getTime() - MAX_AGE_MS)}
+      AND m."createdAt" > ${expiredBefore}
     ORDER BY mm."createdAt" ASC
     LIMIT ${batch}`;
-  for (const row of rows) await prepareOne(row.workspaceId, row.id, deps);
-  return rows.length;
+  const started = Date.now();
+  let tried = 0;
+  for (const row of rows) {
+    if (tried > 0 && Date.now() - started >= budgetMs) break; // the rest waits for the next sweep
+    await prepareOne(row.workspaceId, row.id, deps);
+    tried += 1;
+  }
+  return tried;
 }

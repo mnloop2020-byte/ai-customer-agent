@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { prepareConversationMedia, prepareOne, type PrepareDeps } from "@/modules/media/prepare";
+import { prepareConversationMedia, prepareOne, retryDueMedia, type PrepareDeps } from "@/modules/media/prepare";
 import { receiveMessage } from "@/modules/whatsapp/inbound";
 import { linkWhatsAppNumber, resolveWhatsAppNumber, type WhatsAppScope } from "@/modules/whatsapp/numbers";
 import type { InboundMedia } from "@/modules/whatsapp/payload";
@@ -267,5 +267,43 @@ describe("prepare failures", () => {
     await prepareOne(scope.workspaceId, m.mediaId as string, { downloader: fakeDownloader(), stt: fakeStt(), storage: store.storage, now: () => new Date(Date.now() + 2 * MIN) });
     expect(logs.length).toBeGreaterThan(0);
     expectNoPii(logs.map((args) => ({ data: args })), ["secret-media-id", "عندكم شقة", store.dir, "OggS"]);
+  });
+});
+
+describe("retryDueMedia (final review)", () => {
+  test("media step stops starting new rows once its time budget is spent (always at least one)", async () => {
+    const scope = await whatsappWorkspace();
+    const ids: string[] = [];
+    for (const n of [1, 2, 3]) ids.push((await receive(scope, voice(`ogg-b${n}`))).mediaId as string);
+    const due = new Date(Date.now() - MIN);
+    await prisma.messageMedia.updateMany({ where: { id: { in: ids } }, data: { attempts: 1, nextAttemptAt: due } });
+    const downloader = fakeDownloader();
+    const tried = await retryDueMedia({ downloader, stt: fakeStt(), storage: store.storage }, 100, 0);
+    expect(tried).toBe(1);
+    expect(downloader.calls).toHaveLength(1);
+    const rows = await prisma.messageMedia.findMany({ where: { id: { in: ids } } });
+    expect(rows.filter((r) => r.attempts === 1 && r.status === "PENDING")).toHaveLength(2); // left for the next sweep
+  });
+
+  test("a row left PENDING after its last attempt (or past Meta's 7 days) becomes FAILED, not 'loading' forever", async () => {
+    const scope = await whatsappWorkspace();
+    const now = new Date();
+    const exhausted = (await receive(scope, voice("ogg-x1"))).mediaId as string;
+    const transcriptOnly = (await receive(scope, voice("ogg-x2"))).mediaId as string;
+    const stillRunning = (await receive(scope, voice("ogg-x3"))).mediaId as string;
+    const tooOld = await receive(scope, voice("ogg-x4"));
+    await prisma.messageMedia.update({ where: { id: exhausted }, data: { attempts: 5, claimedUntil: new Date(now.getTime() - MIN), failureCode: "network" } });
+    await prisma.messageMedia.update({ where: { id: transcriptOnly }, data: { attempts: 5, status: "STORED", storageKey: "k" } });
+    await prisma.messageMedia.update({ where: { id: stillRunning }, data: { attempts: 5, claimedUntil: new Date(now.getTime() + MIN) } });
+    await prisma.messageMedia.update({ where: { id: tooOld.mediaId as string }, data: { attempts: 2, nextAttemptAt: new Date(now.getTime() + 60 * MIN) } });
+    await prisma.message.update({ where: { id: tooOld.messageId }, data: { createdAt: new Date(now.getTime() - 8 * 24 * 60 * MIN) } });
+
+    const downloader = fakeDownloader();
+    await retryDueMedia({ downloader, stt: fakeStt(), storage: store.storage, now: () => now }, 100);
+    expect(downloader.calls).toHaveLength(0);
+    expect(await rowOf(exhausted)).toMatchObject({ status: "FAILED", transcriptStatus: "FAILED", failureCode: "network", nextAttemptAt: null });
+    expect(await rowOf(transcriptOnly)).toMatchObject({ status: "STORED", transcriptStatus: "FAILED" });
+    expect(await rowOf(stillRunning)).toMatchObject({ status: "PENDING", transcriptStatus: "PENDING" });
+    expect(await rowOf(tooOld.mediaId)).toMatchObject({ status: "FAILED", transcriptStatus: "FAILED", failureCode: "expired", nextAttemptAt: null });
   });
 });
