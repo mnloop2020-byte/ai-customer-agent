@@ -86,8 +86,11 @@ export function closedText(input: ClosedTextInput): { text: string; noticeUntil:
   const holiday = closuresUntil(schedule, now, next)[0];
   const holidayLine = holiday
     ? [
-        fill(copy.holiday, { name: holiday.name, start: dayMonth(holiday.startDate, locale), end: dayMonth(holiday.endDate, locale) }),
-        ...(holiday.note ? [holiday.note] : []),
+        holiday.startDate === holiday.endDate
+          ? fill(copy.holidayOneDay, { name: holiday.name, date: dayMonth(holiday.startDate, locale) })
+          : fill(copy.holiday, { name: holiday.name, start: dayMonth(holiday.startDate, locale), end: dayMonth(holiday.endDate, locale) }),
+        // The owner's note: a full stop when it ends in a letter or digit, so the next sentence does not run on.
+        ...(holiday.note ? [/[\p{L}\p{N}]$/u.test(holiday.note) ? `${holiday.note}.` : holiday.note] : []),
       ]
     : [];
 

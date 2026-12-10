@@ -125,6 +125,16 @@ describe("closedText: holiday line and clinic emergency line", () => {
     );
   });
 
+  test("a one-day holiday names the day once; a note ending in a letter gets a full stop", () => {
+    const day: Closure = { name: "عيد الأضحى", startDate: "2026-12-18", endDate: "2026-12-18", note: "عيد سعيد" };
+    expect(text("ack", { schedule: { ...SCHEDULE, closures: [day] } })).toBe(
+      "نحن في عيد الأضحى يوم 18 ديسمبر. عيد سعيد. وصلت رسالتك، ويرد عليك الفريق يوم السبت الساعة 9:00 صباحاً.",
+    );
+    expect(text("ack", { schedule: { ...SCHEDULE, closures: [{ ...day, name: "Eid", note: "Happy Eid!" }] }, locale: "en" })).toBe(
+      "We're closed for Eid on December 18. Happy Eid! We got your message; the team will reply on Saturday at 9:00 AM.",
+    );
+  });
+
   test("a holiday after the next opening is not mentioned", () => {
     const later: Closure = { name: "اليوم الوطني", startDate: "2026-12-23", endDate: "2026-12-23", note: null };
     expect(text("ack", { schedule: { ...SCHEDULE, closures: [later] } })).toBe(`وصلت رسالتك، ويرد عليك الفريق ${SAT_AR}.`);

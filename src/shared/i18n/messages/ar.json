@@ -510,6 +510,7 @@
       "expiredAck": "وصلت رسالتك. دوامنا انتهى الحين، فضلاً راسلنا {when} ويخدمك الفريق.",
       "complaintApology": "نعتذر لك عن اللي صار.",
       "holiday": "نحن في {name} من {start} إلى {end}.",
+      "holidayOneDay": "نحن في {name} يوم {date}.",
       "emergency": "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.",
       "whenFallback": "عند عودتنا",
       "when": {

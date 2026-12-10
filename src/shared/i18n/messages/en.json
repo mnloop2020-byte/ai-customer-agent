@@ -510,6 +510,7 @@
       "expiredAck": "We got your message. We're closed now; please message us {when} and the team will help you.",
       "complaintApology": "We're sorry about what happened.",
       "holiday": "We're closed for {name} from {start} to {end}.",
+      "holidayOneDay": "We're closed for {name} on {date}.",
       "emergency": "If this is an emergency, go to the nearest emergency room right away.",
       "whenFallback": "when we're back",
       "when": {
