@@ -31,6 +31,22 @@ describe("local disk storage", () => {
     expect(await storage.get("ws1/missing")).toBeNull();
   });
 
+  test("get with a byte range returns that part, the full size and the served range; end clamped; start past the end → whole file", async () => {
+    await storage.put("ws1/msg1", Buffer.from("0123456789"));
+    const part = await storage.get("ws1/msg1", { start: 2, end: 4 });
+    expect(part?.size).toBe(10);
+    expect(part?.range).toEqual({ start: 2, end: 4 });
+    expect((await readAll(part!.stream)).toString()).toBe("234");
+    const open = await storage.get("ws1/msg1", { start: 7 });
+    expect(open?.range).toEqual({ start: 7, end: 9 });
+    expect((await readAll(open!.stream)).toString()).toBe("789");
+    const clamped = await storage.get("ws1/msg1", { start: 8, end: 99 });
+    expect(clamped?.range).toEqual({ start: 8, end: 9 });
+    const past = await storage.get("ws1/msg1", { start: 10 });
+    expect(past?.range).toBeUndefined();
+    expect((await readAll(past!.stream)).toString()).toBe("0123456789");
+  });
+
   test("put leaves no temporary file behind", async () => {
     await storage.put("ws1/msg2", Buffer.from("x"));
     expect(await readdir(join(dir, "ws1"))).toEqual(["msg2"]);

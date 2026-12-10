@@ -90,6 +90,51 @@ describe("GET /api/media/[messageId]", () => {
     expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   });
 
+  test("Range (iPhone/Safari audio): bytes=0-1 → 206 + Content-Range; bytes=4- → the rest; full GET advertises Accept-Ranges; malformed/multi range → 200 whole file", async () => {
+    const a = await business("a");
+    const v = await voiceNote(a.scope);
+    await prepare(a.workspaceId, v.conversationId);
+    const body = "OggS-ogg-serve";
+    const withRange = (range: string) => {
+      const h = new Headers(a.headers);
+      h.set("range", range);
+      return get(v.messageId, h);
+    };
+
+    const full = await get(v.messageId, a.headers);
+    expect(full.headers.get("accept-ranges")).toBe("bytes");
+    await full.arrayBuffer();
+
+    const first = await withRange("bytes=0-1");
+    expect(first.status).toBe(206);
+    expect(first.headers.get("content-range")).toBe(`bytes 0-1/${body.length}`);
+    expect(first.headers.get("content-length")).toBe("2");
+    expect(first.headers.get("content-type")).toBe("audio/ogg");
+    expect(first.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(Buffer.from(await first.arrayBuffer()).toString()).toBe("Og");
+
+    const rest = await withRange("bytes=4-");
+    expect(rest.status).toBe(206);
+    expect(rest.headers.get("content-range")).toBe(`bytes 4-${body.length - 1}/${body.length}`);
+    expect(Buffer.from(await rest.arrayBuffer()).toString()).toBe(body.slice(4));
+
+    for (const odd of ["bytes=a-b", "bytes=0-1,3-4", "bytes=5-2", "items=0-1"]) {
+      const res = await withRange(odd);
+      expect(res.status).toBe(200);
+      expect(Buffer.from(await res.arrayBuffer()).toString()).toBe(body);
+    }
+  });
+
+  test("a Range request from another workspace is still 404", async () => {
+    const a = await business("a");
+    const b = await business("b");
+    const v = await voiceNote(a.scope);
+    await prepare(a.workspaceId, v.conversationId);
+    const h = new Headers(b.headers);
+    h.set("range", "bytes=0-1");
+    expect((await get(v.messageId, h)).status).toBe(404);
+  });
+
   test("member of another workspace / signed out / unknown id / PENDING media / a stored type outside the allow-list → 404, same body", async () => {
     const a = await business("a");
     const b = await business("b");

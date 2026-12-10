@@ -10,9 +10,16 @@ import { env } from "@/shared/config/env";
 // paths: keys come only from mediaKey(). There is no delete flow in the app yet — any future delete of a
 // contact, conversation or workspace must delete its files too (PDPL erasure).
 
+export type ByteRange = { start: number; end?: number };
+export type StoredFile = { stream: ReadableStream<Uint8Array>; size: number; range?: { start: number; end: number } };
+
 export type MediaStorage = {
   put(key: string, bytes: Buffer): Promise<void>;
-  get(key: string): Promise<{ stream: ReadableStream<Uint8Array>; size: number } | null>;
+  /**
+   * The file (or, with `range`, the bytes start..end inclusive; end clamped to the file; a start past the end
+   * → the whole file). `size` is always the whole file; `range` is what the stream holds when it is a part.
+   */
+  get(key: string, range?: ByteRange): Promise<StoredFile | null>;
   delete(key: string): Promise<void>;
 };
 
@@ -47,11 +54,15 @@ export function localDiskStorage(rootDir: string): MediaStorage {
         throw error;
       }
     },
-    async get(key) {
+    async get(key, range) {
       const path = pathOf(key);
       try {
         const info = await stat(path);
         if (!info.isFile()) return null;
+        if (range && range.start < info.size) {
+          const part = { start: range.start, end: Math.min(range.end ?? info.size - 1, info.size - 1) };
+          return { stream: Readable.toWeb(createReadStream(path, part)) as ReadableStream<Uint8Array>, size: info.size, range: part };
+        }
         return { stream: Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>, size: info.size };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
