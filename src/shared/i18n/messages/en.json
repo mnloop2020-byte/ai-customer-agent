@@ -14,7 +14,9 @@
     "or": "or",
     "backToSignIn": "Back to sign in",
     "signOut": "Sign out",
-    "loading": "Working…"
+    "loading": "Working…",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "errors": {
     "UNAUTHENTICATED": "Your session ended. Please sign in again.",
@@ -96,7 +98,9 @@
       "agent1": "Hi! A teeth cleaning is 250 SAR, and we open tomorrow at 9 am. Shall I book you in?",
       "customer2": "Yes please, thank you 🙏",
       "channel": "WhatsApp",
-      "agentName": "Assistant"
+      "agentName": "Assistant",
+      "business": "Smile Clinic",
+      "online": "online"
     }
   },
   "onboarding": {

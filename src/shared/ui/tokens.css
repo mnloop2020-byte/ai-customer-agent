@@ -95,6 +95,44 @@
   background: var(--surface-2);
 }
 
+/* Roomier fields and button on the signed-out screens only (easier to tap; the form carries the page). */
+.auth-night [data-slot="input"] {
+  height: 2.75rem;
+}
+.auth-night button[type="submit"][data-slot="button"] {
+  height: 2.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* "typing…" bubble: shows, then gives its place to the assistant's reply */
+@keyframes auth-typing {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  15%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes auth-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
 @keyframes auth-rise {
   from {
     opacity: 0;
