@@ -9,4 +9,9 @@ describe("alert reason texts", () => {
       for (const reason of reasons) expect(reasonText(locale, reason), `${locale}.${reason}`).toMatch(/\S/);
     }
   });
+
+  test("COMPLAINT (Part 4c)", () => {
+    expect(reasonText("ar", "COMPLAINT")).toBe("شكوى من العميل");
+    expect(reasonText("en", "COMPLAINT")).toBe("a complaint");
+  });
 });

@@ -34,7 +34,11 @@ export default async function AgentSettingsPage() {
         {settings.activeItemCount === 0 && <p className="rounded-lg bg-attention/10 px-3 py-2 text-xs text-ink-2">{t("emptyCatalog")}</p>}
       </section>
 
-      <ProfileForm businessDescription={settings.businessDescription} openingHours={settings.openingHours} />
+      <ProfileForm
+        businessDescription={settings.businessDescription}
+        openingHours={settings.openingHours}
+        alwaysOpen={settings.alwaysOpen}
+      />
 
       <Playground configured={settings.configured} />
     </div>

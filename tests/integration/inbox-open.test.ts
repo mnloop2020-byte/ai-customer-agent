@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
-import { setAgentEnabled } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { getContactConversation, getConversationForStaff, staffMessagesAfter } from "@/modules/messaging/staff";
 import { resolvePublicChat, startVisitorChat, type PublicChatScope } from "@/modules/messaging/visitor";
@@ -14,7 +13,7 @@ import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, fakeModel } from "../helpers/agent";
+import { answer, enableAgent, fakeModel } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 
 const originalKey = env.OPENROUTER_API_KEY;
@@ -57,7 +56,7 @@ describe("opening a conversation by id (staff)", () => {
   test("getConversationForStaff returns messages, agent flags and sources by conversation id", async () => {
     const w = await workspace();
     const item = await createKnowledgeItem(w.headers, { kind: "SERVICE", title: "تبييض", price: { amount: "800" } });
-    await setAgentEnabled(w.headers, true);
+    await enableAgent(w.headers);
     const v = await visitor(w.scope);
     await runAgentTurn({ workspaceId: w.workspaceId, triggerMessageId: v.messageId }, { model: fakeModel(() => answer("التبييض بـ 800 ريال", [item.id])) });
 

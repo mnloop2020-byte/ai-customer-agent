@@ -28,6 +28,7 @@ const refreshCustomers = () => revalidatePath("/customers", "layout");
 export async function saveAgentProfileAction(input: {
   businessDescription: string;
   openingHours: OpeningHours;
+  alwaysOpen: boolean;
 }): Promise<ActionResult> {
   const result = await run(async () => saveAgentProfile(await headers(), input));
   if (result.ok) refreshSettings();

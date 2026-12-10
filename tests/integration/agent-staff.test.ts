@@ -3,7 +3,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
 import { tryAgent } from "@/modules/agent/playground";
 import { fixedReply } from "@/modules/agent/replies";
-import { setAgentEnabled } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listContacts } from "@/modules/crm/contacts";
@@ -19,7 +18,7 @@ import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, fakeModel, unknown } from "../helpers/agent";
+import { answer, enableAgent, fakeModel, unknown } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 
 const originalKey = env.OPENROUTER_API_KEY;
@@ -52,7 +51,7 @@ async function business(prefix = "a", enabled = true) {
   const org = await prisma.organization.update({ where: { id: ctx.workspaceId }, data: { webChatEnabled: true } });
   const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
   const whitening = await createKnowledgeItem(owner.headers, { kind: "SERVICE", title: "تبييض", price: { amount: "800" } });
-  if (enabled) await setAgentEnabled(owner.headers, true);
+  if (enabled) await enableAgent(owner.headers);
   return { owner: owner.headers, staff: staff.headers, staffUserId: staff.userId, workspaceId: ctx.workspaceId, scope, whiteningId: whitening.id };
 }
 

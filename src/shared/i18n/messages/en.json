@@ -460,7 +460,8 @@
       "CUSTOMER_REQUEST": "The customer asked to talk to a person.",
       "MEDICAL": "The customer asked a medical question; only your team can answer it.",
       "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you.",
-      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read."
+      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read.",
+      "COMPLAINT": "The customer made a complaint and is waiting for the team."
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
@@ -637,6 +638,7 @@
       "MEDICAL": "a medical question that needs a professional",
       "AGENT_ERROR": "the agent couldn't reply",
       "NON_TEXT": "sent voice notes or images without text",
+      "COMPLAINT": "a complaint",
       "AWAITING_REPLY": "a new message is waiting for a reply"
     },
     "test": "This is a test alert: notifications work on this device.",

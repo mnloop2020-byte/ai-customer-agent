@@ -18,7 +18,7 @@ import { clearMemoryOutbox, getMemoryOutbox } from "@/shared/email/send";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, fakeModel } from "../helpers/agent";
+import { answer, enableAgent, fakeModel } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 import { fakeWhatsApp, wamid } from "../helpers/whatsapp";
 import { fakeDownloader, fakeStt, tempStorage } from "../helpers/media";
@@ -56,7 +56,7 @@ async function business(prefix = "a") {
   const org = await prisma.organization.update({ where: { id: ctx.workspaceId }, data: { webChatEnabled: true } });
   const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
   await createKnowledgeItem(owner.headers, { kind: "SERVICE", title: `تبييض ${prefix}`, price: { amount: "800" } });
-  await setAgentEnabled(owner.headers, true);
+  await enableAgent(owner.headers);
   const phoneNumberId = `pn-${prefix}-${ctx.workspaceId.slice(0, 8)}`;
   await linkWhatsAppNumber({ workspaceSlug: org.slug, phoneNumberId, wabaId: "waba-1", displayPhoneNumber: "+966 11 000 0000" });
   const waScope = (await resolveWhatsAppNumber(phoneNumberId)) as WhatsAppScope;

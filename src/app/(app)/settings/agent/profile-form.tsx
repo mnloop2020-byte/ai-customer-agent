@@ -12,7 +12,8 @@ const textarea =
   "min-h-24 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
 /** The business description and opening hours (owner and staff). A VALIDATION failure is explained in the form. */
-export function ProfileForm(props: { businessDescription: string; openingHours: OpeningHours }) {
+// alwaysOpen is carried unchanged until the switch exists (Part 4c Task 8).
+export function ProfileForm(props: { businessDescription: string; openingHours: OpeningHours; alwaysOpen: boolean }) {
   const t = useTranslations();
   const [description, setDescription] = useState(props.businessDescription);
   const [hours, setHours] = useState(props.openingHours);
@@ -23,7 +24,11 @@ export function ProfileForm(props: { businessDescription: string; openingHours: 
     event.preventDefault();
     setError(null);
     startTransition(async () => {
-      const result = await saveAgentProfileAction({ businessDescription: description, openingHours: hours });
+      const result = await saveAgentProfileAction({
+        businessDescription: description,
+        openingHours: hours,
+        alwaysOpen: props.alwaysOpen,
+      });
       if (result.ok) toast.success(t("agentSettings.saved"));
       else if (result.code === "VALIDATION") setError(t("agentSettings.invalidProfile"));
       else toast.error(t(`errors.${result.code}`));

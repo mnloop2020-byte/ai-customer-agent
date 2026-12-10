@@ -27,3 +27,14 @@ export const handoff = (reply: string, reason: "CUSTOMER_REQUEST" | "MEDICAL") =
   question: null,
   handoffReason: reason,
 });
+
+/**
+ * Turns the agent on in a test workspace. Since Part 4c the agent needs a schedule: "always open" keeps the
+ * pre-4c behaviour (answers at any hour) for tests that are not about opening hours.
+ */
+export async function enableAgent(ownerHeaders: Headers): Promise<void> {
+  const { saveAgentProfile, setAgentEnabled } = await import("@/modules/agent/settings");
+  const { EMPTY_HOURS } = await import("@/modules/agent/hours");
+  await saveAgentProfile(ownerHeaders, { businessDescription: "", openingHours: EMPTY_HOURS, alwaysOpen: true });
+  await setAgentEnabled(ownerHeaders, true);
+}

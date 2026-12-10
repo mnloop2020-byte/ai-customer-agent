@@ -110,6 +110,16 @@ describe("notify()", () => {
     expect(getMemoryOutbox().map((m) => m.to)).toEqual(["owner@a.test"]); // email unchanged outside hours
   });
 
+  test("a holiday counts as closed even inside the weekly hours (Part 4c)", async () => {
+    const t = await team();
+    await prisma.closure.create({
+      data: { workspaceId: t.workspaceId, name: "إجازة", startDate: new Date("2026-11-30"), endDate: new Date("2026-11-30") },
+    });
+    const push = fakePush();
+    await notify(t.alert, { push, now: OPEN });
+    expect(push.calls.find((c) => c.endpoint === endpoint("owner-phone"))!.payload.silent).toBe(true);
+  });
+
   test("each recipient's own locale is used", async () => {
     const t = await team();
     await saveMyNotificationSettings(t.staff, { emailEnabled: true, outsideHours: "SILENT" });

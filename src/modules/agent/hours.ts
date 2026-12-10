@@ -63,16 +63,6 @@ export function wallClock(
   };
 }
 
-/**
- * Whether the workspace is open at `now` (wall clock in `timeZone`): inside a period, open ≤ t < close, where
- * "24:00" is the end of the day. A week with no periods at all counts as open (hours were never set), so alerts
- * are not muted for a business that has not filled them in. Kept only until notifications move to `isOpenAt`.
- */
-export function isOpenAtLegacy(hours: OpeningHours, timeZone: string, now: Date): boolean {
-  if (DAY_KEYS.every((day) => hours[day].length === 0)) return true;
-  return insidePeriod(hours, wallClock(timeZone, now));
-}
-
 function insidePeriod(hours: OpeningHours, clock: { day: DayKey; hour: number; minute: number }): boolean {
   const t = clock.hour * 60 + clock.minute;
   return hours[clock.day].some((p) => minutesOf(p.open) <= t && t < minutesOf(p.close));

@@ -16,7 +16,7 @@ import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
-import { answer, fakeModel, handoff, unknown } from "../helpers/agent";
+import { answer, enableAgent, fakeModel, handoff, unknown } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 import { expectNoPii } from "../helpers/crm";
 import { wamid } from "../helpers/whatsapp";
@@ -55,7 +55,7 @@ async function business(prefix = "a", template: "GENERAL" | "CLINIC" = "GENERAL"
   const org = await prisma.organization.update({ where: { id: ctx.workspaceId }, data: { webChatEnabled: true } });
   const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
   const whitening = await createKnowledgeItem(owner.headers, { kind: "SERVICE", title: `تبييض ${prefix}`, price: { amount: "800" } });
-  await setAgentEnabled(owner.headers, true);
+  await enableAgent(owner.headers);
   return { owner: owner.headers, staff: staff.headers, workspaceId: ctx.workspaceId, scope, whiteningId: whitening.id };
 }
 
