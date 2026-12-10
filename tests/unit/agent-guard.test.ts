@@ -12,7 +12,7 @@ const hours = { ...EMPTY_HOURS, mon: [{ open: "09:00", close: "21:00" }] };
 const now = new Date("2026-11-30T16:00:00Z"); // 19:00 in Riyadh, Monday 30 Nov 2026
 
 function allowed(customerTexts: string[] = [], staffTexts: string[] = []) {
-  return allowedNumbers({ items, businessDescription: "", openingHours: hours, timeZone: "Asia/Riyadh", now, customerTexts, staffTexts });
+  return allowedNumbers({ items, businessDescription: "", openingHours: hours, closures: [], timeZone: "Asia/Riyadh", now, customerTexts, staffTexts });
 }
 
 const prices = (staffTexts: string[] = []) => priceNumbers({ items, businessDescription: "", staffTexts });
@@ -127,6 +127,7 @@ describe("checkReply: number guard", () => {
       items: [],
       businessDescription: "تأسسنا عام 2010",
       openingHours: { ...EMPTY_HOURS, sat: [{ open: "16:00", close: "24:00" }] },
+      closures: [],
       timeZone: "Asia/Riyadh",
       now,
       customerTexts: [],
@@ -157,6 +158,26 @@ describe("checkReply: shape", () => {
     expect(checkReply("مرحبا", ctx())).toEqual({ ok: false, outcome: "FAILED" });
     expect(checkReply(null, ctx())).toEqual({ ok: false, outcome: "FAILED" });
     expect(checkReply(reply("مرحبا", { outcome: "UNKNOWN", question: "س".repeat(301) }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+  });
+
+  test("holiday dates and numbers in their names and notes are allowed (Part 4c)", () => {
+    const set = allowedNumbers({
+      items: [],
+      businessDescription: "",
+      openingHours: hours,
+      closures: [{ name: "إجازة عيد الفطر", startDate: "2027-03-30", endDate: "2027-04-02", note: "نرجع يوم 3 الساعة 10" }],
+      timeZone: "Asia/Riyadh",
+      now,
+      customerTexts: [],
+      staffTexts: [],
+    });
+    for (const n of ["30", "3", "2027", "2", "4", "10"]) expect(set.has(n), n).toBe(true);
+    expect(checkReply(reply("مغلقين من 30 مارس إلى 2 أبريل"), { ...ctx(), allowed: set })).toMatchObject({ ok: true });
+  });
+
+  test("agentReplySchema accepts COMPLAINT", () => {
+    const parsed = agentReplySchema.safeParse(reply("نعتذر لك", { outcome: "HANDOFF", handoffReason: "COMPLAINT", sourceIds: [] }));
+    expect(parsed.success && parsed.data.handoffReason).toBe("COMPLAINT");
   });
 
   test("agentReplySchema rejects an unknown handoff reason", () => {

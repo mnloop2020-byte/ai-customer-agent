@@ -13,11 +13,14 @@ const item = (id: string, kind: KnowledgeItemView["kind"], title: string, body: 
   updatedAt: new Date(0),
 });
 
+const MON = { ...EMPTY_HOURS, mon: [{ open: "09:00", close: "21:00" }] };
+
 function input(overrides: Partial<PromptInput> = {}): PromptInput {
   return {
     workspace: { name: "عيادة النور", template: "GENERAL", timeZone: "Asia/Riyadh", defaultLocale: "ar" },
     businessDescription: "عيادة أسنان",
-    openingHours: { ...EMPTY_HOURS, mon: [{ open: "09:00", close: "21:00" }] },
+    openingHours: MON,
+    schedule: { openingHours: MON, alwaysOpen: false, closures: [], timeZone: "Asia/Riyadh" },
     items: [item("svc1", "SERVICE", "تبييض", null, "800")],
     history: [{ role: "customer", body: "كم التبييض؟" }],
     now: new Date("2026-11-30T16:00:00Z"), // Monday 19:00 in Riyadh
@@ -128,5 +131,39 @@ describe("buildPrompt", () => {
     expect(system(prompt)).not.toContain("attachment you cannot see");
     expect(system(buildPrompt(input()))).not.toContain("voice-note transcript");
   });
-});
 
+  test("complaint rule (Part 4c)", () => {
+    expect(system(buildPrompt(input()))).toContain(
+      '- If the customer complains about the service, staff, waiting, or is clearly upset, set outcome "HANDOFF" with handoffReason "COMPLAINT" and apologise briefly.',
+    );
+  });
+
+  test("openNow: true inside hours (no closed rule); false at night with the closed rule", () => {
+    const open = system(buildPrompt(input()));
+    expect(open).toContain('"openNow": true');
+    expect(open).not.toContain("never invite the customer");
+    // Monday 20:45 in Riyadh: 15 minutes before closing → closed for the customer.
+    const night = system(buildPrompt(input({ now: new Date("2026-11-30T17:45:00Z") })));
+    expect(night).toContain('"openNow": false');
+    expect(night).toContain('- When "openNow" is false, never invite the customer to come, call or expect a reply now.');
+  });
+
+  test("closures of the next 60 days appear (name, from, to); later and past ones do not; none → no field", () => {
+    const schedule = {
+      ...input().schedule,
+      closures: [
+        { name: "إجازة قديمة", startDate: "2026-11-01", endDate: "2026-11-02", note: null },
+        { name: "إجازة اليوم الوطني", startDate: "2026-12-02", endDate: "2026-12-03", note: "ملاحظة سرية" },
+        { name: "إجازة بعيدة", startDate: "2027-03-01", endDate: "2027-03-02", note: null },
+      ],
+    };
+    const content = system(buildPrompt(input({ schedule })));
+    expect(content).toContain('"name": "إجازة اليوم الوطني"');
+    expect(content).toContain('"from": "2026-12-02"');
+    expect(content).toContain('"to": "2026-12-03"');
+    expect(content).not.toContain("إجازة قديمة");
+    expect(content).not.toContain("إجازة بعيدة");
+    expect(content).not.toContain("ملاحظة سرية");
+    expect(system(buildPrompt(input()))).not.toContain('"closures"');
+  });
+});

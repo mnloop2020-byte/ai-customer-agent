@@ -3,15 +3,14 @@ import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from 
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
 import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
-import type { Schedule } from "@/modules/agent/hours";
+import { closuresUntil } from "@/modules/agent/hours";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { isLocale } from "@/shared/i18n/config";
 
 // prompt → model → guard, without writing anything. Shared by the live turn (turn.ts) and the playground,
 // so what the owner tries is exactly what customers get.
 
-/** The prompt's workspace data, plus the full schedule (holidays, always open) for the out-of-hours rules. */
-export type AgentContext = Omit<PromptInput, "history" | "now"> & { schedule: Schedule };
+export type AgentContext = Omit<PromptInput, "history" | "now">;
 
 export type ComposeResult = {
   outcome: "ANSWERED" | "UNKNOWN" | "HANDOFF" | "GUARD_BLOCKED" | "FAILED";
@@ -19,7 +18,7 @@ export type ComposeResult = {
   reply: string | null;
   sourceIds: string[];
   question?: string;
-  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL";
+  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT";
   blockedNumber?: string;
   model?: string;
   inputTokens?: number;
@@ -75,6 +74,7 @@ export async function composeReply(
     items: context.items,
     businessDescription: context.businessDescription,
     openingHours: context.openingHours,
+    closures: closuresUntil(context.schedule, now, null), // the ones the prompt shows
     timeZone: context.workspace.timeZone,
     now,
     customerTexts: sent.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),

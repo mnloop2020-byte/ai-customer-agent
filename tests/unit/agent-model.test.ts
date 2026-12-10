@@ -83,7 +83,7 @@ describe("openRouterModel", () => {
     expect(AGENT_REPLY_JSON_SCHEMA.required).toEqual(["outcome", "reply", "sourceIds", "question", "handoffReason"]);
     expect(AGENT_REPLY_JSON_SCHEMA.additionalProperties).toBe(false);
     expect(AGENT_REPLY_JSON_SCHEMA.properties.question.type).toEqual(["string", "null"]);
-    expect(AGENT_REPLY_JSON_SCHEMA.properties.handoffReason.enum).toEqual(["CUSTOMER_REQUEST", "MEDICAL", null]);
+    expect(AGENT_REPLY_JSON_SCHEMA.properties.handoffReason.enum).toEqual(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", null]);
   });
 
   test("one retry on 503 then success; one retry on a network error", async () => {

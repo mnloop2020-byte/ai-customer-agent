@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { minutesOf, wallClock, type OpeningHours } from "@/modules/agent/hours";
+import { minutesOf, wallClock, type Closure, type OpeningHours } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 
 // The checks a model reply must pass before a customer sees it. Pure functions, no database.
@@ -19,7 +19,7 @@ export const agentReplySchema = z.object({
   reply: z.string().trim().min(1).max(1000),
   sourceIds: z.array(z.string().min(1).max(64)).max(50),
   question: nullable(z.string().trim().min(1).max(300)),
-  handoffReason: nullable(z.enum(["CUSTOMER_REQUEST", "MEDICAL"])),
+  handoffReason: nullable(z.enum(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT"])),
 });
 
 export type AgentReply = {
@@ -27,7 +27,7 @@ export type AgentReply = {
   reply: string;
   sourceIds: string[];
   question?: string;
-  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL";
+  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT";
 };
 
 export type CheckResult =
@@ -162,6 +162,8 @@ export function allowedNumbers(input: {
   items: KnowledgeItemView[];
   businessDescription: string;
   openingHours: OpeningHours;
+  /** Holidays shown to the model: their dates (day, month, year) and the numbers in names and notes. */
+  closures: Closure[];
   timeZone: string;
   now: Date;
   customerTexts: string[];
@@ -179,6 +181,13 @@ export function allowedNumbers(input: {
   }
   addText(input.businessDescription);
   for (const text of [...input.customerTexts, ...input.staffTexts]) addText(text);
+  for (const closure of input.closures) {
+    addText(closure.name);
+    addText(closure.note);
+    for (const date of [closure.startDate, closure.endDate]) {
+      for (const part of date.split("-")) set.add(String(Number(part)));
+    }
+  }
 
   for (const periods of Object.values(input.openingHours)) {
     for (const { open, close } of periods) {

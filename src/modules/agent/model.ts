@@ -31,7 +31,7 @@ export const AGENT_REPLY_JSON_SCHEMA = {
     reply: { type: "string" },
     sourceIds: { type: "array", items: { type: "string" } },
     question: { type: ["string", "null"] },
-    handoffReason: { type: ["string", "null"], enum: ["CUSTOMER_REQUEST", "MEDICAL", null] },
+    handoffReason: { type: ["string", "null"], enum: ["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", null] },
   },
   required: ["outcome", "reply", "sourceIds", "question", "handoffReason"],
   additionalProperties: false,
