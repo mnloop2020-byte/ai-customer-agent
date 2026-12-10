@@ -159,13 +159,13 @@ describe("staff controls", () => {
     const ai = conv!.messages.find((m) => m.senderType === "AI")!;
     expect(ai.sources).toEqual(["تبييض"]);
     expect(conv!.messages.find((m) => m.senderType === "CONTACT")!.sources).toBeUndefined();
-    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false });
+    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
 
     // Archived items still name the source.
     await prisma.knowledgeItem.update({ where: { id: b.whiteningId }, data: { status: "ARCHIVED" } });
     const page = await staffMessagesAfter(b.staff, v.conversationId, 1);
     expect(page.messages.map((m) => m.sources)).toEqual([["تبييض"]]);
-    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false });
+    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
 
     const seen = await visitorMessages(b.scope, v.token, 1);
     expect(seen.messages).toHaveLength(1);
@@ -178,7 +178,21 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false });
+  });
+
+  test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {
+    const b = await business();
+    const day = { open: "09:00", close: "19:00" };
+    await saveAgentProfile(b.owner, { businessDescription: "", openingHours: { ...EMPTY_HOURS, wed: [day], thu: [day] }, alwaysOpen: false });
+    const v = await visitor(b.scope);
+    const wedNight = new Date("2026-12-16T23:00:00+03:00");
+    const model = fakeModel(() => unknown("خلني أتأكد", "هل يوجد مواقف؟"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model, now: () => wedNight })).toBe("UNKNOWN");
+    expect((await getContactConversation(b.staff, v.contactId))!.agent).toMatchObject({ needsHuman: true, arrivedClosed: true });
+
+    await reply(b.staff, v.conversationId);
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.arrivedClosed).toBe(false);
   });
 
   test("listContacts({ needsHuman: true }) and needsHumanCount/attentionCount", async () => {

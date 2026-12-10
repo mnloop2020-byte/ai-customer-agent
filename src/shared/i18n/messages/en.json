@@ -433,7 +433,11 @@
     "quickReplies": "Saved replies",
     "quickRepliesEmpty": "No saved replies yet.",
     "quickRepliesManage": "Manage",
-    "quickRepliesHint": "Type / at the start of a message to see saved replies."
+    "quickRepliesHint": "Type / at the start of a message to see saved replies.",
+    "arrivedClosed": "Arrived after hours",
+    "windowExpired": "Reply window closed",
+    "arrivedClosedHint": "The customer asked for a person or a question while you were closed; the agent told them when you reply.",
+    "windowExpiredHint": "24 hours have passed since the customer's last WhatsApp message: you can reply when they write again."
   },
   "webChat": {
     "readBy": "Your messages are read by the {name} team",
@@ -594,6 +598,27 @@
       "HANDOFF": "Handed to your team",
       "GUARD_BLOCKED": "Blocked: the reply had a number that is not in your knowledge, so the customer gets this text instead",
       "FAILED": "The AI service did not respond, so the customer gets this text instead"
+    },
+    "alwaysOpen": "Always open (24 hours)",
+    "alwaysOpenHint": "The agent promises a team reply at any hour. Choose it only if your team replies around the clock.",
+    "scheduleRequired": "Enter your opening hours first, or choose Always open.",
+    "holidays": {
+      "title": "Holidays",
+      "hint": "On holidays the agent tells customers you are closed and when you are back, and promises no reply before then.",
+      "name": "Holiday name",
+      "namePlaceholder": "e.g. Eid al-Fitr holiday",
+      "from": "From",
+      "to": "To",
+      "note": "Note shown to customers (optional)",
+      "add": "Add holiday",
+      "delete": "Delete",
+      "confirmDelete": "Delete this holiday?",
+      "empty": "No upcoming holidays.",
+      "past": "Past holidays ({count})",
+      "invalid": "Check the name and dates: up to 31 days, and not a holiday that has already ended.",
+      "full": "You reached the limit (50 holidays). Delete past holidays first.",
+      "added": "Holiday added.",
+      "deleted": "Holiday deleted."
     }
   },
   "knowledge": {

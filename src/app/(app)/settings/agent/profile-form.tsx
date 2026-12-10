@@ -6,17 +6,24 @@ import { toast } from "sonner";
 import { saveAgentProfileAction } from "@/modules/agent/actions";
 import type { OpeningHours } from "@/modules/agent/hours";
 import { Button } from "@/shared/ui/components/button";
-import { HoursEditor } from "./hours-editor";
+import { ScheduleFields } from "./schedule-fields";
 
 const textarea =
   "min-h-24 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
 /** The business description and opening hours (owner and staff). A VALIDATION failure is explained in the form. */
-// alwaysOpen is carried unchanged until the switch exists (Part 4c Task 8).
-export function ProfileForm(props: { businessDescription: string; openingHours: OpeningHours; alwaysOpen: boolean }) {
+export function ProfileForm(props: {
+  businessDescription: string;
+  openingHours: OpeningHours;
+  alwaysOpen: boolean;
+  /** The agent is on: an empty schedule is refused, and the form says why. */
+  agentEnabled: boolean;
+}) {
   const t = useTranslations();
   const [description, setDescription] = useState(props.businessDescription);
   const [hours, setHours] = useState(props.openingHours);
+  const [alwaysOpen, setAlwaysOpen] = useState(props.alwaysOpen);
+  const noSchedule = !alwaysOpen && Object.values(hours).every((periods) => periods.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -27,10 +34,11 @@ export function ProfileForm(props: { businessDescription: string; openingHours: 
       const result = await saveAgentProfileAction({
         businessDescription: description,
         openingHours: hours,
-        alwaysOpen: props.alwaysOpen,
+        alwaysOpen,
       });
       if (result.ok) toast.success(t("agentSettings.saved"));
-      else if (result.code === "VALIDATION") setError(t("agentSettings.invalidProfile"));
+      else if (result.code === "VALIDATION")
+        setError(t(props.agentEnabled && noSchedule ? "agentSettings.scheduleRequired" : "agentSettings.invalidProfile"));
       else toast.error(t(`errors.${result.code}`));
     });
   }
@@ -56,11 +64,7 @@ export function ProfileForm(props: { businessDescription: string; openingHours: 
         </p>
       </div>
 
-      <fieldset className="grid gap-1.5">
-        <legend className="text-sm font-medium">{t("agentSettings.hoursTitle")}</legend>
-        <p className="text-xs text-muted-foreground">{t("agentSettings.hoursHint")}</p>
-        <HoursEditor value={hours} onChange={setHours} />
-      </fieldset>
+      <ScheduleFields openingHours={hours} alwaysOpen={alwaysOpen} onHoursChange={setHours} onAlwaysOpenChange={setAlwaysOpen} />
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

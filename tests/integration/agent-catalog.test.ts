@@ -62,6 +62,7 @@ describe("agent settings", () => {
       businessDescription: "",
       openingHours: EMPTY_HOURS,
       alwaysOpen: false,
+      scheduled: false,
       configured: true,
       activeItemCount: 0,
     });

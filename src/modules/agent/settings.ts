@@ -18,6 +18,8 @@ export type AgentSettingsView = {
   openingHours: OpeningHours;
   /** A 24 h business: no weekly hours needed (Part 4c). */
   alwaysOpen: boolean;
+  /** Hours or always open: without one the agent cannot be turned on (the screen says so). */
+  scheduled: boolean;
   /** OPENROUTER_API_KEY is set: without it the agent cannot be turned on. */
   configured: boolean;
   activeItemCount: number;
@@ -105,7 +107,7 @@ export async function getAgentSettings(headers: Headers): Promise<AgentSettingsV
     loadAgentSettingsInTx(db),
     db.knowledgeItem.count({ where: { status: "ACTIVE" } }),
   ]);
-  return { ...settings, configured: Boolean(env.OPENROUTER_API_KEY), activeItemCount };
+  return { ...settings, scheduled: scheduled(settings), configured: Boolean(env.OPENROUTER_API_KEY), activeItemCount };
 }
 
 /**

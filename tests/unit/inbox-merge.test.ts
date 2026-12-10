@@ -17,6 +17,8 @@ function item(id: string, minutesAgo: number, extra: Partial<InboxItem> = {}): I
     needsHuman: false,
     needsHumanReason: null,
     agentPaused: false,
+    arrivedClosed: false,
+    windowExpired: false,
     lastMessageAt: at(minutesAgo),
     inView: true,
     ...extra,

@@ -31,9 +31,15 @@ export type MessageStatusView = { id: string; status: MessageStatus; failureCode
 export type StaffMessageView = MessageView & { sources?: string[]; media?: MediaView };
 
 /** The conversation's agent flags, for the staff screen's banner and "resume" button. */
-export type AgentState = { needsHuman: boolean; needsHumanReason: NeedsHumanReason | null; agentPaused: boolean };
+export type AgentState = {
+  needsHuman: boolean;
+  needsHumanReason: NeedsHumanReason | null;
+  agentPaused: boolean;
+  /** Flagged while the business was closed (Part 4c): «وصل خارج الدوام». */
+  arrivedClosed: boolean;
+};
 
-const AGENT_STATE_SELECT = { needsHuman: true, needsHumanReason: true, agentPaused: true } as const;
+const AGENT_STATE_SELECT = { needsHuman: true, needsHumanReason: true, agentPaused: true, needsHumanWhileClosed: true } as const;
 
 function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -54,10 +60,11 @@ async function requireConversation(db: ScopedTx, conversationId: string) {
 const windowOf = (c: { channel: ConversationChannel; lastInboundAt: Date | null }): string | null =>
   c.channel === "WHATSAPP" ? (windowOpenUntil(c.lastInboundAt)?.toISOString() ?? null) : null;
 
-const agentStateOf = (c: AgentState): AgentState => ({
+const agentStateOf = (c: Omit<AgentState, "arrivedClosed"> & { needsHumanWhileClosed: boolean }): AgentState => ({
   needsHuman: c.needsHuman,
   needsHumanReason: c.needsHumanReason,
   agentPaused: c.agentPaused,
+  arrivedClosed: c.needsHuman && c.needsHumanWhileClosed,
 });
 
 /** Adds `media` to messages that have an image/voice note. */

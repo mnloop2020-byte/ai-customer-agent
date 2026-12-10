@@ -13,7 +13,8 @@ const sameDay = (a: Date, b: Date) =>
 
 /**
  * One conversation in the list, WhatsApp style: name and time on top; the last message, the "not replied"
- * mark and the green unread count below. Needs-human rows carry the orange tag and a pin.
+ * mark and the green unread count below. Needs-human rows carry the orange tag and a pin; Part 4c adds
+ * «وصل خارج الدوام» (flagged while closed) and «انتهت المهلة» (WhatsApp window closed).
  * `open`: the conversation shown in the pane (highlighted, and its unread count is not shown).
  */
 export function InboxRow({ item, href, open, now }: { item: InboxItem; href: string; open: boolean; now: Date }) {
@@ -64,6 +65,16 @@ export function InboxRow({ item, href, open, now }: { item: InboxItem; href: str
                 <Pin aria-hidden className="size-3" />
                 {t("inbox.needsYou")}
                 <span className="sr-only"> · {t("inbox.pinned")}</span>
+              </span>
+            )}
+            {item.arrivedClosed && (
+              <span title={t("inbox.arrivedClosedHint")} className="shrink-0 rounded-full bg-black/6 px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                {t("inbox.arrivedClosed")}
+              </span>
+            )}
+            {item.windowExpired && (
+              <span title={t("inbox.windowExpiredHint")} className="shrink-0 rounded-full bg-black/6 px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                {t("inbox.windowExpired")}
               </span>
             )}
             {item.awaitingReply && !item.needsHuman && (
