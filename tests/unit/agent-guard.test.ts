@@ -182,6 +182,20 @@ describe("checkReply: numbers heard in a voice note (Part 3d)", () => {
     expect(checkReply(reply("تمام، رقمك 0501234567", { sourceIds: [] }), c)).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "501234567" });
   });
 
+  test("guard: the question mark must be in the same sentence as the transcript-only number (final review)", () => {
+    const c = voiceCtx(["رقمي 0503334444"]);
+    const blocked = { ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "503334444" };
+    expect(checkReply(reply("رقمك 0503334444 تم تسجيله. هل تحتاج شيئاً آخر؟", { sourceIds: [] }), c)).toEqual(blocked);
+    expect(checkReply(reply("Saved 0503334444!\nAnything else?", { sourceIds: [] }), c)).toEqual(blocked);
+    expect(checkReply(reply("هل تحتاج شيئاً؟ رقمك 0503334444", { sourceIds: [] }), c)).toEqual(blocked);
+    expect(checkReply(reply("شكراً لك. رقمك 0503334444، صح؟", { sourceIds: [] }), c).ok).toBe(true);
+  });
+
+  test("guard: a decimal point is not a sentence end ('12.50' stays one number)", () => {
+    const c = voiceCtx(["المبلغ 12.50"]);
+    expect(checkReply(reply("المبلغ 12.50، صح؟", { sourceIds: [] }), c).ok).toBe(true);
+  });
+
   test("guard: number also in the catalog or a typed message → ok without a question mark", () => {
     const c = voiceCtx(["التبييض بـ 800 والموعد 5"], ["أبي يوم 5"]);
     expect(checkReply(reply("التبييض بـ 800 ريال، والموعد يوم 5"), c).ok).toBe(true);

@@ -216,13 +216,27 @@ export function transcriptOnlyNumbers(transcriptTexts: string[], allowed: Set<st
 /** A question mark, Arabic or Latin. */
 const QUESTION = /[؟?]/;
 
+/** Sentences, each keeping its end mark: split after "!", "?", "؟", a new line, or a "." not inside a number. */
+const sentencesOf = (text: string) => text.split(/(?<=[!?؟\n])|(?<=\.)(?!\d)/);
+
+/** The first transcript-only number in a sentence that is not asked back as a question (none → undefined). */
+function unaskedTranscriptNumber(text: string, transcriptOnly: Set<string> | undefined): string | undefined {
+  if (!transcriptOnly?.size) return undefined;
+  for (const sentence of sentencesOf(text)) {
+    if (QUESTION.test(sentence)) continue;
+    const found = numbersIn(sentence).find((n) => transcriptOnly.has(n));
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /**
  * Validates a model reply: shape (else FAILED), sourceIds limited to the items sent in this prompt (else
  * FAILED), every number in the reply text allowed, every price from the catalog or staff, and no number
  * written as a word (else GUARD_BLOCKED with the first offender).
  * The number check applies to every outcome, UNKNOWN and HANDOFF included.
- * `transcriptOnly` (numbers only heard in a voice note): allowed only in a reply that asks them back as a
- * question ("رقمك 0501234567، صح؟"); otherwise GUARD_BLOCKED (owner decision 2026-12-09, enforced in code).
+ * `transcriptOnly` (numbers only heard in a voice note): allowed only in a sentence that asks them back as a
+ * question ("رقمك 0501234567، صح؟" — the "؟"/"?" in the same sentence); otherwise GUARD_BLOCKED (owner decision 2026-12-09, enforced in code).
  */
 export function checkReply(
   raw: unknown,
@@ -237,7 +251,7 @@ export function checkReply(
     numbersIn(reply.reply).find((n) => !ctx.allowed.has(n)) ??
     pricedNumbersIn(reply.reply).find((n) => !ctx.prices.has(n)) ??
     numberWordsIn(reply.reply)[0] ??
-    (QUESTION.test(reply.reply) ? undefined : numbersIn(reply.reply).find((n) => ctx.transcriptOnly?.has(n)));
+    unaskedTranscriptNumber(reply.reply, ctx.transcriptOnly);
   if (blocked !== undefined) return { ok: false, outcome: "GUARD_BLOCKED", blockedNumber: blocked };
 
   const clean: AgentReply = { outcome: reply.outcome, reply: reply.reply, sourceIds: reply.sourceIds };
