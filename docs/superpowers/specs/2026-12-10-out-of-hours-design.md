@@ -1,7 +1,7 @@
 # Part 4c — Out-of-hours behaviour — Design
 
 > **Date:** 2026-12-10
-> **Status:** Approved by the owner (2026-12-10)
+> **Status:** Approved by the owner (2026-12-10) · Implemented on `feat/out-of-hours` (Tasks 1–8); owner review of the fixed texts and acceptance pending
 > **Depends on:** [Product decisions](2026-11-20-product-decisions-design.md) §5 "Human handoff" (out-of-hours rule) and §4 (Clinic template), [Agent + catalog](2026-11-30-agent-catalog-design.md) (opening hours, outcomes, guard), [Inbox](2026-11-30-inbox-design.md), [Notifications](2026-12-05-notifications-design.md) §5.4 (silent Push outside hours), [WhatsApp](2026-12-06-whatsapp-design.md) (24 h window, outbox, sweep), [Media + voice](2026-12-09-media-voice-design.md). Parts 1–5a, 3b and 3d are merged into `main` (`ba879c5`).
 > **Branch:** `feat/out-of-hours` from `main` (`ba879c5`)
 > **Next step after approval:** implementation plan, then step-by-step execution with the owner.
