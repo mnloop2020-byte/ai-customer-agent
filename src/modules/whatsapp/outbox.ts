@@ -63,7 +63,7 @@ export async function drainConversation(workspaceId: string, conversationId: str
       const { count } = await tx.message.updateMany({ where: { id: message.id, status: "PENDING" }, data: { claimedUntil: null, ...data } });
       await tx.conversation.updateMany({ where: { id: conversationId }, data: { updatedAt: new Date() } });
       if (count === 1 && data.status === "FAILED" && message.senderType === "AI") {
-        await flagUndeliveredAgentReplyInTx(tx, conversationId);
+        await flagUndeliveredAgentReplyInTx(tx, workspaceId, conversationId, now());
         undeliveredAgentReply = true;
       }
     });

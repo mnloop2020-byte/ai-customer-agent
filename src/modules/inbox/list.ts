@@ -1,6 +1,7 @@
 import type { ConversationChannel, NeedsHumanReason, Prisma } from "@/generated/prisma/client";
 import { isWebVisitor, searchWhere } from "@/modules/crm/contacts";
 import { requireId } from "@/modules/crm/ids";
+import { isWindowOpen } from "@/modules/whatsapp/window";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
 import { scopedDb, type ScopedTx } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
@@ -23,6 +24,10 @@ export type InboxItem = {
   needsHuman: boolean;
   needsHumanReason: NeedsHumanReason | null;
   agentPaused: boolean;
+  /** «وصل خارج الدوام»: needs a person, flagged while the business was closed (Part 4c). */
+  arrivedClosed: boolean;
+  /** «انتهت المهلة»: a WhatsApp conversation that needs a reply, but its 24-hour window has closed. */
+  windowExpired: boolean;
   lastMessageAt: Date;
   /** Whether the row matches the current filter and search (a changed row that stopped matching leaves). */
   inView: boolean;
@@ -48,6 +53,8 @@ const ROW_SELECT = {
   needsHuman: true,
   needsHumanReason: true,
   agentPaused: true,
+  needsHumanWhileClosed: true,
+  lastInboundAt: true,
   lastMessageAt: true,
   contact: { select: { id: true, displayName: true, identities: { select: { kind: true } } } },
   messages: { orderBy: { seq: "desc" }, take: 1, select: { body: true, senderType: true, createdAt: true } },
@@ -73,7 +80,7 @@ function viewWhere(filter: InboxFilter, q: string | undefined): Prisma.Conversat
   };
 }
 
-function toItem(row: Row, inView: boolean): InboxItem {
+function toItem(row: Row, inView: boolean, now: Date): InboxItem {
   const last = row.messages[0];
   return {
     conversationId: row.id,
@@ -87,6 +94,8 @@ function toItem(row: Row, inView: boolean): InboxItem {
     needsHuman: row.needsHuman,
     needsHumanReason: row.needsHumanReason,
     agentPaused: row.agentPaused,
+    arrivedClosed: row.needsHuman && row.needsHumanWhileClosed,
+    windowExpired: row.channel === "WHATSAPP" && (row.needsHuman || row.awaitingReply) && !isWindowOpen(row.lastInboundAt, now),
     lastMessageAt: row.lastMessageAt,
     inView,
   };
@@ -126,7 +135,7 @@ export async function listInbox(
   ]);
   const page = rows.slice(0, take);
   return {
-    items: page.map((r) => toItem(r, true)),
+    items: page.map((r) => toItem(r, true, new Date(syncedAt))),
     nextCursor: rows.length > take ? page[page.length - 1].id : null,
     counts,
     syncedAt,
@@ -166,7 +175,7 @@ export async function inboxChanges(
         ).map((r) => r.id),
       )
     : new Set<string>();
-  return { items: changed.map((r) => toItem(r, visible.has(r.id))), counts, syncedAt, truncated };
+  return { items: changed.map((r) => toItem(r, visible.has(r.id), new Date(syncedAt))), counts, syncedAt, truncated };
 }
 
 /** Conversations waiting for a person: handed over by the agent, or the customer's message has no reply yet. */

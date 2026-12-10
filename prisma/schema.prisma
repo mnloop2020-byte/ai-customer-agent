@@ -119,6 +119,7 @@ model Organization {
   tenantPushSubscriptions    PushSubscription[]
   tenantWhatsAppNumbers      WhatsAppNumber[]
   tenantMessageMedia         MessageMedia[]
+  tenantClosures             Closure[]
 
   @@map("organization")
 }
@@ -485,23 +486,25 @@ enum MessageStatus {
 
 /// One long-running thread per customer and channel (like WhatsApp), not tickets.
 model Conversation {
-  id                String              @id @default(cuid())
-  workspaceId       String
-  contactId         String
-  channel           ConversationChannel
-  lastSeq           Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
-  awaitingReply     Boolean             @default(false) // last message is inbound; kept in the same locked transaction
-  lastMessageAt     DateTime            @default(now())
-  lastInboundAt     DateTime?
-  lastOutboundAt    DateTime?
-  needsHuman        Boolean             @default(false) // a person must look at this conversation (Part 5a)
-  needsHumanReason  NeedsHumanReason?
-  agentPaused       Boolean             @default(false) // the agent stays silent here until staff resume it
-  lastReadSeq       Int                 @default(0) // the team has read every message up to this seq (Part 4a)
-  unreadCount       Int                 @default(0) // INBOUND messages with seq > lastReadSeq; kept under the row lock
-  alertPendingSince DateTime? // an alert was sent and the team has not engaged yet: dedupe mark (Part 4b, notifications/consider.ts)
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
+  id                    String              @id @default(cuid())
+  workspaceId           String
+  contactId             String
+  channel               ConversationChannel
+  lastSeq               Int                 @default(0) // last message seq; taken under a row lock (see messaging/conversations.ts)
+  awaitingReply         Boolean             @default(false) // last message is inbound; kept in the same locked transaction
+  lastMessageAt         DateTime            @default(now())
+  lastInboundAt         DateTime?
+  lastOutboundAt        DateTime?
+  needsHuman            Boolean             @default(false) // a person must look at this conversation (Part 5a)
+  needsHumanReason      NeedsHumanReason?
+  agentPaused           Boolean             @default(false) // the agent stays silent here until staff resume it
+  lastReadSeq           Int                 @default(0) // the team has read every message up to this seq (Part 4a)
+  unreadCount           Int                 @default(0) // INBOUND messages with seq > lastReadSeq; kept under the row lock
+  alertPendingSince     DateTime? // an alert was sent and the team has not engaged yet: dedupe mark (Part 4b, notifications/consider.ts)
+  needsHumanWhileClosed Boolean             @default(false) // needsHuman was set while closed for the customer; cleared with needsHuman (Part 4c)
+  closedNoticeUntil     DateTime? // the next opening already announced to this customer: one closed notice per closed stretch (Part 4c)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
 
   workspace           Organization         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact             Contact              @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade)
@@ -618,6 +621,7 @@ enum AgentOutcome {
   GUARD_BLOCKED
   FAILED
   SKIPPED
+  CLOSED_ACK // closed: fixed acknowledgement, no model call (Part 4c)
 }
 
 enum NeedsHumanReason {
@@ -626,6 +630,7 @@ enum NeedsHumanReason {
   CUSTOMER_REQUEST
   MEDICAL
   AGENT_ERROR
+  COMPLAINT // the customer complained (Part 4c)
 }
 
 /// One row per workspace, created on first save.
@@ -635,6 +640,7 @@ model AgentSettings {
   enabled             Boolean  @default(false) // only the owner turns the agent on
   businessDescription String   @default("")
   openingHours        Json     @default("{\"sun\":[],\"mon\":[],\"tue\":[],\"wed\":[],\"thu\":[],\"fri\":[],\"sat\":[]}") // see agent/hours.ts
+  alwaysOpen          Boolean  @default(false) // a 24 h business says so explicitly; no hours and not always open → the agent cannot be on (Part 4c)
   updatedAt           DateTime @updatedAt
 
   workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -726,6 +732,23 @@ model QuickReply {
   @@unique([workspaceId, id])
   @@index([workspaceId])
   @@map("quick_reply")
+}
+
+/// A closed date range (holiday), in the workspace's time zone, inclusive (Part 4c). At most 50 per workspace.
+model Closure {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String // 1–60, shown to the customer («إجازة عيد الفطر»)
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date // ≥ startDate, span ≤ 31 days
+  note        String? // 0–200, owner-written, shown to the customer
+  createdAt   DateTime @default(now())
+
+  workspace Organization @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, endDate])
+  @@map("closure")
 }
 
 // ---------- Notifications (Part 4b) ----------

@@ -61,6 +61,8 @@ describe("agent settings", () => {
       enabled: false,
       businessDescription: "",
       openingHours: EMPTY_HOURS,
+      alwaysOpen: false,
+      scheduled: false,
       configured: true,
       activeItemCount: 0,
     });
@@ -69,7 +71,7 @@ describe("agent settings", () => {
 
   test("staff can save the profile; it reads back cleaned", async () => {
     const c = await clinic();
-    await saveAgentProfile(c.staff, { businessDescription: "  عيادة أسنان في الرياض‮ ", openingHours: HOURS });
+    await saveAgentProfile(c.staff, { businessDescription: "  عيادة أسنان في الرياض‮ ", openingHours: HOURS, alwaysOpen: false });
     const settings = await getAgentSettings(c.owner);
     expect(settings.businessDescription).toBe("عيادة أسنان في الرياض");
     expect(settings.openingHours).toEqual(HOURS);
@@ -78,13 +80,14 @@ describe("agent settings", () => {
   test("an invalid profile → VALIDATION and nothing saved", async () => {
     const c = await clinic();
     const overnight = { ...EMPTY_HOURS, fri: [{ open: "16:00", close: "02:00" }] };
-    expect(await code(saveAgentProfile(c.owner, { businessDescription: "x", openingHours: overnight }))).toBe("VALIDATION");
-    expect(await code(saveAgentProfile(c.owner, { businessDescription: "x".repeat(1001), openingHours: HOURS }))).toBe("VALIDATION");
+    expect(await code(saveAgentProfile(c.owner, { businessDescription: "x", openingHours: overnight, alwaysOpen: false }))).toBe("VALIDATION");
+    expect(await code(saveAgentProfile(c.owner, { businessDescription: "x".repeat(1001), openingHours: HOURS, alwaysOpen: false }))).toBe("VALIDATION");
     expect(await prisma.agentSettings.count()).toBe(0);
   });
 
   test("only the owner can enable; one audit row per real change", async () => {
     const c = await clinic();
+    await saveAgentProfile(c.owner, { businessDescription: "", openingHours: HOURS, alwaysOpen: false });
     expect(await code(setAgentEnabled(c.staff, true))).toBe("FORBIDDEN");
     expect((await getAgentSettings(c.owner)).enabled).toBe(false);
 
@@ -98,7 +101,7 @@ describe("agent settings", () => {
       orderBy: { createdAt: "asc" },
       select: { action: true },
     });
-    expect(actions.map((a) => a.action)).toEqual(["agent.enabled", "agent.disabled"]);
+    expect(actions.map((a) => a.action)).toEqual(["agent.profile_updated", "agent.enabled", "agent.disabled"]);
   });
 
   test("enabling without OPENROUTER_API_KEY → VALIDATION; settings say not configured", async () => {
@@ -107,6 +110,42 @@ describe("agent settings", () => {
     expect((await getAgentSettings(c.owner)).configured).toBe(false);
     expect(await code(setAgentEnabled(c.owner, true))).toBe("VALIDATION");
     await setAgentEnabled(c.owner, false); // turning off is always allowed
+  });
+});
+
+describe("opening hours are required to turn the agent on (Part 4c)", () => {
+  test("enabling with no hours and not always open → VALIDATION, no audit row", async () => {
+    const c = await clinic();
+    expect(await code(setAgentEnabled(c.owner, true))).toBe("VALIDATION");
+    await saveAgentProfile(c.owner, { businessDescription: "", openingHours: EMPTY_HOURS, alwaysOpen: false });
+    expect(await code(setAgentEnabled(c.owner, true))).toBe("VALIDATION");
+    expect((await getAgentSettings(c.owner)).enabled).toBe(false);
+    expect(await prisma.auditLog.count({ where: { workspaceId: c.workspaceId, action: "agent.enabled" } })).toBe(0);
+  });
+
+  test("always open is a schedule: enabling is allowed; the value round-trips", async () => {
+    const c = await clinic();
+    expect((await getAgentSettings(c.owner)).alwaysOpen).toBe(false);
+    await saveAgentProfile(c.staff, { businessDescription: "", openingHours: EMPTY_HOURS, alwaysOpen: true });
+    expect((await getAgentSettings(c.owner)).alwaysOpen).toBe(true);
+    await setAgentEnabled(c.owner, true);
+    expect((await getAgentSettings(c.owner)).enabled).toBe(true);
+  });
+
+  test("while the agent is on, saving an empty schedule → VALIDATION and nothing saved", async () => {
+    const c = await clinic();
+    await saveAgentProfile(c.owner, { businessDescription: "قبل", openingHours: HOURS, alwaysOpen: false });
+    await setAgentEnabled(c.owner, true);
+    expect(
+      await code(saveAgentProfile(c.owner, { businessDescription: "بعد", openingHours: EMPTY_HOURS, alwaysOpen: false })),
+    ).toBe("VALIDATION");
+    const settings = await getAgentSettings(c.owner);
+    expect([settings.businessDescription, settings.openingHours]).toEqual(["قبل", HOURS]);
+
+    // Turned off, an empty schedule may be saved (the owner is still setting things up).
+    await setAgentEnabled(c.owner, false);
+    await saveAgentProfile(c.owner, { businessDescription: "بعد", openingHours: EMPTY_HOURS, alwaysOpen: false });
+    expect((await getAgentSettings(c.owner)).openingHours).toEqual(EMPTY_HOURS);
   });
 });
 
@@ -190,7 +229,7 @@ describe("knowledge items", () => {
     const item = await createKnowledgeItem(c.owner, { kind: "FAQ", title: "عنوان سري", body: "جواب سري 0551234567" });
     await updateKnowledgeItem(c.owner, item.id, { kind: "FAQ", title: "عنوان سري ٢", body: "جواب سري" });
     await archiveKnowledgeItem(c.owner, item.id);
-    await saveAgentProfile(c.owner, { businessDescription: "وصف سري", openingHours: HOURS });
+    await saveAgentProfile(c.owner, { businessDescription: "وصف سري", openingHours: HOURS, alwaysOpen: false });
     const rows = await prisma.auditLog.findMany({ where: { workspaceId: c.workspaceId } });
     expect(rows.map((r) => r.action)).toEqual(
       expect.arrayContaining(["knowledge.created", "knowledge.updated", "knowledge.archived", "agent.profile_updated"]),

@@ -1,9 +1,12 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { ModelClient } from "@/modules/agent/model";
 import { prepareConversationMedia, retryDueMedia, type PrepareDeps } from "@/modules/media/prepare";
+import { isClosedForCustomer } from "@/modules/agent/hours";
+import { loadScheduleInTx } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { considerAlert } from "@/modules/notifications/consider";
 import { prisma } from "@/shared/db/client";
+import { scopedDb } from "@/shared/db/scoped";
 import { logger } from "@/shared/logging/logger";
 import type { WhatsAppClient } from "./client";
 import { drainConversation, drainDue } from "./outbox";
@@ -13,7 +16,9 @@ import { drainConversation, drainDue } from "./outbox";
 //   1. sends due PENDING messages (retries, and sends lost before their immediate attempt);
 //   2. lost turns: the customer's message is the latest in its conversation, 2–15 minutes old, the agent is
 //      on there and no agent_run exists for it → run the turn now, then considerAlert (as trigger.ts does).
-//      Never older: turning the agent on, or deploying, must not answer old messages;
+//      Never older: turning the agent on, or deploying, must not answer old messages. A paused or flagged
+//      conversation is included only while its business is closed (Part 4c: the turn may send the night's
+//      acknowledgement); during opening hours it is left to staff, as before;
 //   3. late messages: the same but 15 minutes–24 hours old, unread, no alert pending → alert only, never a
 //      late automatic reply;
 //   4. stuck turns: a run that never finished (crashed mid-turn), over 5 minutes old → alert only; a second
@@ -39,7 +44,14 @@ const ALERT_MAX_AGE = 24 * 60 * MIN;
 /** Rows per search per sweep; the rest wait for the next minute. */
 const BATCH = 100;
 
-type Found = { workspaceId: string; conversationId: string; messageId: string; channel: "WEB_CHAT" | "WHATSAPP" };
+type Found = {
+  workspaceId: string;
+  conversationId: string;
+  messageId: string;
+  channel: "WEB_CHAT" | "WHATSAPP";
+  /** Lost-turn search only: the conversation is staff's unless the business is closed. */
+  staffOnly?: boolean;
+};
 
 const errName = (error: unknown) => (error instanceof Error ? error.name : typeof error);
 const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
@@ -48,11 +60,11 @@ const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
 async function unansweredWithoutRun(now: Date, from: number, to: number, extra: "agentCanAnswer" | "unreadNotAlerted") {
   const condition =
     extra === "agentCanAnswer"
-      ? Prisma.sql`AND c."agentPaused" = false AND c."needsHuman" = false
-          AND EXISTS (SELECT 1 FROM "agent_settings" s WHERE s."workspaceId" = c."workspaceId" AND s."enabled" = true)`
+      ? Prisma.sql`AND EXISTS (SELECT 1 FROM "agent_settings" s WHERE s."workspaceId" = c."workspaceId" AND s."enabled" = true)`
       : Prisma.sql`AND c."lastReadSeq" < c."lastSeq" AND c."alertPendingSince" IS NULL`;
   return prisma.$queryRaw<Found[]>`
-    SELECT c."workspaceId", c."id" AS "conversationId", m."id" AS "messageId", c."channel"::text AS "channel"
+    SELECT c."workspaceId", c."id" AS "conversationId", m."id" AS "messageId", c."channel"::text AS "channel",
+      (c."agentPaused" OR c."needsHuman") AS "staffOnly"
     FROM "conversation" c
     JOIN "message" m ON m."conversationId" = c."id" AND m."seq" = c."lastSeq"
     WHERE c."awaitingReply" = true
@@ -103,6 +115,10 @@ export async function runSweep(deps: SweepDeps = {}): Promise<SweepResult> {
   await step("lostTurns", async () => {
     for (const f of await unansweredWithoutRun(now, LOST_MIN_AGE, LOST_MAX_AGE, "agentCanAnswer")) {
       try {
+        if (f.staffOnly) {
+          const db = scopedDb({ workspaceId: f.workspaceId });
+          if (!isClosedForCustomer(await loadScheduleInTx(db, f.workspaceId, now), now)) continue;
+        }
         await prepareConversationMedia(f.workspaceId, f.conversationId, mediaDeps);
         const outcome = await runAgentTurn({ workspaceId: f.workspaceId, triggerMessageId: f.messageId }, { model: deps.model, now: deps.now });
         if (outcome) result.recovered += 1;

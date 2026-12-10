@@ -113,6 +113,7 @@ const DEMO_PROFILE = {
     fri: [],
     sat: [{ open: "16:00", close: "22:00" }],
   } satisfies OpeningHours,
+  alwaysOpen: false,
 };
 
 const DEMO_CATALOG: KnowledgeItemInput[] = [

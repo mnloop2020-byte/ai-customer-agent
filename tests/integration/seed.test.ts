@@ -106,6 +106,7 @@ describe("seedDevelopment", () => {
 
     const settings = await getAgentSettings(clinic);
     expect(settings.enabled).toBe(false);
+    expect(settings.alwaysOpen).toBe(false); // real hours, so the agent can be turned on (Part 4c)
     expect(settings.businessDescription).not.toBe("");
     expect(settings.openingHours).toEqual({
       sun: [{ open: "09:00", close: "21:00" }],

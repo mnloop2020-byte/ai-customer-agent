@@ -262,3 +262,29 @@ describe("inbox routes", () => {
     expect((await inboxGet(new Request(`${ORIGIN}/api/inbox?cursor=${"x".repeat(65)}`, { headers: w.headers }))).status).toBe(422);
   });
 });
+
+describe("after-hours labels (Part 4c)", () => {
+  test("arrivedClosed = needsHuman and set while closed; windowExpired = WhatsApp needing a reply with its window closed", async () => {
+    const w = await workspace();
+    const night = await conversation(w, "ليلى");
+    await prisma.conversation.update({
+      where: { id: night },
+      data: { needsHuman: true, needsHumanReason: "CUSTOMER_REQUEST", needsHumanWhileClosed: true },
+    });
+    const handled = await conversation(w, "منى");
+    await prisma.conversation.update({ where: { id: handled }, data: { needsHumanWhileClosed: true } }); // no needsHuman → no label
+    const expired = await conversation(w, "سعد");
+    await prisma.conversation.update({ where: { id: expired }, data: { channel: "WHATSAPP", awaitingReply: true, lastInboundAt: at(25 * 60) } });
+    const fresh = await conversation(w, "هند");
+    await prisma.conversation.update({ where: { id: fresh }, data: { channel: "WHATSAPP", awaitingReply: true, lastInboundAt: at(60) } });
+    const answered = await conversation(w, "فهد", [IN, AI]);
+    await prisma.conversation.update({ where: { id: answered }, data: { channel: "WHATSAPP", lastInboundAt: at(25 * 60) } });
+
+    const flags = (items: Array<{ contactName: string; arrivedClosed: boolean; windowExpired: boolean }>) =>
+      Object.fromEntries(items.map((i) => [i.contactName, [i.arrivedClosed, i.windowExpired]]));
+    const expected = { ليلى: [true, false], منى: [false, false], سعد: [false, true], هند: [false, false], فهد: [false, false] };
+    expect(flags((await listInbox(w.headers, {})).items)).toEqual(expected);
+    const since = new Date(Date.now() - 60_000).toISOString();
+    expect(flags((await inboxChanges(w.headers, { since })).items)).toEqual(expected);
+  });
+});

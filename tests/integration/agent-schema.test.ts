@@ -120,4 +120,24 @@ describe("agent catalog schema guarantees", () => {
     await prisma.contact.delete({ where: { id: w.contactId } });
     expect([await prisma.unansweredQuestion.count(), await prisma.agentRun.count()]).toEqual([0, 0]);
   });
+
+  test("Part 4c: alwaysOpen, conversation closed-flags, COMPLAINT, CLOSED_ACK and the closure table", async () => {
+    const w = await makeWorkspace("a");
+    const settings = await prisma.agentSettings.create({ data: { workspaceId: w.workspaceId } });
+    expect(settings.alwaysOpen).toBe(false);
+
+    const c = await prisma.conversation.findUniqueOrThrow({ where: { id: w.conversationId } });
+    expect([c.needsHumanWhileClosed, c.closedNoticeUntil]).toEqual([false, null]);
+    await prisma.conversation.update({ where: { id: w.conversationId }, data: { needsHumanReason: "COMPLAINT" } });
+    await prisma.agentRun.create({
+      data: { workspaceId: w.workspaceId, conversationId: w.conversationId, triggerMessageId: w.messageId, outcome: "CLOSED_ACK" },
+    });
+
+    const closure = await prisma.closure.create({
+      data: { workspaceId: w.workspaceId, name: "إجازة", startDate: new Date("2026-12-19"), endDate: new Date("2026-12-20") },
+    });
+    expect([closure.note, closure.startDate.toISOString().slice(0, 10)]).toEqual([null, "2026-12-19"]);
+    await prisma.organization.delete({ where: { id: w.workspaceId } });
+    expect(await prisma.closure.count()).toBe(0);
+  });
 });

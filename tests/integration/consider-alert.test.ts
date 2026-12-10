@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { setAgentEnabled } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { markConversationRead } from "@/modules/inbox/read-state";
 import { resumeAgent, sendStaffMessage, staffMessagesAfter } from "@/modules/messaging/staff";
@@ -17,7 +16,7 @@ import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, fakeModel, handoff } from "../helpers/agent";
+import { answer, enableAgent, fakeModel, handoff } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 import { fakePush } from "../helpers/push";
 
@@ -51,7 +50,7 @@ async function business(prefix = "a", opts: { agent?: boolean } = {}) {
   await acceptInvitation(staff.headers, invitationId);
   const org = await prisma.organization.update({ where: { id: workspaceId }, data: { webChatEnabled: true } });
   const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
-  if (opts.agent) await setAgentEnabled(owner.headers, true);
+  if (opts.agent) await enableAgent(owner.headers);
   await saveMyPushSubscription(owner.headers, { endpoint: `https://fcm.googleapis.com/fcm/send/${prefix}-owner`, keys: KEYS });
   clearMemoryOutbox();
   return { owner: owner.headers, staff: staff.headers, workspaceId, scope };

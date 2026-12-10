@@ -3,7 +3,8 @@ import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from 
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
 import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
-import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { closuresUntil } from "@/modules/agent/hours";
+import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { isLocale } from "@/shared/i18n/config";
 
 // prompt → model → guard, without writing anything. Shared by the live turn (turn.ts) and the playground,
@@ -17,7 +18,7 @@ export type ComposeResult = {
   reply: string | null;
   sourceIds: string[];
   question?: string;
-  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL";
+  handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT";
   blockedNumber?: string;
   model?: string;
   inputTokens?: number;
@@ -27,13 +28,14 @@ export type ComposeResult = {
 
 /** Everything the prompt needs about the workspace: name, type, time zone, language, profile, active items. */
 export async function loadAgentContext(tx: Tx, workspaceId: string): Promise<AgentContext> {
-  const [org, settings, items] = await Promise.all([
+  const [org, settings, items, schedule] = await Promise.all([
     tx.organization.findUniqueOrThrow({
       where: { id: workspaceId },
       select: { name: true, template: true, timezone: true, defaultLocale: true },
     }),
     loadAgentSettingsInTx(tx),
     loadActiveItemsInTx(tx),
+    loadScheduleInTx(tx, workspaceId),
   ]);
   return {
     workspace: {
@@ -45,6 +47,7 @@ export async function loadAgentContext(tx: Tx, workspaceId: string): Promise<Age
     businessDescription: settings.businessDescription,
     openingHours: settings.openingHours,
     items,
+    schedule,
   };
 }
 
@@ -71,6 +74,7 @@ export async function composeReply(
     items: context.items,
     businessDescription: context.businessDescription,
     openingHours: context.openingHours,
+    closures: closuresUntil(context.schedule, now, null), // the ones the prompt shows
     timeZone: context.workspace.timeZone,
     now,
     customerTexts: sent.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),

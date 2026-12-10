@@ -11,3 +11,8 @@ const copy: Record<Locale, (typeof ar)["agentReplies"]> = { ar: ar.agentReplies,
 export function fixedReply(locale: Locale, key: "guardBlocked" | "failed" | "askToWrite" | "nonTextHandoff"): string {
   return copy[locale][key];
 }
+
+/** The out-of-hours texts (Part 4c), used by agent/closed.ts. */
+export function closedCopy(locale: Locale): (typeof ar)["agentReplies"]["closed"] {
+  return copy[locale].closed;
+}

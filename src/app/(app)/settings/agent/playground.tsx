@@ -8,13 +8,12 @@ import { tryAgentAction } from "@/modules/agent/actions";
 import type { TryAgentResult } from "@/modules/agent/playground";
 import { Button } from "@/shared/ui/components/button";
 import { cn } from "@/shared/ui/cn";
+import { AgentEntry } from "./agent-entry";
 
 type Entry = { role: "customer"; body: string } | { role: "agent"; body: string; result: TryAgentResult };
 
 /** The server accepts up to 10 messages per try, the last one from the customer. */
 const MAX_MESSAGES = 10;
-
-const isolate = (text: string) => `⁨${text}⁩`;
 
 /**
  * A temporary chat with the agent, kept only in this browser tab (the server stores nothing). Each reply
@@ -69,26 +68,12 @@ export function Playground({ configured }: { configured: boolean }) {
                 <span className="text-xs text-muted-foreground">
                   {entry.role === "customer" ? t("agentSettings.you") : t("agentSettings.agent")}
                 </span>
-                <p
-                  className={cn(
-                    "rounded-xl px-3 py-2 text-sm whitespace-pre-wrap",
-                    entry.role === "customer" ? "bg-primary text-primary-foreground" : "border border-black/7 bg-white",
-                  )}
-                >
-                  <bdi>{entry.body}</bdi>
-                </p>
-                {entry.role === "agent" && (
-                  <div className="grid gap-0.5 text-xs text-muted-foreground">
-                    <span className={cn(entry.result.outcome !== "ANSWERED" && "font-medium text-ink-2")}>
-                      {t(`agentSettings.outcome.${entry.result.outcome}`)}
-                    </span>
-                    {entry.result.sources.length > 0 && (
-                      <span>{t("agentSettings.sources", { titles: entry.result.sources.map(isolate).join(" · ") })}</span>
-                    )}
-                    {entry.result.blockedNumber && (
-                      <span>{t("agentSettings.blocked", { number: isolate(entry.result.blockedNumber) })}</span>
-                    )}
-                  </div>
+                {entry.role === "agent" ? (
+                  <AgentEntry body={entry.body} result={entry.result} />
+                ) : (
+                  <p className="rounded-xl bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
+                    <bdi>{entry.body}</bdi>
+                  </p>
                 )}
               </li>
             ))}

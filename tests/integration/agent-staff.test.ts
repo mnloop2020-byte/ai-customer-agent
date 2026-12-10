@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
+import { EMPTY_HOURS } from "@/modules/agent/hours";
 import { tryAgent } from "@/modules/agent/playground";
+import { saveAgentProfile } from "@/modules/agent/settings";
 import { fixedReply } from "@/modules/agent/replies";
-import { setAgentEnabled } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listContacts } from "@/modules/crm/contacts";
@@ -19,7 +20,7 @@ import { AppError } from "@/shared/errors/app-error";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter } from "../helpers/after-queue";
-import { answer, fakeModel, unknown } from "../helpers/agent";
+import { answer, enableAgent, fakeModel, handoff, unknown } from "../helpers/agent";
 import { signUpVerified } from "../helpers/auth";
 
 const originalKey = env.OPENROUTER_API_KEY;
@@ -52,7 +53,7 @@ async function business(prefix = "a", enabled = true) {
   const org = await prisma.organization.update({ where: { id: ctx.workspaceId }, data: { webChatEnabled: true } });
   const scope = (await resolvePublicChat(org.slug)) as PublicChatScope;
   const whitening = await createKnowledgeItem(owner.headers, { kind: "SERVICE", title: "تبييض", price: { amount: "800" } });
-  if (enabled) await setAgentEnabled(owner.headers, true);
+  if (enabled) await enableAgent(owner.headers);
   return { owner: owner.headers, staff: staff.headers, staffUserId: staff.userId, workspaceId: ctx.workspaceId, scope, whiteningId: whitening.id };
 }
 
@@ -158,13 +159,13 @@ describe("staff controls", () => {
     const ai = conv!.messages.find((m) => m.senderType === "AI")!;
     expect(ai.sources).toEqual(["تبييض"]);
     expect(conv!.messages.find((m) => m.senderType === "CONTACT")!.sources).toBeUndefined();
-    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false });
+    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
 
     // Archived items still name the source.
     await prisma.knowledgeItem.update({ where: { id: b.whiteningId }, data: { status: "ARCHIVED" } });
     const page = await staffMessagesAfter(b.staff, v.conversationId, 1);
     expect(page.messages.map((m) => m.sources)).toEqual([["تبييض"]]);
-    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false });
+    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
 
     const seen = await visitorMessages(b.scope, v.token, 1);
     expect(seen.messages).toHaveLength(1);
@@ -177,7 +178,21 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false });
+  });
+
+  test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {
+    const b = await business();
+    const day = { open: "09:00", close: "19:00" };
+    await saveAgentProfile(b.owner, { businessDescription: "", openingHours: { ...EMPTY_HOURS, wed: [day], thu: [day] }, alwaysOpen: false });
+    const v = await visitor(b.scope);
+    const wedNight = new Date("2026-12-16T23:00:00+03:00");
+    const model = fakeModel(() => unknown("خلني أتأكد", "هل يوجد مواقف؟"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model, now: () => wedNight })).toBe("UNKNOWN");
+    expect((await getContactConversation(b.staff, v.contactId))!.agent).toMatchObject({ needsHuman: true, arrivedClosed: true });
+
+    await reply(b.staff, v.conversationId);
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.arrivedClosed).toBe(false);
   });
 
   test("listContacts({ needsHuman: true }) and needsHumanCount/attentionCount", async () => {
@@ -269,7 +284,7 @@ describe("tryAgent (playground)", () => {
     const ok = await tryAgent(b.staff, [{ role: "customer", body: "كم التبييض؟" }], {
       model: fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId])),
     });
-    expect(ok).toEqual({ outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sources: ["تبييض"] });
+    expect(ok).toEqual({ outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sources: ["تبييض"], closedNow: false });
 
     const blocked = await tryAgent(
       b.owner,
@@ -280,15 +295,40 @@ describe("tryAgent (playground)", () => {
       ],
       { model: fakeModel(() => answer("التنظيف بـ 350 ريال")) },
     );
-    expect(blocked).toEqual({ outcome: "GUARD_BLOCKED", reply: fixedReply("ar", "guardBlocked"), sources: [], blockedNumber: "350" });
+    expect(blocked).toEqual({ outcome: "GUARD_BLOCKED", reply: fixedReply("ar", "guardBlocked"), sources: [], blockedNumber: "350", closedNow: false });
 
     const failed = await tryAgent(b.owner, [{ role: "customer", body: "مرحبا" }], {
       model: fakeModel(() => {
         throw new Error("boom");
       }),
     });
-    expect(failed).toEqual({ outcome: "FAILED", reply: fixedReply("ar", "failed"), sources: [] });
+    expect(failed).toEqual({ outcome: "FAILED", reply: fixedReply("ar", "failed"), sources: [], closedNow: false });
 
+    expect(await rowCounts()).toEqual(before);
+  });
+
+  test("at night: what the customer would receive (closed text) and closedNow; nothing written (Part 4c)", async () => {
+    const b = await business();
+    const DAY = { open: "09:00", close: "19:00" };
+    const week = { ...EMPTY_HOURS, sun: [DAY], mon: [DAY], tue: [DAY], wed: [DAY], thu: [DAY] };
+    await saveAgentProfile(b.owner, { businessDescription: "", openingHours: week, alwaysOpen: false });
+    const before = await rowCounts();
+    const night = new Date("2026-12-16T23:00:00+03:00");
+    const result = await tryAgent(b.owner, [{ role: "customer", body: "ابغى أكلم موظف" }], {
+      model: fakeModel(() => handoff("بيكلمك أحد الحين", "CUSTOMER_REQUEST")),
+      now: () => night,
+    });
+    expect(result).toEqual({
+      outcome: "HANDOFF",
+      reply: "وصل طلبك وسجّلناه للفريق. دوامنا انتهى الحين، ويرد عليك أحد من الفريق بكرة الساعة 9:00 صباحاً.",
+      sources: [],
+      closedNow: true,
+    });
+    const answered = await tryAgent(b.owner, [{ role: "customer", body: "كم التبييض؟" }], {
+      model: fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId])),
+      now: () => night,
+    });
+    expect(answered).toMatchObject({ reply: "التبييض بـ 800 ريال", closedNow: true });
     expect(await rowCounts()).toEqual(before);
   });
 

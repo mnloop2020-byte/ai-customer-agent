@@ -230,6 +230,21 @@ describe("WhatsApp outbox", () => {
     const conv = await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } });
     expect([conv.awaitingReply, conv.needsHuman, conv.needsHumanReason, conv.agentPaused]).toEqual([true, true, "AGENT_ERROR", true]);
     expect(conv.alertPendingSince).not.toBeNull();
+    expect(conv.needsHumanWhileClosed).toBe(false); // no schedule: never "closed"
+  });
+
+  test("an undelivered agent reply while closed also marks «arrived after hours» (Part 4c)", async () => {
+    const c = await chat();
+    // A holiday around today, so "closed" holds whatever the real time is.
+    const day = (offset: number) => new Date(Date.now() + offset * 24 * 3600_000).toISOString().slice(0, 10);
+    await prisma.agentSettings.create({ data: { workspaceId: c.workspaceId, alwaysOpen: true } });
+    await prisma.closure.create({
+      data: { workspaceId: c.workspaceId, name: "إجازة", startDate: new Date(day(-2)), endDate: new Date(day(2)) },
+    });
+    await queue(c, "رد الوكيل");
+    await drainConversation(c.workspaceId, c.conversationId, { client: fakeWhatsApp([{ ok: false, retryable: false, code: "190" }]) });
+    const conv = await prisma.conversation.findUniqueOrThrow({ where: { id: c.conversationId } });
+    expect([conv.needsHuman, conv.agentPaused, conv.needsHumanWhileClosed]).toEqual([true, true, true]);
   });
 
   test("an agent reply failing on a closed window is flagged the same way; a failed staff reply changes no flags", async () => {

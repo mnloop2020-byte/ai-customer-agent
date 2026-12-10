@@ -1,3 +1,5 @@
+import { isClosedForCustomer } from "@/modules/agent/hours";
+import { loadScheduleInTx } from "@/modules/agent/settings";
 import type { Tx } from "@/modules/crm/activity";
 import { considerAlert } from "@/modules/notifications/consider";
 import { scopedDb } from "@/shared/db/scoped";
@@ -6,11 +8,27 @@ import { scopedDb } from "@/shared/db/scoped";
 // `failed` status webhook). Appending the reply had marked the conversation answered; without this the
 // customer would get silence while the inbox showed nothing to do (final review I-1).
 
-/** In the transaction that made the agent's message FAILED: the conversation awaits a reply and needs a person. */
-export async function flagUndeliveredAgentReplyInTx(tx: Tx, conversationId: string): Promise<void> {
+/**
+ * In the transaction that made the agent's message FAILED: the conversation awaits a reply and needs a person,
+ * at any hour (a technical problem; further sends would likely fail too). While closed it is also marked
+ * «arrived after hours» (Part 4c).
+ */
+export async function flagUndeliveredAgentReplyInTx(
+  tx: Tx,
+  workspaceId: string,
+  conversationId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const closed = isClosedForCustomer(await loadScheduleInTx(tx, workspaceId, now), now);
   await tx.conversation.updateMany({
     where: { id: conversationId },
-    data: { awaitingReply: true, needsHuman: true, needsHumanReason: "AGENT_ERROR", agentPaused: true },
+    data: {
+      awaitingReply: true,
+      needsHuman: true,
+      needsHumanReason: "AGENT_ERROR",
+      agentPaused: true,
+      ...(closed ? { needsHumanWhileClosed: true } : {}),
+    },
   });
 }
 

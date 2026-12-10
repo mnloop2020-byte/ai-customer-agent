@@ -20,10 +20,21 @@ export function fakeModel(
 
 export const answer = (reply: string, sourceIds: string[] = []) => ({ outcome: "ANSWERED", reply, sourceIds, question: null, handoffReason: null });
 export const unknown = (reply: string, question: string) => ({ outcome: "UNKNOWN", reply, sourceIds: [], question, handoffReason: null });
-export const handoff = (reply: string, reason: "CUSTOMER_REQUEST" | "MEDICAL") => ({
+export const handoff = (reply: string, reason: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT") => ({
   outcome: "HANDOFF",
   reply,
   sourceIds: [],
   question: null,
   handoffReason: reason,
 });
+
+/**
+ * Turns the agent on in a test workspace. Since Part 4c the agent needs a schedule: "always open" keeps the
+ * pre-4c behaviour (answers at any hour) for tests that are not about opening hours.
+ */
+export async function enableAgent(ownerHeaders: Headers): Promise<void> {
+  const { saveAgentProfile, setAgentEnabled } = await import("@/modules/agent/settings");
+  const { EMPTY_HOURS } = await import("@/modules/agent/hours");
+  await saveAgentProfile(ownerHeaders, { businessDescription: "", openingHours: EMPTY_HOURS, alwaysOpen: true });
+  await setAgentEnabled(ownerHeaders, true);
+}

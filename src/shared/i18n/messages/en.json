@@ -433,7 +433,11 @@
     "quickReplies": "Saved replies",
     "quickRepliesEmpty": "No saved replies yet.",
     "quickRepliesManage": "Manage",
-    "quickRepliesHint": "Type / at the start of a message to see saved replies."
+    "quickRepliesHint": "Type / at the start of a message to see saved replies.",
+    "arrivedClosed": "Arrived after hours",
+    "windowExpired": "Reply window closed",
+    "arrivedClosedHint": "The customer asked for a person or a question while you were closed; the agent told them when you reply.",
+    "windowExpiredHint": "24 hours have passed since the customer's last WhatsApp message: you can reply when they write again."
   },
   "webChat": {
     "readBy": "Your messages are read by the {name} team",
@@ -460,7 +464,8 @@
       "CUSTOMER_REQUEST": "The customer asked to talk to a person.",
       "MEDICAL": "The customer asked a medical question; only your team can answer it.",
       "AGENT_ERROR": "The agent could not reply (the AI service failed), so the customer is waiting for you.",
-      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read."
+      "NON_TEXT": "The customer sent voice notes or images without text, which the agent cannot read.",
+      "COMPLAINT": "The customer made a complaint and is waiting for the team."
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
@@ -491,7 +496,58 @@
     "guardBlocked": "Let me check that with the team and get back to you.",
     "failed": "We got your message. The team will reply to you shortly.",
     "askToWrite": "Thanks for your message. I couldn't understand it — I can't see images or files, and sometimes I can't make out voice notes. Could you type your question?",
-    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly."
+    "nonTextHandoff": "Thanks for your message. Someone from the team will get back to you shortly.",
+    "closed": {
+      "handoff": "We've received your request and passed it to the team. We're closed now; someone from the team will reply {when}.",
+      "medical": "We've recorded your request; someone from the team will reply {when}.",
+      "complaint": "We're sorry about what happened, and we've passed your feedback to the team. Someone from the team will reply {when}.",
+      "unknown": "I've passed your question to the team; they'll reply {when}. If you have another question, go ahead.",
+      "unknownAgain": "I've passed this question to the team too.",
+      "ack": "We got your message; the team will reply {when}.",
+      "expiredHandoff": "We're closed now. Please message us {when} and the team will help you.",
+      "expiredUnknown": "I don't have an answer to this question right now. Please message us {when} and we'll help you.",
+      "expiredUnknownAgain": "I don't have an answer to this question right now.",
+      "expiredAck": "We got your message. We're closed now; please message us {when} and the team will help you.",
+      "complaintApology": "We're sorry about what happened.",
+      "holiday": "We're closed for {name} from {start} to {end}.",
+      "holidayOneDay": "We're closed for {name} on {date}.",
+      "emergency": "If this is an emergency, go to the nearest emergency room right away.",
+      "whenFallback": "when we're back",
+      "when": {
+        "today": "today at {time}",
+        "tomorrow": "tomorrow at {time}",
+        "weekday": "on {weekday} at {time}",
+        "date": "on {month} {day} at {time}"
+      },
+      "dayMonth": "{month} {day}",
+      "time": "{hm} {period}",
+      "am": "AM",
+      "pm": "PM",
+      "weekdays": [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday"
+      ],
+      "months": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+      ]
+    },
+    "closedPreview": "Outside opening hours now: this is what the customer would receive."
   },
   "agentSettings": {
     "title": "AI agent",
@@ -543,6 +599,27 @@
       "HANDOFF": "Handed to your team",
       "GUARD_BLOCKED": "Blocked: the reply had a number that is not in your knowledge, so the customer gets this text instead",
       "FAILED": "The AI service did not respond, so the customer gets this text instead"
+    },
+    "alwaysOpen": "Always open (24 hours)",
+    "alwaysOpenHint": "The agent promises a team reply at any hour. Choose it only if your team replies around the clock.",
+    "scheduleRequired": "Enter your opening hours first, or choose Always open.",
+    "holidays": {
+      "title": "Holidays",
+      "hint": "On holidays the agent tells customers you are closed and when you are back, and promises no reply before then.",
+      "name": "Holiday name",
+      "namePlaceholder": "e.g. Eid al-Fitr holiday",
+      "from": "From",
+      "to": "To",
+      "note": "Note shown to customers (optional)",
+      "add": "Add holiday",
+      "delete": "Delete",
+      "confirmDelete": "Delete this holiday?",
+      "empty": "No upcoming holidays.",
+      "past": "Past holidays ({count})",
+      "invalid": "Check the name and dates: up to 31 days, and not a holiday that has already ended.",
+      "full": "You reached the limit (50 holidays). Delete past holidays first.",
+      "added": "Holiday added.",
+      "deleted": "Holiday deleted."
     }
   },
   "knowledge": {
@@ -637,6 +714,7 @@
       "MEDICAL": "a medical question that needs a professional",
       "AGENT_ERROR": "the agent couldn't reply",
       "NON_TEXT": "sent voice notes or images without text",
+      "COMPLAINT": "a complaint",
       "AWAITING_REPLY": "a new message is waiting for a reply"
     },
     "test": "This is a test alert: notifications work on this device.",

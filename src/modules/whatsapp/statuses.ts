@@ -36,7 +36,7 @@ export async function applyStatus(scope: WhatsAppScope, e: StatusEvent): Promise
     if (count !== 1) return null;
     await tx.conversation.updateMany({ where: { id: message.conversationId }, data: { updatedAt: new Date() } });
     if (move.to !== "FAILED" || message.senderType !== "AI") return null;
-    await flagUndeliveredAgentReplyInTx(tx, message.conversationId); // the agent's reply never arrived
+    await flagUndeliveredAgentReplyInTx(tx, scope.workspaceId, message.conversationId); // the agent's reply never arrived
     return message.conversationId;
   });
   if (undelivered) await alertUndeliveredAgentReply(scope.workspaceId, undelivered);

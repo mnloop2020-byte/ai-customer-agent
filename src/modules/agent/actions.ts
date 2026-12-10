@@ -5,6 +5,7 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { addClosure, deleteClosure, listClosures, type ClosureView } from "@/modules/agent/closures";
 import type { OpeningHours } from "@/modules/agent/hours";
 import {
   archiveKnowledgeItem,
@@ -28,8 +29,33 @@ const refreshCustomers = () => revalidatePath("/customers", "layout");
 export async function saveAgentProfileAction(input: {
   businessDescription: string;
   openingHours: OpeningHours;
+  alwaysOpen: boolean;
 }): Promise<ActionResult> {
   const result = await run(async () => saveAgentProfile(await headers(), input));
+  if (result.ok) refreshSettings();
+  return result;
+}
+
+/** Owner and staff: the workspace's holidays (Part 4c). */
+export async function listClosuresAction(): Promise<ActionValueResult<ClosureView[]>> {
+  return runAction(async () => listClosures(await headers()));
+}
+
+/** Owner and staff. Invalid → VALIDATION; over 50 → CONFLICT. */
+export async function addClosureAction(input: {
+  name: string;
+  startDate: string;
+  endDate: string;
+  note?: string;
+}): Promise<ActionValueResult<ClosureView>> {
+  const result = await runAction(async () => addClosure(await headers(), input));
+  if (result.ok) refreshSettings();
+  return result;
+}
+
+/** Owner and staff. Unknown or another workspace's → NOT_FOUND. */
+export async function deleteClosureAction(id: string): Promise<ActionResult> {
+  const result = await run(async () => deleteClosure(await headers(), id));
   if (result.ok) refreshSettings();
   return result;
 }

@@ -1,5 +1,5 @@
 import { isOpenAt } from "@/modules/agent/hours";
-import { loadAgentSettingsInTx } from "@/modules/agent/settings";
+import { loadScheduleInTx } from "@/modules/agent/settings";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { scopedDb } from "@/shared/db/scoped";
@@ -48,9 +48,9 @@ export async function notify(alert: Alert, deps: NotifyDeps = {}): Promise<Notif
       where: { organizationId: alert.workspaceId },
       select: { id: true, role: true, user: { select: { email: true, locale: true } } },
     });
-    const [settings, agent, subscriptions] = await Promise.all([
+    const [settings, schedule, subscriptions] = await Promise.all([
       settingsForMembers(alert.workspaceId, members.map((m) => ({ memberId: m.id, role: m.role }))),
-      loadAgentSettingsInTx(db),
+      loadScheduleInTx(db, alert.workspaceId, now),
       push
         ? db.pushSubscription.findMany({
             where: { memberId: { in: members.map((m) => m.id) } },
@@ -58,7 +58,7 @@ export async function notify(alert: Alert, deps: NotifyDeps = {}): Promise<Notif
           })
         : Promise.resolve([]),
     ]);
-    const open = isOpenAt(agent.openingHours, workspace.timezone, now);
+    const open = isOpenAt(schedule, now); // holidays count as closed (Part 4c); no closing margin for alerts
     const path = `/open/${alert.workspaceId}/${alert.conversationId}`;
 
     const sends: Array<Promise<Outcome>> = [];
