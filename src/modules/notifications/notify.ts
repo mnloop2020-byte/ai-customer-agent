@@ -1,4 +1,4 @@
-import { isOpenAt } from "@/modules/agent/hours";
+import { isOpenAtLegacy } from "@/modules/agent/hours";
 import { loadAgentSettingsInTx } from "@/modules/agent/settings";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
@@ -58,7 +58,7 @@ export async function notify(alert: Alert, deps: NotifyDeps = {}): Promise<Notif
           })
         : Promise.resolve([]),
     ]);
-    const open = isOpenAt(agent.openingHours, workspace.timezone, now);
+    const open = isOpenAtLegacy(agent.openingHours, workspace.timezone, now);
     const path = `/open/${alert.workspaceId}/${alert.conversationId}`;
 
     const sends: Array<Promise<Outcome>> = [];
