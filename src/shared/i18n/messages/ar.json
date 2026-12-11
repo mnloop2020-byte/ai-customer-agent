@@ -219,7 +219,8 @@
       "value": "القيمة",
       "assignee": "المسؤول",
       "nextStep": "الخطوة التالية",
-      "lastActivity": "آخر نشاط"
+      "lastActivity": "آخر نشاط",
+      "status": "الحالة"
     },
     "none": "—",
     "loadMore": "عرض المزيد",
@@ -231,7 +232,9 @@
     "awaitingReply": "بانتظار رد",
     "awaitingReplyRow": "ينتظر رداً",
     "needsHuman": "تحتاج تدخل",
-    "needsHumanRow": "حوّل المساعد هذه المحادثة لفريقك"
+    "needsHumanRow": "حوّل المساعد هذه المحادثة لفريقك",
+    "needsYouShort": "تحتاجك",
+    "awaitingShort": "لم يُرد"
   },
   "newCustomer": {
     "title": "إضافة عميل",

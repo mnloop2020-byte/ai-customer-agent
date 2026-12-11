@@ -219,7 +219,8 @@
       "value": "Value",
       "assignee": "Assigned to",
       "nextStep": "Next step",
-      "lastActivity": "Last activity"
+      "lastActivity": "Last activity",
+      "status": "Status"
     },
     "none": "—",
     "loadMore": "Show more",
@@ -231,7 +232,9 @@
     "awaitingReply": "Awaiting reply",
     "awaitingReplyRow": "Waiting for a reply",
     "needsHuman": "Needs you",
-    "needsHumanRow": "The agent handed this conversation to your team"
+    "needsHumanRow": "The agent handed this conversation to your team",
+    "needsYouShort": "Needs you",
+    "awaitingShort": "Not replied"
   },
   "newCustomer": {
     "title": "Add a customer",
