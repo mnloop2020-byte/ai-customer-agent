@@ -33,11 +33,20 @@
     "inbox": "Inbox",
     "customers": "Customers",
     "appointments": "Appointment requests",
-    "knowledge": "Knowledge",
+    "knowledge": "Assistant info",
     "performance": "Performance",
     "settings": "Settings",
     "unansweredDot": "Unanswered questions waiting",
-    "attentionDot": "Chats need you or await a reply"
+    "attentionDot": "Chats need you or await a reply",
+    "agentOn": "Assistant is on",
+    "agentOff": "Assistant is off",
+    "short": {
+      "inbox": "Inbox",
+      "customers": "Customers",
+      "appointments": "Appointments",
+      "knowledge": "Info",
+      "settings": "Settings"
+    }
   },
   "account": {
     "menu": "Your account",

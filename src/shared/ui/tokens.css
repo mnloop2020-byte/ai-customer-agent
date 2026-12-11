@@ -19,6 +19,13 @@
   /* brand */
   --brand: #2f62f0;
   --brand-soft: #e3ebff;
+  /* "night shift" identity (sign-in, app navigation) */
+  --night: #121a3a;
+  --night-2: #2a3a7a;
+  --night-ink: #e8ebff;
+  --dawn: #f4a62a;
+  --dawn-ink: #1b1405;
+  --canvas: #eef0f6;
 
   /* product meaning */
   --agent: #dbe6ff; /* AI agent message */
@@ -70,12 +77,6 @@
  * links and focus use the indigo brand (`text-brand`), because amber text is unreadable on the light form.
  */
 .auth-night {
-  --night: #121a3a;
-  --night-2: #2a3a7a;
-  --night-ink: #e8ebff;
-  --dawn: #f4a62a;
-  --dawn-ink: #1b1405;
-
   --ink: #151a33;
   --ink-2: #3a405c;
   --muted-ink: #5a6081;

@@ -17,10 +17,10 @@ describe("shouldPlay", () => {
 });
 
 describe("workspace switch", () => {
-  // The rail keeps its poll state (attention, last alert count) across router.refresh(); after a switch the next
+  // The app shell keeps its poll state (attention, last alert count) across router.refresh(); after a switch the next
   // poll reports another workspace, whose higher pending count would read as a rise and play the sound.
-  test("the rail is keyed by the active workspace, so a switch starts its state fresh (no false sound)", () => {
+  test("the app shell is keyed by the active workspace, so a switch starts its state fresh (no false sound)", () => {
     const layout = readFileSync("src/app/(app)/layout.tsx", "utf8");
-    expect(layout).toMatch(/<Rail\s+key=\{ctx\.workspaceId\}/);
+    expect(layout).toMatch(/<AppShell\s+key=\{ctx\.workspaceId\}/);
   });
 });

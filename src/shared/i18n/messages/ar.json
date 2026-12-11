@@ -33,11 +33,20 @@
     "inbox": "المحادثات",
     "customers": "العملاء",
     "appointments": "طلبات المواعيد",
-    "knowledge": "المعرفة",
+    "knowledge": "معلومات المساعد",
     "performance": "الأداء",
     "settings": "الإعدادات",
     "unansweredDot": "أسئلة بلا جواب بانتظارك",
-    "attentionDot": "محادثات تحتاجك أو تنتظر رداً"
+    "attentionDot": "محادثات تحتاجك أو تنتظر رداً",
+    "agentOn": "المساعد يعمل",
+    "agentOff": "المساعد متوقف",
+    "short": {
+      "inbox": "المحادثات",
+      "customers": "العملاء",
+      "appointments": "المواعيد",
+      "knowledge": "المعلومات",
+      "settings": "الإعدادات"
+    }
   },
   "account": {
     "menu": "حسابك",

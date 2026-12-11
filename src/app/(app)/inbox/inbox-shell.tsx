@@ -13,7 +13,7 @@ export function InboxShell({ initial, children }: { initial: InboxPage; children
   const segment = useSelectedLayoutSegment();
   const openId = segment ? decodeURIComponent(segment) : null;
   return (
-    <div className="flex h-[calc(100dvh-26px)] sm:h-[calc(100dvh-50px)]">
+    <div className="flex h-full">
       <section
         className={cn(
           "min-h-0 w-full flex-col border-black/7 bg-white/30 md:flex md:w-[340px] md:shrink-0 md:border-e lg:w-[380px]",
