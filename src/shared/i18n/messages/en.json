@@ -646,8 +646,8 @@
     }
   },
   "knowledge": {
-    "title": "Knowledge",
-    "subtitle": "Everything the agent may tell customers. It answers from these items only; archived items are never used.",
+    "title": "Assistant info",
+    "subtitle": "Everything the assistant may tell your customers. It answers only from this, and never uses archived items.",
     "unansweredLink": "Unanswered questions ({count})",
     "sections": {
       "SERVICE": "Services",
@@ -687,7 +687,17 @@
     "priceFromShort": "From {price}",
     "noPrice": "No price",
     "invalid": "Check the fields: a name is required, the text is required except for services, and the price is a number with up to 2 decimals.",
-    "limit": "You have reached 300 active items. Archive some before adding more."
+    "limit": "You have reached 300 active items. Archive some before adding more.",
+    "unansweredBanner": "{count, plural, one {# question your customers asked that the assistant couldn't answer} other {# questions your customers asked that the assistant couldn't answer}}",
+    "unansweredBannerHint": "Answer them and the assistant uses the answers from now on.",
+    "unansweredAction": "Answer now",
+    "sectionsLabel": "Info sections",
+    "addKind": {
+      "SERVICE": "Add a service",
+      "BRANCH": "Add a branch",
+      "POLICY": "Add a policy",
+      "FAQ": "Add a question"
+    }
   },
   "unanswered": {
     "title": "Unanswered questions",
