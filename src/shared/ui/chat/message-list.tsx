@@ -60,69 +60,100 @@ export function MessageList({
   }, [count]);
 
   return (
-    <ol ref={list} className={cn("flex flex-col gap-3", className)} aria-live="polite" aria-relevant="additions">
+    <ol ref={list} className={cn("flex flex-col", className)} aria-live="polite" aria-relevant="additions">
       {messages.map((m, i) => {
-        const newDay = i === 0 || dayKey(messages[i - 1].createdAt) !== dayKey(m.createdAt);
+        const prev = messages[i - 1];
+        const newDay = i === 0 || dayKey(prev.createdAt) !== dayKey(m.createdAt);
         const mine = m.pending || m.failed || m.direction === own;
         const agent = Boolean(aiLabel) && m.senderType === "AI";
-        const sender = agent ? aiLabel : mine ? (own === "INBOUND" ? ownLabel : (m.senderName ?? ownLabel)) : (m.senderName ?? "");
+        // Same sender within 5 minutes on the same day: one group (tighter gap, the name shown once).
+        const grouped =
+          !newDay &&
+          prev.direction === m.direction &&
+          prev.senderType === m.senderType &&
+          prev.senderName === m.senderName &&
+          m.createdAt.getTime() - prev.createdAt.getTime() < 5 * 60_000;
+        // Staff screen: the customer is named in the header, so only our side (agent, staff) is labelled.
+        const sender = agent
+          ? aiLabel
+          : mine
+            ? own === "INBOUND"
+              ? ownLabel
+              : (m.senderName ?? ownLabel)
+            : aiLabel
+              ? ""
+              : (m.senderName ?? "");
         const ticks = channel === "WHATSAPP" && m.direction === "OUTBOUND" && !m.pending && !m.failed;
         const notSent = ticks && m.status === "FAILED";
         return (
           <Fragment key={m.id}>
           {newDay && (
-            <li role="presentation" className="self-center rounded-full bg-black/5 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <li role="presentation" className="my-3 self-center rounded-full bg-black/5 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
               {dayLabel(m.createdAt)}
             </li>
           )}
-          <li className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
+          <li
+            className={cn(
+              "flex max-w-[min(80%,34rem)] flex-col gap-1",
+              mine ? "items-end self-end" : "items-start self-start",
+              newDay ? "" : grouped ? "mt-1" : "mt-3",
+            )}
+          >
             <div
               className={cn(
-                "rounded-[18px] px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
+                "relative min-w-24 rounded-[18px] px-3.5 pt-2 pb-1.5 text-[15px] leading-[1.85] break-words",
                 // Staff screen: the agent in night blue, staff in soft indigo, the customer in white.
                 agent
-                  ? "rounded-se-md bg-night text-night-ink"
+                  ? "bg-night text-night-ink"
                   : aiLabel
                     ? mine
-                      ? "rounded-se-md bg-accent text-foreground"
-                      : "rounded-ss-md border border-black/6 bg-white text-foreground"
+                      ? "bg-accent text-foreground"
+                      : "border border-black/6 bg-white text-foreground"
                     : mine
                       ? "bg-primary text-primary-foreground"
                       : "bg-black/5 text-foreground",
+                !grouped && (mine ? "rounded-se-md" : "rounded-ss-md"),
                 m.pending && "opacity-70",
                 (m.failed || notSent) && "bg-destructive/10 text-destructive",
               )}
             >
+              {/* Grouped messages still name their sender for screen readers (the bubble contains the sr-only text). */}
+              {sender && grouped && <span className="sr-only">{sender}</span>}
+              {sender && !grouped && (
+                <span className={cn("block text-xs font-semibold", agent ? "text-dawn" : "opacity-70")}>
+                  {agent && <span aria-hidden>✦ </span>}
+                  <bdi>{sender}</bdi>
+                </span>
+              )}
               {m.contentType !== "TEXT" && <span className="block font-medium">{t(`contentType.${m.contentType}`)}</span>}
               {m.media && <MediaBody id={m.id} kind={m.contentType} media={m.media} />}
-              {(m.contentType === "TEXT" || m.body) && <bdi>{m.body}</bdi>}
-            </div>
-            <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-              {sender && <bdi>{sender}</bdi>}
-              {m.pending ? (
-                <span>{t("sending")}</span>
-              ) : m.failed ? (
-                <>
-                  <span className="text-destructive">{t("failed")}</span>
-                  <button
-                    type="button"
-                    className="font-medium text-primary hover:underline"
-                    onClick={() => m.clientMessageId && onRetry(m.clientMessageId)}
-                  >
-                    {t("retry")}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
-                  {ticks && <DeliveryTicks status={m.status} />}
-                  {notSent && m.senderType === "USER" && onRetryFailed && (
-                    <button type="button" className="font-medium text-primary hover:underline" onClick={() => onRetryFailed(m.id)}>
+              {(m.contentType === "TEXT" || m.body) && <bdi className="whitespace-pre-wrap">{m.body}</bdi>}
+              <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 opacity-65">
+                {m.pending ? (
+                  <span>{t("sending")}</span>
+                ) : m.failed ? (
+                  <>
+                    <span>{t("failed")}</span>
+                    <button
+                      type="button"
+                      className="font-semibold underline-offset-2 hover:underline"
+                      onClick={() => m.clientMessageId && onRetry(m.clientMessageId)}
+                    >
                       {t("retry")}
                     </button>
-                  )}
-                </>
-              )}
+                  </>
+                ) : (
+                  <>
+                    <time dateTime={m.createdAt.toISOString()}>{format.dateTime(m.createdAt, { hour: "numeric", minute: "2-digit" })}</time>
+                    {ticks && <DeliveryTicks status={m.status} />}
+                    {notSent && m.senderType === "USER" && onRetryFailed && (
+                      <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => onRetryFailed(m.id)}>
+                        {t("retry")}
+                      </button>
+                    )}
+                  </>
+                )}
+              </span>
             </div>
             {agent && m.sources && m.sources.length > 0 && (
               <p className="px-1 text-xs text-muted-foreground">

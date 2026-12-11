@@ -189,11 +189,15 @@ export function ConversationPane({
           )}
           <div className="min-w-0 flex-1 text-sm">
             {agent.needsHuman && (
-              <p>
-                <span className="font-semibold text-attention">{t("conversation.needsHumanTitle")}</span>
-                {agent.needsHumanReason && <> · {t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</>}
-                {agent.arrivedClosed && <> · <span className="font-medium">{t("inbox.arrivedClosed")}</span></>}
-              </p>
+              <>
+                <p className="font-semibold text-attention">
+                  {t("conversation.needsHumanTitle")}
+                  {agent.arrivedClosed && <span className="ms-2 text-xs font-medium text-ink-2">· {t("inbox.arrivedClosed")}</span>}
+                </p>
+                {agent.needsHumanReason && (
+                  <p className="mt-0.5 leading-6 text-ink-2">{t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</p>
+                )}
+              </>
             )}
             {agent.agentPaused && <p className="text-xs text-muted-foreground">{t("conversation.paused")}</p>}
           </div>

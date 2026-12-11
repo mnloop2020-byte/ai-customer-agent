@@ -47,6 +47,9 @@
     radial-gradient(900px 600px at -10% 110%, #e6f1ea 0%, transparent 55%),
     linear-gradient(180deg, #eef1f6 0%, #e8ecf2 100%);
 
+  /* type: Noto Sans Arabic (Arabic only), then Noto Sans for Latin; both from next/font in app/layout.tsx */
+  --font-sans: var(--font-arabic), var(--font-latin), system-ui, sans-serif;
+
   /* radii: 8 / 12 / 18 px */
   --radius: 0.75rem;
 
