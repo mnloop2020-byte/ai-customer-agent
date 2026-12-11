@@ -45,7 +45,7 @@ const SECTIONS: Section[] = [
 ];
 const SETTINGS: Section = {
   key: "settings",
-  href: "/settings/members",
+  href: "/settings/agent",
   icon: Settings,
   base: "/settings",
 };

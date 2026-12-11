@@ -17,16 +17,16 @@ export default async function MembersPage() {
   const format = await getFormatter();
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-8 px-6 py-8">
+    <div className="grid w-full max-w-3xl gap-8 px-6 py-8">
       <header>
-        <h1 className="text-xl font-semibold">{t("members.title")}</h1>
+        <h1 className="text-2xl font-semibold">{t("members.title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("members.subtitle")}</p>
       </header>
 
-      <ul className="divide-y divide-black/5 rounded-xl border border-black/7 bg-white/70">
+      <ul className="divide-y divide-black/5 rounded-2xl border border-black/7 bg-white">
         {members.map((m) => (
           <li key={m.memberId} className="flex items-center gap-3 px-4 py-3">
-            <span className="grid size-8 place-items-center rounded-full bg-accent text-sm font-semibold text-primary" aria-hidden>
+            <span className="grid size-8 place-items-center rounded-full bg-accent text-sm font-semibold text-brand" aria-hidden>
               {m.name.trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
@@ -58,7 +58,7 @@ export default async function MembersPage() {
             {pending.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("members.noPending")}</p>
             ) : (
-              <ul className="divide-y divide-black/5 rounded-xl border border-black/7 bg-white/70">
+              <ul className="divide-y divide-black/5 rounded-2xl border border-black/7 bg-white">
                 {pending.map((i) => (
                   <li key={i.invitationId} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">

@@ -15,7 +15,7 @@ type DeviceState =
   | { kind: "loading" | "not-available" | "unsupported" | "ios-needs-install" | "blocked" }
   | { kind: "ready"; on: boolean; endpoint: string | null };
 
-const SECTION = "grid gap-4 rounded-xl border border-black/7 bg-white/70 p-5";
+const SECTION = "grid gap-4 rounded-2xl border border-black/7 bg-white p-5";
 
 /** Push on this device for the active workspace, with a test button and the cases where it cannot work. */
 export function PushDevice({ vapidPublicKey }: { vapidPublicKey: string | null }) {

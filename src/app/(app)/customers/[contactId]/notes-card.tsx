@@ -75,7 +75,7 @@ export function NotesCard({
                       <bdi>{note.authorName ?? t("notes.formerMember")}</bdi> · {format.relativeTime(note.createdAt, now)}
                     </span>
                     {mine && (
-                      <button type="button" className="font-medium text-primary hover:underline" onClick={() => setEditingId(note.id)}>
+                      <button type="button" className="font-medium text-brand hover:underline" onClick={() => setEditingId(note.id)}>
                         {t("edit")}
                       </button>
                     )}

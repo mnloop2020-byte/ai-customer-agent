@@ -12,7 +12,7 @@ export default async function CustomerNotFound() {
       </span>
       <h1 className="text-lg font-semibold">{t("notFoundTitle")}</h1>
       <p className="max-w-sm text-sm text-muted-foreground">{t("notFoundBody")}</p>
-      <Link href="/customers" className="text-sm font-medium text-primary hover:underline">
+      <Link href="/customers" className="text-sm font-medium text-brand hover:underline">
         {t("backToList")}
       </Link>
     </section>

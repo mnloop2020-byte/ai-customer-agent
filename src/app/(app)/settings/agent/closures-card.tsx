@@ -46,7 +46,7 @@ export function ClosuresCard({ closures }: { closures: ClosureView[] }) {
   }
 
   return (
-    <section className="grid gap-4 rounded-xl border border-black/7 bg-white/70 p-5">
+    <section className="grid gap-4 rounded-2xl border border-black/7 bg-white p-5">
       <div>
         <h2 className="text-base font-semibold">{t("agentSettings.holidays.title")}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{t("agentSettings.holidays.hint")}</p>

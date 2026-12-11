@@ -52,7 +52,7 @@ export function UnansweredRow({ question, now }: { question: UnansweredView; now
           </p>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
             {t("unanswered.asked", { when: format.relativeTime(question.createdAt, now) })} ·{" "}
-            <Link href={`/customers/${question.contactId}#conversation`} className="font-medium text-primary hover:underline">
+            <Link href={`/customers/${question.contactId}#conversation`} className="font-medium text-brand hover:underline">
               {t("unanswered.openConversation")}
             </Link>
           </p>

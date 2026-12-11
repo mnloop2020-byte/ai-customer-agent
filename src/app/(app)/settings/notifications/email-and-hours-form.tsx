@@ -11,7 +11,7 @@ import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 
 type Settings = { emailEnabled: boolean; outsideHours: OutsideHours };
 
-const SECTION = "grid gap-4 rounded-xl border border-black/7 bg-white/70 p-5";
+const SECTION = "grid gap-4 rounded-2xl border border-black/7 bg-white p-5";
 
 /** First-strong isolate (U+2068 … U+2069): a Latin address keeps its order inside an Arabic sentence. */
 const isolate = (value: string) => String.fromCharCode(0x2068) + value + String.fromCharCode(0x2069);

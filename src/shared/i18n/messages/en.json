@@ -500,7 +500,12 @@
     "webChat": "Website chat",
     "agent": "AI agent",
     "quickReplies": "Saved replies",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "title": "Settings",
+    "hours": "Hours and holidays",
+    "groupBusiness": "Business",
+    "groupChannels": "Channels",
+    "groupTeam": "Team"
   },
   "webChatSettings": {
     "title": "Website chat",
@@ -797,5 +802,9 @@
   },
   "whatsapp": {
     "customerFallbackName": "WhatsApp customer"
+  },
+  "hoursSettings": {
+    "title": "Hours and holidays",
+    "subtitle": "When your business is open. Outside these hours the assistant tells customers when you are back, and alerts arrive silently."
   }
 }

@@ -17,8 +17,9 @@
   --glass-edge: rgba(255, 255, 255, 0.7);
 
   /* brand */
-  --brand: #2f62f0;
-  --brand-soft: #e3ebff;
+  /* indigo: links, focus, soft accents (was #2f62f0 until the 2026-12 redesign) */
+  --brand: #3b4bb8;
+  --brand-soft: #e4e7fa;
   /* "night shift" identity (sign-in, app navigation) */
   --night: #121a3a;
   --night-2: #2a3a7a;
@@ -60,7 +61,8 @@
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--brand);
+  /* primary actions in night blue (the identity); links stay indigo via text-brand */
+  --primary: var(--night);
   --primary-foreground: #ffffff;
   --secondary: var(--surface-2);
   --secondary-foreground: var(--ink);

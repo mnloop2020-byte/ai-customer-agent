@@ -82,7 +82,7 @@ export function QuickRepliesList({ replies, max }: { replies: Reply[]; max: numb
   }
 
   return (
-    <section aria-labelledby="quick-replies-heading" className="grid gap-3 rounded-xl border border-black/7 bg-white/70 p-5">
+    <section aria-labelledby="quick-replies-heading" className="grid gap-3 rounded-2xl border border-black/7 bg-white p-5">
       <div className="flex items-center gap-3">
         <h2 id="quick-replies-heading" className="flex-1 text-base font-semibold">
           {t("listTitle")}{" "}

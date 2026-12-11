@@ -500,7 +500,12 @@
     "webChat": "دردشة الموقع",
     "agent": "المساعد",
     "quickReplies": "الردود المحفوظة",
-    "notifications": "التنبيهات"
+    "notifications": "التنبيهات",
+    "title": "الإعدادات",
+    "hours": "ساعات العمل والإجازات",
+    "groupBusiness": "المنشأة",
+    "groupChannels": "القنوات",
+    "groupTeam": "الفريق"
   },
   "webChatSettings": {
     "title": "دردشة الموقع",
@@ -797,5 +802,9 @@
   },
   "whatsapp": {
     "customerFallbackName": "عميل واتساب"
+  },
+  "hoursSettings": {
+    "title": "ساعات العمل والإجازات",
+    "subtitle": "متى تكون منشأتك مفتوحة. خارجها يخبر المساعد العملاء متى تعودون، وتصل التنبيهات بصمت."
   }
 }

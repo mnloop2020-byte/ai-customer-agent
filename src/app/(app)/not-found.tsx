@@ -12,7 +12,7 @@ export default async function AppNotFound() {
       </span>
       <h1 className="text-lg font-semibold">{t("title")}</h1>
       <p className="max-w-sm text-sm text-muted-foreground">{t("body")}</p>
-      <Link href="/" className="text-sm font-medium text-primary hover:underline">
+      <Link href="/" className="text-sm font-medium text-brand hover:underline">
         {t("back")}
       </Link>
     </section>

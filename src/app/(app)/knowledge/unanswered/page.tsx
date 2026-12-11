@@ -25,7 +25,7 @@ export default async function UnansweredPage() {
       {questions.length === 0 ? (
         <section className="grid min-h-[40dvh] place-items-center">
           <div className="grid max-w-md justify-items-center gap-3 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-primary" aria-hidden>
+            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-brand" aria-hidden>
               <MessageCircleQuestion className="size-6" strokeWidth={1.8} />
             </span>
             <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>

@@ -113,7 +113,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
       {list.totalCount === 0 ? (
         <section className="grid min-h-[50dvh] place-items-center">
           <div className="grid max-w-md justify-items-center gap-3 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-primary" aria-hidden>
+            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-brand" aria-hidden>
               <Users className="size-6" strokeWidth={1.8} />
             </span>
             <h2 className="text-lg font-semibold">{t("customers.emptyTitle")}</h2>
@@ -147,7 +147,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
           {list.items.length === 0 ? (
             <div className="grid justify-items-center gap-2 rounded-[14px] border border-black/7 bg-white px-6 py-12 text-center">
               <p className="text-sm text-muted-foreground">{t("customers.noResults")}</p>
-              <Link href="/customers" className="text-sm font-medium text-primary hover:underline">
+              <Link href="/customers" className="text-sm font-medium text-brand hover:underline">
                 {t("customers.clearFilters")}
               </Link>
             </div>

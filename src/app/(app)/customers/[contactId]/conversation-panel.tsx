@@ -22,7 +22,7 @@ export function ConversationPanel({ conversation }: { conversation: PanelConvers
       <Section
         title={t("conversation.title")}
         action={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-primary">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-brand">
             {conversation.channel === "WHATSAPP" && <WhatsAppMark className="size-3.5" />}
             {t(`conversation.channel_${conversation.channel}`)}
           </span>
@@ -30,7 +30,7 @@ export function ConversationPanel({ conversation }: { conversation: PanelConvers
       >
         {other && (
           <p className="mb-2.5 text-sm">
-            <Link href={`/inbox/${other.id}`} className="font-medium text-primary hover:underline">
+            <Link href={`/inbox/${other.id}`} className="font-medium text-brand hover:underline">
               {t("conversation.otherChannelLink", { channel: t(`conversation.channel_${other.channel}`) })}
             </Link>
           </p>

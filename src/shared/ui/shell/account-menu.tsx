@@ -48,7 +48,7 @@ export function AccountMenu({
         className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <Avatar className="size-9">
-          <AvatarFallback className="bg-accent text-xs font-semibold text-primary">
+          <AvatarFallback className="bg-accent text-xs font-semibold text-brand">
             {userName.trim().charAt(0).toUpperCase() || "؟"}
           </AvatarFallback>
         </Avatar>

@@ -9,9 +9,9 @@ export default async function QuickRepliesSettingsPage() {
   const t = await getTranslations("quickReplies");
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-8">
+    <div className="grid w-full max-w-3xl gap-6 px-6 py-8">
       <header>
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle", { max: MAX_QUICK_REPLIES })}</p>
       </header>
       <QuickRepliesList replies={replies.map((r) => ({ id: r.id, title: r.title, body: r.body }))} max={MAX_QUICK_REPLIES} />
