@@ -1,27 +1,57 @@
 "use client";
 
-import { BookOpen, CalendarClock, Inbox, Settings, Users, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  CalendarClock,
+  Inbox,
+  Settings,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { cn } from "@/shared/ui/cn";
-import { AccountMenu, type AccountMenuProps } from "@/shared/ui/shell/account-menu";
+import {
+  AccountMenu,
+  type AccountMenuProps,
+} from "@/shared/ui/shell/account-menu";
 import { useAlertSound } from "@/shared/ui/shell/alert-sound";
-import { useAttention, useAttentionTitle } from "@/shared/ui/shell/use-attention";
+import {
+  useAttention,
+  useAttentionTitle,
+} from "@/shared/ui/shell/use-attention";
 
-type SectionKey = "inbox" | "customers" | "appointments" | "knowledge" | "settings";
-type Section = { key: SectionKey; href: string; icon: LucideIcon; base: string };
+type SectionKey =
+  "inbox" | "customers" | "appointments" | "knowledge" | "settings";
+type Section = {
+  key: SectionKey;
+  href: string;
+  icon: LucideIcon;
+  base: string;
+};
 
 // "Home" (summary of the day) and "Performance" come with the dashboard (Part 7).
 const SECTIONS: Section[] = [
   { key: "inbox", href: "/inbox", icon: Inbox, base: "/inbox" },
   { key: "customers", href: "/customers", icon: Users, base: "/customers" },
-  { key: "appointments", href: "/appointments", icon: CalendarClock, base: "/appointments" },
+  {
+    key: "appointments",
+    href: "/appointments",
+    icon: CalendarClock,
+    base: "/appointments",
+  },
   { key: "knowledge", href: "/knowledge", icon: BookOpen, base: "/knowledge" },
 ];
-const SETTINGS: Section = { key: "settings", href: "/settings/members", icon: Settings, base: "/settings" };
+const SETTINGS: Section = {
+  key: "settings",
+  href: "/settings/members",
+  icon: Settings,
+  base: "/settings",
+};
 
-const isActive = (s: Section, pathname: string) => pathname === s.base || pathname.startsWith(`${s.base}/`);
+const isActive = (s: Section, pathname: string) =>
+  pathname === s.base || pathname.startsWith(`${s.base}/`);
 
 export type AppShellProps = AccountMenuProps & {
   /** Only business types with appointment requests (clinics) get the section. */
@@ -55,69 +85,146 @@ export function AppShell({
 }: AppShellProps) {
   const t = useTranslations("nav");
   const pathname = usePathname();
-  const { count: attention, alerts } = useAttention({ count: initialAttention, alerts: initialAlerts });
+  const { count: attention, alerts } = useAttention({
+    count: initialAttention,
+    alerts: initialAlerts,
+  });
   useAttentionTitle(attention);
   useAlertSound(alerts);
 
-  const sections = SECTIONS.filter((s) => s.key !== "appointments" || showAppointments);
+  const sections = SECTIONS.filter(
+    (s) => s.key !== "appointments" || showAppointments,
+  );
   const marker = (key: SectionKey): "count" | "dot" | null =>
-    key === "inbox" && attention > 0 ? "count" : key === "knowledge" && openQuestions > 0 ? "dot" : null;
+    key === "inbox" && attention > 0
+      ? "count"
+      : key === "knowledge" && openQuestions > 0
+        ? "dot"
+        : null;
 
   return (
-    <div className="flex h-dvh flex-col gap-3 bg-canvas p-2 sm:p-3">
-      <header className="flex items-center gap-3 px-1">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-dawn text-base font-bold text-dawn-ink"
-            aria-hidden
-          >
-            {workspaceName.trim().charAt(0)}
-          </span>
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-foreground">{workspaceName}</p>
-            <Link
-              href="/settings/agent"
-              className="mt-0.5 inline-flex items-center gap-1.5 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+    <div className="h-dvh overflow-hidden bg-canvas">
+      <div className="mx-auto flex h-full w-full max-w-[1480px] flex-col gap-3 p-2 sm:p-3">
+        <header className="flex items-center gap-3 px-1">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-xl bg-dawn text-base font-bold text-dawn-ink"
+              aria-hidden
             >
-              <span className={cn("size-1.5 rounded-full", agentOn ? "bg-emerald-500" : "bg-muted-foreground")} aria-hidden />
-              {agentOn ? t("agentOn") : t("agentOff")}
-            </Link>
+              {workspaceName.trim().charAt(0)}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-semibold text-foreground">
+                {workspaceName}
+              </p>
+              <Link
+                href="/settings/agent"
+                className="mt-0.5 inline-flex items-center gap-1.5 rounded text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    agentOn ? "bg-emerald-500" : "bg-muted-foreground",
+                  )}
+                  aria-hidden
+                />
+                {agentOn ? t("agentOn") : t("agentOff")}
+              </Link>
+            </div>
           </div>
-        </div>
 
-        <nav aria-label={t("label")} className="mx-auto hidden md:block">
-          <ul className="flex items-center gap-0.5 rounded-full bg-night p-1 text-night-ink shadow-[0_10px_24px_-12px_rgba(18,26,58,0.6)]">
-            {sections.map((s) => {
+          <nav aria-label={t("label")} className="mx-auto hidden md:block">
+            <ul className="flex items-center gap-0.5 rounded-full bg-night p-1 text-night-ink shadow-[0_10px_24px_-12px_rgba(18,26,58,0.6)]">
+              {sections.map((s) => {
+                const active = isActive(s, pathname);
+                const mark = marker(s.key);
+                const Icon = s.icon;
+                return (
+                  <li key={s.key}>
+                    <Link
+                      href={s.href}
+                      title={t(s.key)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.8rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dawn lg:px-4",
+                        active
+                          ? "bg-dawn font-semibold text-dawn-ink"
+                          : "opacity-80 hover:bg-white/10 hover:opacity-100",
+                      )}
+                    >
+                      <Icon className="size-4" strokeWidth={1.8} aria-hidden />
+                      {t(`short.${s.key}`)}
+                      {mark === "count" && (
+                        <span
+                          className={cn(
+                            "min-w-5 rounded-full px-1.5 text-center text-[0.7rem] leading-5 font-bold",
+                            active
+                              ? "bg-dawn-ink text-dawn"
+                              : "bg-dawn text-dawn-ink",
+                          )}
+                        >
+                          {attention}
+                          <span className="sr-only"> {t("attentionDot")}</span>
+                        </span>
+                      )}
+                      {mark === "dot" && (
+                        <span className="size-2 rounded-full bg-dawn">
+                          <span className="sr-only">{t("unansweredDot")}</span>
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          <div className="ms-auto flex items-center gap-2 md:ms-0">
+            <Link
+              href={SETTINGS.href}
+              aria-label={t("settings")}
+              aria-current={isActive(SETTINGS, pathname) ? "page" : undefined}
+              className={cn(
+                "hidden size-9 place-items-center rounded-xl bg-white text-ink-2 shadow-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:grid",
+                isActive(SETTINGS, pathname) &&
+                  "bg-night text-night-ink hover:text-night-ink",
+              )}
+            >
+              <Settings className="size-4.5" strokeWidth={1.8} aria-hidden />
+            </Link>
+            <AccountMenu {...account} side="bottom" />
+          </div>
+        </header>
+
+        <main className="min-h-0 flex-1 overflow-auto rounded-[18px] bg-white shadow-[0_1px_2px_rgba(18,26,58,0.06),0_8px_24px_-12px_rgba(18,26,58,0.12)]">
+          {children}
+        </main>
+
+        <nav aria-label={t("label")} className="md:hidden">
+          <ul className="flex items-stretch justify-around rounded-2xl bg-night px-1 py-1.5 text-night-ink">
+            {[...sections, SETTINGS].map((s) => {
               const active = isActive(s, pathname);
               const mark = marker(s.key);
               const Icon = s.icon;
               return (
-                <li key={s.key}>
+                <li key={s.key} className="flex-1">
                   <Link
                     href={s.href}
-                    title={t(s.key)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.8rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dawn lg:px-4",
-                      active ? "bg-dawn font-semibold text-dawn-ink" : "opacity-80 hover:bg-white/10 hover:opacity-100",
+                      "relative flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.65rem] focus-visible:outline-2 focus-visible:outline-dawn",
+                      active ? "text-dawn" : "opacity-75",
                     )}
                   >
-                    <Icon className="size-4" strokeWidth={1.8} aria-hidden />
+                    <Icon className="size-5" strokeWidth={1.8} aria-hidden />
                     {t(`short.${s.key}`)}
-                    {mark === "count" && (
-                      <span
-                        className={cn(
-                          "min-w-5 rounded-full px-1.5 text-center text-[0.7rem] leading-5 font-bold",
-                          active ? "bg-dawn-ink text-dawn" : "bg-dawn text-dawn-ink",
-                        )}
-                      >
-                        {attention}
-                        <span className="sr-only"> {t("attentionDot")}</span>
-                      </span>
-                    )}
-                    {mark === "dot" && (
-                      <span className="size-2 rounded-full bg-dawn">
-                        <span className="sr-only">{t("unansweredDot")}</span>
+                    {mark && (
+                      <span className="absolute top-0.5 start-1/2 ms-2 size-2 rounded-full bg-dawn">
+                        <span className="sr-only">
+                          {t(
+                            mark === "count" ? "attentionDot" : "unansweredDot",
+                          )}
+                        </span>
                       </span>
                     )}
                   </Link>
@@ -126,56 +233,7 @@ export function AppShell({
             })}
           </ul>
         </nav>
-
-        <div className="ms-auto flex items-center gap-2 md:ms-0">
-          <Link
-            href={SETTINGS.href}
-            aria-label={t("settings")}
-            aria-current={isActive(SETTINGS, pathname) ? "page" : undefined}
-            className={cn(
-              "hidden size-9 place-items-center rounded-xl bg-white text-ink-2 shadow-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:grid",
-              isActive(SETTINGS, pathname) && "bg-night text-night-ink hover:text-night-ink",
-            )}
-          >
-            <Settings className="size-4.5" strokeWidth={1.8} aria-hidden />
-          </Link>
-          <AccountMenu {...account} side="bottom" />
-        </div>
-      </header>
-
-      <main className="min-h-0 flex-1 overflow-auto rounded-[18px] bg-white shadow-[0_1px_2px_rgba(18,26,58,0.06),0_8px_24px_-12px_rgba(18,26,58,0.12)]">
-        {children}
-      </main>
-
-      <nav aria-label={t("label")} className="md:hidden">
-        <ul className="flex items-stretch justify-around rounded-2xl bg-night px-1 py-1.5 text-night-ink">
-          {[...sections, SETTINGS].map((s) => {
-            const active = isActive(s, pathname);
-            const mark = marker(s.key);
-            const Icon = s.icon;
-            return (
-              <li key={s.key} className="flex-1">
-                <Link
-                  href={s.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "relative flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.65rem] focus-visible:outline-2 focus-visible:outline-dawn",
-                    active ? "text-dawn" : "opacity-75",
-                  )}
-                >
-                  <Icon className="size-5" strokeWidth={1.8} aria-hidden />
-                  {t(`short.${s.key}`)}
-                  {mark && (
-                    <span className="absolute top-0.5 start-1/2 ms-2 size-2 rounded-full bg-dawn">
-                      <span className="sr-only">{t(mark === "count" ? "attentionDot" : "unansweredDot")}</span>
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      </div>
     </div>
   );
 }

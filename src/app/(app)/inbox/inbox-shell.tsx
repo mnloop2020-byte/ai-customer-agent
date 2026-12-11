@@ -16,7 +16,7 @@ export function InboxShell({ initial, children }: { initial: InboxPage; children
     <div className="flex h-full">
       <section
         className={cn(
-          "min-h-0 w-full flex-col border-black/7 bg-white/30 md:flex md:w-[340px] md:shrink-0 md:border-e lg:w-[380px]",
+          "min-h-0 w-full flex-col border-black/6 md:flex md:w-[360px] md:shrink-0 md:border-e lg:w-[400px]",
           openId ? "hidden" : "flex",
         )}
       >

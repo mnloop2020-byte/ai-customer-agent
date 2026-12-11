@@ -71,17 +71,24 @@ export function MessageList({
         return (
           <Fragment key={m.id}>
           {newDay && (
-            <li role="presentation" className="flex items-center gap-3 py-1 text-[11.5px] font-medium text-muted-foreground">
-              <span className="h-px flex-1 bg-black/7" aria-hidden />
+            <li role="presentation" className="self-center rounded-full bg-black/5 px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
               {dayLabel(m.createdAt)}
-              <span className="h-px flex-1 bg-black/7" aria-hidden />
             </li>
           )}
           <li className={cn("flex max-w-[85%] flex-col gap-1", mine ? "items-end self-end" : "items-start self-start")}>
             <div
               className={cn(
-                "rounded-2xl px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
-                agent ? "bg-agent text-foreground" : mine ? "bg-primary text-primary-foreground" : "bg-black/5 text-foreground",
+                "rounded-[18px] px-3.5 py-2 text-sm leading-6 whitespace-pre-wrap break-words",
+                // Staff screen: the agent in night blue, staff in soft indigo, the customer in white.
+                agent
+                  ? "rounded-se-md bg-night text-night-ink"
+                  : aiLabel
+                    ? mine
+                      ? "rounded-se-md bg-accent text-foreground"
+                      : "rounded-ss-md border border-black/6 bg-white text-foreground"
+                    : mine
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-black/5 text-foreground",
                 m.pending && "opacity-70",
                 (m.failed || notSent) && "bg-destructive/10 text-destructive",
               )}

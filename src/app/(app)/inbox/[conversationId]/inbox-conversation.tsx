@@ -39,7 +39,7 @@ export function InboxConversation({
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-black/7 bg-white/60 px-2 py-2 sm:px-4">
+      <header className="flex items-center gap-2 border-b border-black/6 px-2 py-2.5 sm:px-4">
         <Link
           href={`/inbox${suffix}`}
           scroll={false}
@@ -56,21 +56,21 @@ export function InboxConversation({
           aria-expanded={infoOpen}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1 text-start hover:bg-black/4 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <CustomerAvatar id={contact.id} name={contact.displayName} className="size-9 text-sm" />
+          <CustomerAvatar id={contact.id} name={contact.displayName} className="size-10 text-sm" />
           <span className="grid min-w-0">
-            <span className="truncate font-semibold">
+            <span className="truncate text-[15px] font-semibold">
               <bdi>{contact.displayName}</bdi>
             </span>
-            <span className="truncate text-xs text-muted-foreground">{t("inbox.info")}</span>
+            <span className="truncate text-xs text-brand">{t("inbox.info")}</span>
           </span>
         </button>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-[11.5px] font-semibold text-primary">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-canvas px-3 py-1 text-xs font-medium text-ink-2">
           {conversation.channel === "WHATSAPP" && <WhatsAppMark className="size-3.5" />}
           {t(`conversation.channel_${conversation.channel}`)}
         </span>
       </header>
 
-      <div className="min-h-0 flex-1 px-3 pt-3 pb-3 sm:px-4">
+      <div className="min-h-0 flex-1 p-3 sm:p-4">
         <ConversationPane conversation={conversation} composerAddon={picker} fill />
       </div>
 
