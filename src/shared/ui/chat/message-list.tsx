@@ -101,7 +101,7 @@ export function MessageList({
           >
             <div
               className={cn(
-                "relative min-w-24 rounded-[18px] px-3.5 pt-2 pb-1.5 text-[15px] leading-[1.85] break-words",
+                "relative min-w-24 rounded-[18px] px-3.5 pt-2 pb-1.5 text-[15px] leading-[1.85] whitespace-pre-wrap break-words",
                 // Staff screen: the agent in night blue, staff in soft indigo, the customer in white.
                 agent
                   ? "bg-night text-night-ink"
@@ -127,7 +127,7 @@ export function MessageList({
               )}
               {m.contentType !== "TEXT" && <span className="block font-medium">{t(`contentType.${m.contentType}`)}</span>}
               {m.media && <MediaBody id={m.id} kind={m.contentType} media={m.media} />}
-              {(m.contentType === "TEXT" || m.body) && <bdi className="whitespace-pre-wrap">{m.body}</bdi>}
+              {(m.contentType === "TEXT" || m.body) && <bdi>{m.body}</bdi>}
               <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 opacity-65">
                 {m.pending ? (
                   <span>{t("sending")}</span>
