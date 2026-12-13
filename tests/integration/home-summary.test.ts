@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { confirmAppointment, createAppointmentRequest } from "@/modules/crm/appointments";
 import { createContact, listContacts, setNextStep } from "@/modules/crm/contacts";
+import { openLead, setLeadStatus } from "@/modules/crm/leads";
 import type { WorkspaceTemplate } from "@/modules/crm/templates";
 import { getHomeSummary } from "@/modules/home/summary";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
@@ -145,5 +146,100 @@ describe("getHomeSummary — what is waiting", () => {
     const staff = await staffOf(w.headers, "a");
     await customer(w, "سارة", { needsHuman: true });
     expect((await getHomeSummary(staff, NOW)).waiting.needsYou).toBe(1);
+  });
+});
+
+/** An agent run of `outcome` at `at`, triggered by its own customer message. */
+async function agentRun(workspaceId: string, conversationId: string, seq: number, outcome: "ANSWERED" | "HANDOFF" | "UNKNOWN" | "FAILED", at: Date) {
+  const message = await prisma.message.create({
+    data: { workspaceId, conversationId, seq, direction: "INBOUND", senderType: "CONTACT", body: "سؤال", status: "RECEIVED" },
+  });
+  await prisma.agentRun.create({ data: { workspaceId, conversationId, triggerMessageId: message.id, outcome, createdAt: at } });
+}
+
+/** Sun–Thu 09:00–17:00. */
+const WEEKDAY_HOURS = {
+  sun: [{ open: "09:00", close: "17:00" }],
+  mon: [{ open: "09:00", close: "17:00" }],
+  tue: [{ open: "09:00", close: "17:00" }],
+  wed: [{ open: "09:00", close: "17:00" }],
+  thu: [{ open: "09:00", close: "17:00" }],
+  fri: [],
+  sat: [],
+};
+
+async function setHours(workspaceId: string, openingHours: object) {
+  await prisma.agentSettings.upsert({ where: { workspaceId }, create: { workspaceId, openingHours }, update: { openingHours } });
+}
+
+describe("getHomeSummary — what the assistant did in 7 days", () => {
+  test("counts answered and handed-off runs of the last 7 days only", async () => {
+    const w = await workspace("a");
+    await setHours(w.workspaceId, WEEKDAY_HOURS);
+    const c = await customer(w, "سارة");
+    const at = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * HOUR);
+    await agentRun(w.workspaceId, c.conversationId, 1, "ANSWERED", at(1));
+    await agentRun(w.workspaceId, c.conversationId, 2, "ANSWERED", at(24));
+    await agentRun(w.workspaceId, c.conversationId, 3, "ANSWERED", at(8 * 24)); // too old
+    await agentRun(w.workspaceId, c.conversationId, 4, "HANDOFF", at(2));
+    await agentRun(w.workspaceId, c.conversationId, 5, "UNKNOWN", at(3));
+    await agentRun(w.workspaceId, c.conversationId, 6, "FAILED", at(4));
+
+    expect((await getHomeSummary(w.headers, NOW)).agentWeek).toMatchObject({ answered: 2, handedOff: 2 });
+  });
+
+  test("an answer at night or on a holiday counts as while closed; one in opening hours does not", async () => {
+    const w = await workspace("a");
+    await setHours(w.workspaceId, WEEKDAY_HOURS);
+    await prisma.closure.create({
+      data: { workspaceId: w.workspaceId, name: "إجازة", startDate: new Date("2026-12-10T00:00:00Z"), endDate: new Date("2026-12-10T00:00:00Z") },
+    });
+    const c = await customer(w, "سارة");
+    await agentRun(w.workspaceId, c.conversationId, 1, "ANSWERED", new Date("2026-12-13T23:00:00Z")); // Mon 02:00 local → closed
+    await agentRun(w.workspaceId, c.conversationId, 2, "ANSWERED", new Date("2026-12-14T07:00:00Z")); // Mon 10:00 → open
+    await agentRun(w.workspaceId, c.conversationId, 3, "ANSWERED", new Date("2026-12-10T07:00:00Z")); // Thu 10:00, holiday → closed
+    await agentRun(w.workspaceId, c.conversationId, 4, "HANDOFF", new Date("2026-12-13T23:30:00Z")); // not an answer
+
+    expect((await getHomeSummary(w.headers, new Date("2026-12-14T08:00:00Z"))).agentWeek).toEqual({ answered: 3, handedOff: 1, answeredWhileClosed: 2 });
+  });
+
+  test("without opening hours nothing counts as while closed", async () => {
+    const w = await workspace("a");
+    const c = await customer(w, "سارة");
+    await agentRun(w.workspaceId, c.conversationId, 1, "ANSWERED", new Date("2026-12-13T23:00:00Z"));
+    expect((await getHomeSummary(w.headers, NOW)).agentWeek.answeredWhileClosed).toBe(0);
+  });
+});
+
+describe("getHomeSummary — deals (owner only)", () => {
+  async function lead(w: { headers: Headers; workspaceId: string }, name: string, status: "NEW" | "QUALIFIED" | "CONVERTED" | "LOST", valueAmount?: number, closedAt?: Date) {
+    const { contactId } = await customer(w, name);
+    const { leadId } = await openLead(w.headers, contactId, { title: "اهتمام", valueAmount });
+    if (status !== "NEW") await setLeadStatus(w.headers, leadId, status, status === "LOST" ? "السعر" : undefined);
+    if (closedAt) await prisma.lead.update({ where: { id: leadId }, data: { closedAt } });
+  }
+
+  test("closed this month (workspace time) and expected open value, summed per currency", async () => {
+    const w = await workspace("a");
+    const now = new Date("2026-12-14T07:00:00Z");
+    await lead(w, "سارة", "CONVERTED", 1000, new Date("2026-11-30T21:30:00Z")); // Dec 1st 00:30 local → this month
+    await lead(w, "خالد", "CONVERTED", undefined, new Date("2026-12-05T10:00:00Z")); // no value: counted, adds nothing
+    await lead(w, "نورة", "CONVERTED", 500, new Date("2026-11-30T20:30:00Z")); // Nov 30 23:30 local → last month
+    await lead(w, "ليلى", "QUALIFIED", 3000);
+    await lead(w, "فهد", "NEW");
+    await lead(w, "هند", "LOST", 9000);
+
+    expect((await getHomeSummary(w.headers, now)).deals).toEqual({
+      closedCount: 2,
+      closed: [{ currency: "SAR", amount: "1000.00" }],
+      expected: [{ currency: "SAR", amount: "3000.00" }],
+    });
+  });
+
+  test("staff get null, not zeros", async () => {
+    const w = await workspace("a");
+    const staff = await staffOf(w.headers, "a");
+    await lead(w, "سارة", "QUALIFIED", 3000);
+    expect((await getHomeSummary(staff, NOW)).deals).toBeNull();
   });
 });
