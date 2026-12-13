@@ -5,12 +5,12 @@ import ar from "@/shared/i18n/messages/ar.json";
 // The installable app (Part 4b): required for Push on iPhone, and what "Install app" shows on desktop/Android.
 
 describe("web app manifest", () => {
-  test("manifest: standalone, start_url /inbox, icons 192/512/maskable, theme colour", () => {
+  test("manifest: standalone, start_url / (Home), icons 192/512/maskable, theme colour", () => {
     const m = manifest();
     expect(m).toMatchObject({
       name: ar.app.name,
       short_name: ar.app.name,
-      start_url: "/inbox",
+      start_url: "/",
       scope: "/",
       display: "standalone",
       dir: "rtl",

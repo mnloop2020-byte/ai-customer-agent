@@ -7,7 +7,7 @@ import { listContacts } from "@/modules/crm/contacts";
 import { Button } from "@/shared/ui/components/button";
 import { cn } from "@/shared/ui/cn";
 import { CustomerTable } from "./customer-table";
-import { ListRefresher } from "./list-refresher";
+import { PageRefresher } from "@/shared/ui/page-refresher";
 
 const STATUSES: LeadStatus[] = ["NEW", "QUALIFIED", "CONVERTED", "LOST"];
 
@@ -81,7 +81,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-6 sm:px-8">
-      <ListRefresher />
+      <PageRefresher />
       <header className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex-1 text-2xl font-semibold">
           {t("customers.title")}{" "}

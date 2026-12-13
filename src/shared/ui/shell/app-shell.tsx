@@ -3,6 +3,7 @@
 import {
   BookOpen,
   CalendarClock,
+  House,
   Inbox,
   Settings,
   Users,
@@ -23,7 +24,7 @@ import {
 } from "@/shared/ui/shell/use-attention";
 
 type SectionKey =
-  "inbox" | "customers" | "appointments" | "knowledge" | "settings";
+  "home" | "inbox" | "customers" | "appointments" | "knowledge" | "settings";
 type Section = {
   key: SectionKey;
   href: string;
@@ -31,8 +32,9 @@ type Section = {
   base: string;
 };
 
-// "Home" (summary of the day) and "Performance" come with the dashboard (Part 7).
+// "Performance" comes later with the dashboard (Part 7). Home is active only on "/" exactly.
 const SECTIONS: Section[] = [
+  { key: "home", href: "/", icon: House, base: "/" },
   { key: "inbox", href: "/inbox", icon: Inbox, base: "/inbox" },
   { key: "customers", href: "/customers", icon: Users, base: "/customers" },
   {

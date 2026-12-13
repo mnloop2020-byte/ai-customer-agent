@@ -14,7 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: NAMES[DEFAULT_LOCALE],
     short_name: NAMES[DEFAULT_LOCALE],
-    start_url: "/inbox",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     dir: directionOf(DEFAULT_LOCALE),
