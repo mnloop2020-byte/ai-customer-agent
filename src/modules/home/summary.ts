@@ -21,7 +21,8 @@ export type HomeSummary = {
   waiting: { needsYou: number; awaitingReply: number; dueToday: number; pendingAppointments: number | null; unanswered: number };
   /** null = the template has no appointments. At most `TODAY_LIMIT` items, soonest first. */
   todayAppointments: { items: TodayAppointment[]; total: number } | null;
-  agentWeek: { answered: number; handedOff: number; answeredWhileClosed: number };
+  /** hasEverRun: any agent run at all, ever — false shows the set-up pointer instead of a quiet week. */
+  agentWeek: { answered: number; handedOff: number; answeredWhileClosed: number; hasEverRun: boolean };
   /** Owner only; null for staff (the queries are not even run). */
   deals: { closedCount: number; closed: MoneyTotal[]; expected: MoneyTotal[] } | null;
 };
@@ -36,19 +37,21 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 async function agentWeekOf(ctx: WorkspaceContext, now: Date): Promise<HomeSummary["agentWeek"]> {
   const since = new Date(now.getTime() - WEEK_MS);
   const db = scopedDb(ctx);
-  const [runs, schedule] = await Promise.all([
+  const [runs, schedule, anyRun] = await Promise.all([
     db.agentRun.findMany({
       where: { createdAt: { gte: since, lte: now }, outcome: { in: ["ANSWERED", "HANDOFF", "UNKNOWN"] } },
       select: { outcome: true, createdAt: true },
     }),
     // Loaded as of a week ago, so holidays that ended during the week are still there.
     db.$transaction((tx) => loadScheduleInTx(tx, ctx.workspaceId, since)),
+    db.agentRun.findFirst({ select: { id: true } }),
   ]);
   const answered = runs.filter((r) => r.outcome === "ANSWERED");
   return {
     answered: answered.length,
     handedOff: runs.length - answered.length,
     answeredWhileClosed: answered.filter((r) => !isOpenAt(schedule, r.createdAt)).length,
+    hasEverRun: anyRun !== null,
   };
 }
 

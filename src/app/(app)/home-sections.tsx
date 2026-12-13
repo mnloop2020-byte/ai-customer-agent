@@ -115,7 +115,7 @@ function TodaySection({ today, timeZone }: { today: NonNullable<HomeSummary["tod
 function AgentSection({ week }: { week: HomeSummary["agentWeek"] }) {
   const t = useTranslations("home.agent");
   const format = useFormatter();
-  const empty = week.answered === 0 && week.handedOff === 0;
+  const empty = !week.hasEverRun;
   return (
     <section aria-labelledby="agent-heading" className="grid gap-3 rounded-2xl bg-night p-5 text-night-ink">
       <div className="flex items-baseline justify-between gap-2">

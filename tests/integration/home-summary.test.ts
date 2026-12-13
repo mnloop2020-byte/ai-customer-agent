@@ -200,7 +200,15 @@ describe("getHomeSummary — what the assistant did in 7 days", () => {
     await agentRun(w.workspaceId, c.conversationId, 3, "ANSWERED", new Date("2026-12-10T07:00:00Z")); // Thu 10:00, holiday → closed
     await agentRun(w.workspaceId, c.conversationId, 4, "HANDOFF", new Date("2026-12-13T23:30:00Z")); // not an answer
 
-    expect((await getHomeSummary(w.headers, new Date("2026-12-14T08:00:00Z"))).agentWeek).toEqual({ answered: 3, handedOff: 1, answeredWhileClosed: 2 });
+    expect((await getHomeSummary(w.headers, new Date("2026-12-14T08:00:00Z"))).agentWeek).toEqual({ answered: 3, handedOff: 1, answeredWhileClosed: 2, hasEverRun: true });
+  });
+
+  test("a quiet week after earlier work is not 'never ran': hasEverRun stays true", async () => {
+    const w = await workspace("a");
+    expect((await getHomeSummary(w.headers, NOW)).agentWeek.hasEverRun).toBe(false);
+    const c = await customer(w, "سارة");
+    await agentRun(w.workspaceId, c.conversationId, 1, "ANSWERED", new Date(NOW.getTime() - 30 * DAY));
+    expect((await getHomeSummary(w.headers, NOW)).agentWeek).toEqual({ answered: 0, handedOff: 0, answeredWhileClosed: 0, hasEverRun: true });
   });
 
   test("without opening hours nothing counts as while closed", async () => {

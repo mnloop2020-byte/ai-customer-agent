@@ -12,7 +12,7 @@ function summary(extra: Partial<HomeSummary> = {}): HomeSummary {
     waitingTotal: 0,
     waiting: { needsYou: 0, awaitingReply: 0, dueToday: 0, pendingAppointments: 0, unanswered: 0 },
     todayAppointments: { items: [], total: 0 },
-    agentWeek: { answered: 0, handedOff: 0, answeredWhileClosed: 0 },
+    agentWeek: { answered: 0, handedOff: 0, answeredWhileClosed: 0, hasEverRun: false },
     deals: null,
     ...extra,
   };
@@ -74,7 +74,13 @@ describe("Home page sections", () => {
   });
 
   test("the assistant's week shows its numbers, or a pointer to its settings before any run", () => {
-    expect(render(<HomeSections summary={summary({ agentWeek: { answered: 46, handedOff: 6, answeredWhileClosed: 18 } })} />)).toMatch(/46[\s\S]*6[\s\S]*18/);
+    expect(render(<HomeSections summary={summary({ agentWeek: { answered: 46, handedOff: 6, answeredWhileClosed: 18, hasEverRun: true } })} />)).toMatch(/46[\s\S]*6[\s\S]*18/);
     expect(render(<HomeSections summary={summary()} />)).toContain('href="/settings/agent"');
+  });
+
+  test("a quiet week after earlier work shows zeros, not the set-up pointer", () => {
+    const html = render(<HomeSections summary={summary({ agentWeek: { answered: 0, handedOff: 0, answeredWhileClosed: 0, hasEverRun: true } })} />);
+    expect(html).not.toContain('href="/settings/agent"');
+    expect(html).toContain(ar.home.agent.answered);
   });
 });
