@@ -1,6 +1,6 @@
 # The agent writes to the CRM: design
 
-Date: 2026-12-14 · Branch: `feat/agent-crm` (from `feat/sign-in-design` 1c00b35, because the inbox banner it touches was redesigned there) · Roadmap step 3
+Date: 2026-12-14 · **Approved by the owner 2026-12-14** · Branch: `feat/agent-crm` (from `feat/sign-in-design` 1c00b35, because the inbox banner it touches was redesigned there) · Roadmap step 3
 
 ## 1. Intent
 
