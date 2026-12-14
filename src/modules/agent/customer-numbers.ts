@@ -1,0 +1,46 @@
+import { asciiDigits } from "@/modules/crm/fold";
+import { normalizePhone } from "@/modules/crm/normalize";
+
+// Numbers the customer wrote or said (agent writes to the CRM). Code checks the facts the model records against
+// them: a budget must be an amount the customer gave, and a call-back phone a number the customer typed.
+
+/** A number (1,200,000 / 1.5 / 800), then optionally a multiplier word, with or without a space. */
+const AMOUNT = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(ألف|الف|آلاف|الاف|مليون|ملايين|million(?![a-z])|k(?![a-z])|m(?![a-z])))?/giu;
+
+function multiplier(word: string | undefined): number {
+  if (!word) return 1;
+  const w = word.toLowerCase();
+  if (w === "k" || /^(ألف|الف|آلاف|الاف)$/u.test(w)) return 1_000;
+  return 1_000_000; // مليون, ملايين, million, m
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Amounts the customer wrote or said: plain numbers and number × multiplier word. Rounded to 2 decimals. */
+export function customerAmounts(texts: string[]): Set<number> {
+  const amounts = new Set<number>();
+  for (const text of texts) {
+    for (const match of asciiDigits(text).matchAll(AMOUNT)) {
+      const value = Number(match[1].replace(/,/g, ""));
+      if (!Number.isFinite(value)) continue;
+      amounts.add(round2(value));
+      if (match[2]) amounts.add(round2(value * multiplier(match[2])));
+    }
+  }
+  return amounts;
+}
+
+/** A run of at least 7 digits that may contain spaces or dashes, with an optional leading +. */
+const PHONE_RUN = /\+?\d(?:[\s-]*\d){6,}/g;
+
+/** E.164 phones found in the texts (runs of digits/spaces/dashes, optional +), via normalizePhone. */
+export function phonesIn(texts: string[], country: string): Set<string> {
+  const phones = new Set<string>();
+  for (const text of texts) {
+    for (const match of asciiDigits(text).matchAll(PHONE_RUN)) {
+      const phone = normalizePhone(match[0], country);
+      if (phone) phones.add(phone);
+    }
+  }
+  return phones;
+}
