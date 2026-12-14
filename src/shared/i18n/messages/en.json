@@ -201,6 +201,11 @@
       "rent": "Rent"
     }
   },
+  "leadTitle": {
+    "buy": "for sale",
+    "rent": "for rent",
+    "fallback": "New interest"
+  },
   "leadStatus": {
     "NEW": "New",
     "QUALIFIED": "Qualified",

@@ -98,6 +98,73 @@ export async function createAppointmentRequest(
 }
 
 /**
+ * Records the appointment request the customer confirmed to the agent, inside the turn's transaction. The contact
+ * row is locked first, so two turns of the same customer cannot both create one: one PENDING request per customer.
+ * - none pending → created (source AGENT, linked to the open lead if any; no lead is opened for a clinic);
+ * - an AGENT pending request → updated in place (a null callbackPhone keeps the stored one);
+ * - a MANUAL (staff) pending request → never changed: `manual_pending`, and the caller hands over to staff.
+ * Activity data: the request id (and `changed`), never the service, time text or phone.
+ */
+export async function recordAgentAppointmentInTx(
+  tx: Tx,
+  input: {
+    workspaceId: string;
+    contactId: string;
+    service: string;
+    preferredTimeText: string;
+    callbackPhone: string | null;
+    windowExpired: boolean;
+  },
+): Promise<{ kind: "created" | "updated"; appointmentId: string } | { kind: "manual_pending" }> {
+  await tx.$queryRaw`SELECT id FROM "contact" WHERE id = ${input.contactId} AND "workspaceId" = ${input.workspaceId} FOR UPDATE`;
+  const pending = await tx.appointmentRequest.findFirst({
+    where: { contactId: input.contactId, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, source: true },
+  });
+  if (pending && pending.source !== "AGENT") return { kind: "manual_pending" };
+
+  if (pending) {
+    await tx.appointmentRequest.update({
+      where: { id: pending.id },
+      data: {
+        service: input.service,
+        preferredTimeText: input.preferredTimeText,
+        windowExpired: input.windowExpired,
+        ...(input.callbackPhone ? { callbackPhone: input.callbackPhone } : {}),
+      },
+    });
+    await recordActivity(tx, {
+      contactId: input.contactId,
+      type: "APPOINTMENT_REQUESTED",
+      actor: { type: "AI" },
+      data: { appointmentId: pending.id, changed: true },
+    });
+    return { kind: "updated", appointmentId: pending.id };
+  }
+
+  const lead = await tx.lead.findFirst({
+    where: { contactId: input.contactId, status: { in: ["NEW", "QUALIFIED"] } },
+    select: { id: true },
+  });
+  const created = await tx.appointmentRequest.create({
+    data: {
+      workspaceId: input.workspaceId,
+      contactId: input.contactId,
+      leadId: lead?.id,
+      service: input.service,
+      preferredTimeText: input.preferredTimeText,
+      callbackPhone: input.callbackPhone,
+      windowExpired: input.windowExpired,
+      source: "AGENT",
+    },
+    select: { id: true },
+  });
+  await recordActivity(tx, { contactId: input.contactId, type: "APPOINTMENT_REQUESTED", actor: { type: "AI" }, data: { appointmentId: created.id } });
+  return { kind: "created", appointmentId: created.id };
+}
+
+/**
  * Moves a PENDING request to CONFIRMED/DECLINED. The status condition is part of the UPDATE itself, so
  * of two simultaneous decisions exactly one wins; the other (and any later one) gets CONFLICT.
  */

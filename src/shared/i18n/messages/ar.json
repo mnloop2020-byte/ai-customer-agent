@@ -201,6 +201,11 @@
       "rent": "إيجار"
     }
   },
+  "leadTitle": {
+    "buy": "للبيع",
+    "rent": "للإيجار",
+    "fallback": "اهتمام جديد"
+  },
   "leadStatus": {
     "NEW": "جديد",
     "QUALIFIED": "مؤهل",
