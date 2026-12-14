@@ -1,4 +1,5 @@
 import type { Tx } from "@/modules/crm/activity";
+import { agentReplyJsonSchema } from "@/modules/agent/extras";
 import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from "@/modules/agent/guard";
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
@@ -64,7 +65,7 @@ export async function composeReply(
 
   let generated;
   try {
-    generated = await model.generate(buildPrompt({ ...context, history: sent, now }));
+    generated = await model.generate(buildPrompt({ ...context, history: sent, now }), agentReplyJsonSchema(context.workspace.template));
   } catch {
     return { outcome: "FAILED", reply: null, sourceIds: [], latencyMs: elapsed() };
   }
