@@ -37,9 +37,11 @@ export type AgentState = {
   agentPaused: boolean;
   /** Flagged while the business was closed (Part 4c): «وصل خارج الدوام». */
   arrivedClosed: boolean;
+  /** The agent's two-line handoff summary; only while needsHuman. */
+  handoffSummary: string | null;
 };
 
-const AGENT_STATE_SELECT = { needsHuman: true, needsHumanReason: true, agentPaused: true, needsHumanWhileClosed: true } as const;
+const AGENT_STATE_SELECT = { needsHuman: true, needsHumanReason: true, agentPaused: true, needsHumanWhileClosed: true, handoffSummary: true } as const;
 
 function parse<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -65,6 +67,7 @@ const agentStateOf = (c: Omit<AgentState, "arrivedClosed"> & { needsHumanWhileCl
   needsHumanReason: c.needsHumanReason,
   agentPaused: c.agentPaused,
   arrivedClosed: c.needsHuman && c.needsHumanWhileClosed,
+  handoffSummary: c.needsHuman ? c.handoffSummary : null,
 });
 
 /** Adds `media` to messages that have an image/voice note. */
@@ -295,6 +298,7 @@ export async function sendStaffMessage(
         needsHuman: false,
         needsHumanReason: null,
         needsHumanWhileClosed: false,
+        handoffSummary: null,
         alertPendingSince: null,
         ...(enabled ? { agentPaused: true } : {}),
         ...(closedNoticeUntil ? { closedNoticeUntil } : {}),
@@ -324,6 +328,7 @@ export async function resumeAgent(headers: Headers, conversationId: string): Pro
         needsHuman: false,
         needsHumanReason: null,
         needsHumanWhileClosed: false,
+        handoffSummary: null,
         alertPendingSince: null,
         closedNoticeUntil: null,
       },

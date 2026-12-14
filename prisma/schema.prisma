@@ -357,6 +357,8 @@ model AppointmentRequest {
   confirmedFor      DateTime?
   declineReason     String?
   source            RecordSource
+  windowExpired     Boolean           @default(false) // recorded when the WhatsApp 24 h window will be closed before the team can confirm
+  callbackPhone     String? // E.164, typed by the customer for a call back; not a contact identity, never logged
   decidedByMemberId String?
   decidedAt         DateTime?
   createdAt         DateTime          @default(now())
@@ -503,6 +505,8 @@ model Conversation {
   alertPendingSince     DateTime? // an alert was sent and the team has not engaged yet: dedupe mark (Part 4b, notifications/consider.ts)
   needsHumanWhileClosed Boolean             @default(false) // needsHuman was set while closed for the customer; cleared with needsHuman (Part 4c)
   closedNoticeUntil     DateTime? // the next opening already announced to this customer: one closed notice per closed stretch (Part 4c)
+  handoffSummary        String? // the agent's two-line summary for staff when it hands off; cleared with needsHuman (agent writes CRM)
+  appointmentDraft      Json? // the appointment read back to the customer, awaiting their yes (shape: AppointmentDraft)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
 

@@ -159,13 +159,13 @@ describe("staff controls", () => {
     const ai = conv!.messages.find((m) => m.senderType === "AI")!;
     expect(ai.sources).toEqual(["تبييض"]);
     expect(conv!.messages.find((m) => m.senderType === "CONTACT")!.sources).toBeUndefined();
-    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
 
     // Archived items still name the source.
     await prisma.knowledgeItem.update({ where: { id: b.whiteningId }, data: { status: "ARCHIVED" } });
     const page = await staffMessagesAfter(b.staff, v.conversationId, 1);
     expect(page.messages.map((m) => m.sources)).toEqual([["تبييض"]]);
-    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
 
     const seen = await visitorMessages(b.scope, v.token, 1);
     expect(seen.messages).toHaveLength(1);
@@ -178,7 +178,7 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false, handoffSummary: null });
   });
 
   test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {
@@ -193,6 +193,34 @@ describe("staff controls", () => {
 
     await reply(b.staff, v.conversationId);
     expect((await getContactConversation(b.staff, v.contactId))!.agent.arrivedClosed).toBe(false);
+  });
+
+  test("staff reply clears handoffSummary", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+
+    await reply(b.staff, v.conversationId);
+    expect((await conversationOf(v.conversationId)).handoffSummary).toBeNull();
+  });
+
+  test("resume clears handoffSummary", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+
+    await resumeAgent(b.staff, v.conversationId);
+    expect((await conversationOf(v.conversationId)).handoffSummary).toBeNull();
+  });
+
+  test("agent state carries the summary only while needsHuman", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.handoffSummary).toBe("يبغى موعد");
+
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: false } });
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.handoffSummary).toBeNull();
   });
 
   test("listContacts({ needsHuman: true }) and needsHumanCount/attentionCount", async () => {

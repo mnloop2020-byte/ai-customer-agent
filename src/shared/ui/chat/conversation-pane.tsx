@@ -152,7 +152,7 @@ export function ConversationPane({
     resume.run(
       () => resumeAgentAction(conversationId),
       () => {
-        setAgent({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+        setAgent({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
         toast.success(t("conversation.resumed"));
       },
     );
