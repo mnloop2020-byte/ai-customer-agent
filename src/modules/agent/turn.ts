@@ -2,10 +2,12 @@ import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/pr
 import type { Tx } from "@/modules/crm/activity";
 import { closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
+import { loadCustomerContext } from "@/modules/agent/customer";
 import { isClosedForCustomer } from "@/modules/agent/hours";
 import { consumeDailyRun } from "@/modules/agent/limits";
 import { defaultModelClient, type ModelClient } from "@/modules/agent/model";
 import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
+import { recordFactsInTx } from "@/modules/agent/record";
 import { closedCopy, fixedReply } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
@@ -207,7 +209,7 @@ export async function runAgentTurn(
 
     const conversation = await db.conversation.findFirstOrThrow({
       where: { id: trigger.conversationId },
-      select: { agentPaused: true, needsHuman: true, channel: true, lastInboundAt: true },
+      select: { agentPaused: true, needsHuman: true, channel: true, lastInboundAt: true, contactId: true },
     });
     // A flagged conversation is staff's once the business is open; at night the agent keeps answering it
     // unless it was paused (a handoff). Re-checked under the lock below.
@@ -236,6 +238,15 @@ export async function runAgentTurn(
       loadAgentContext(db, workspaceId),
       wordless ? Promise.resolve([]) : recentHistory(db, trigger.conversationId),
     ]);
+    // What the agent already knows about this customer, so it does not ask again (needs the template first).
+    if (!wordless) {
+      context.customer = await loadCustomerContext(db, {
+        contactId: conversation.contactId,
+        template: context.workspace.template,
+        timeZone: context.workspace.timeZone,
+        now,
+      });
+    }
     const result: ComposeResult | null = wordless
       ? null
       : await composeReply(context, history, model, now);
@@ -287,8 +298,11 @@ export async function runAgentTurn(
           windowEndsAt: whatsapp ? windowOpenUntil(locked.lastInboundAt) : null,
           noticeActive: locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now,
         })!; // never null: only "ack" can be
-      /** Flags the conversation for staff; `noticeUntil` is set only for a closed text. */
-      const flag = (needsHumanReason: NeedsHumanReason, pause: boolean, noticeUntil: Date | null) =>
+      /**
+       * Flags the conversation for staff; `noticeUntil` is set only for a closed text, `handoffSummary` only for
+       * a model HANDOFF that wrote one.
+       */
+      const flag = (needsHumanReason: NeedsHumanReason, pause: boolean, noticeUntil: Date | null, handoffSummary?: string) =>
         tx.conversation.updateMany({
           where: { id: trigger.conversationId },
           data: {
@@ -297,6 +311,7 @@ export async function runAgentTurn(
             ...(pause ? { agentPaused: true } : {}),
             ...(closed ? { needsHumanWhileClosed: true } : {}),
             ...(noticeUntil ? { closedNoticeUntil: noticeUntil } : {}),
+            ...(handoffSummary ? { handoffSummary } : {}),
             // A more serious reason than the night's first flag: alert again, with this reason.
             ...(locked.needsHuman && locked.needsHumanReason && MILD_REASONS.has(locked.needsHumanReason) && SERIOUS_REASONS.has(needsHumanReason)
               ? { alertPendingSince: null }
@@ -328,17 +343,30 @@ export async function runAgentTurn(
         message = await append(result.reply as string);
       } else {
         const needsHumanReason = NEEDS_HUMAN[result.outcome] ?? result.handoffReason ?? "CUSTOMER_REQUEST";
+        const summary = result.outcome === "HANDOFF" ? result.extras.summary : undefined;
         if (closed) {
           // The code writes every promise and every time outside hours (spec §4, approach 1).
           const notice = closedReply(closedKindOf(result.outcome, result.handoffReason));
           message = await append(notice.text);
-          await flag(needsHumanReason, result.outcome === "HANDOFF", notice.noticeUntil);
+          await flag(needsHumanReason, result.outcome === "HANDOFF", notice.noticeUntil, summary);
         } else {
           const text = result.reply ?? fixedReply(locale, result.outcome === "GUARD_BLOCKED" ? "guardBlocked" : "failed");
           const medical = result.outcome === "HANDOFF" && needsHumanReason === "MEDICAL";
           message = await append(medical ? `${text}\n\n${closedCopy(locale).emergency}` : text);
-          await flag(needsHumanReason, true, null);
+          await flag(needsHumanReason, true, null, summary);
         }
+      }
+      // Facts only from a reply the guard passed (extras are {} for GUARD_BLOCKED and FAILED).
+      if (result.extras.facts && Object.keys(result.extras.facts).length > 0) {
+        await recordFactsInTx(tx, {
+          workspaceId,
+          contactId: conversation.contactId,
+          template: context.workspace.template,
+          locale: context.workspace.defaultLocale, // the lead title is for staff
+          runId: runId as string,
+          facts: result.extras.facts,
+          customerTexts: history.filter((m) => m.role === "customer").map((m) => m.body), // typed + transcripts
+        });
       }
       if (result.outcome === "UNKNOWN" || result.outcome === "GUARD_BLOCKED") {
         const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);
@@ -352,7 +380,10 @@ export async function runAgentTurn(
       };
     });
 
-    logger.info({ workspaceId, conversationId, runId, outcome, skipReason, latencyMs: result?.latencyMs ?? null }, "agent turn");
+    logger.info(
+      { workspaceId, conversationId, runId, outcome, skipReason, latencyMs: result?.latencyMs ?? null, droppedExtras: result?.droppedExtras ?? [] },
+      "agent turn",
+    );
     if (whatsapp && !skipReason) scheduleDrain(workspaceId, trigger.conversationId);
     return outcome;
   } catch (error) {
