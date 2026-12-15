@@ -5,7 +5,10 @@ import { EMPTY_HOURS } from "@/modules/agent/hours";
 import { closedText } from "@/modules/agent/closed";
 import { saveAgentProfile } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
+import { createAppointmentRequest } from "@/modules/crm/appointments";
 import { openLead, updateLeadDetails } from "@/modules/crm/leads";
+import { sendStaffMessage, resumeAgent } from "@/modules/messaging/staff";
+import { postVisitorMessage } from "@/modules/messaging/visitor";
 import { resolvePublicChat, startVisitorChat, type PublicChatScope } from "@/modules/messaging/visitor";
 import { receiveMessage } from "@/modules/whatsapp/inbound";
 import { linkWhatsAppNumber, resolveWhatsAppNumber, type WhatsAppScope } from "@/modules/whatsapp/numbers";
@@ -55,10 +58,10 @@ async function business(template: Template = "REAL_ESTATE") {
 }
 
 async function visitor(b: Awaited<ReturnType<typeof business>>, body: string) {
-  const { message } = await startVisitorChat(b.scope, { token: null, name: "سارة", clientMessageId: randomUUID(), body, ip: "203.0.113.7" });
+  const { message, token } = await startVisitorChat(b.scope, { token: null, name: "سارة", clientMessageId: randomUUID(), body, ip: "203.0.113.7" });
   const row = await prisma.message.findUniqueOrThrow({ where: { id: message.id }, select: { conversation: { select: { id: true, contactId: true } } } });
   clearAfter();
-  return { messageId: message.id, conversationId: row.conversation.id, contactId: row.conversation.contactId };
+  return { messageId: message.id, conversationId: row.conversation.id, contactId: row.conversation.contactId, token };
 }
 
 /** A WhatsApp customer; `voice` stores a caption-less voice note that already has a transcript. */
@@ -67,12 +70,13 @@ async function onWhatsApp(workspaceId: string) {
   const phoneNumberId = `pn-${workspaceId.slice(0, 8)}`;
   await linkWhatsAppNumber({ workspaceSlug: org.slug, phoneNumberId, wabaId: "waba-1", displayPhoneNumber: "+966 11 000 0000" });
   const scope = (await resolveWhatsAppNumber(phoneNumberId)) as WhatsAppScope;
-  const send = async (contentType: MessageContentType, text: string) => {
+  /** `when`: a message "in the future" also moves lastInboundAt there (receiving never passes the real clock). */
+  const send = async (contentType: MessageContentType, text: string, when?: Date) => {
     const received = await receiveMessage(scope, {
       kind: "message",
       phoneNumberId,
       wamid: wamid(),
-      timestamp: new Date(),
+      timestamp: when ?? new Date(),
       bsuid: null,
       phone: "966500000001",
       profileName: "سارة",
@@ -82,6 +86,7 @@ async function onWhatsApp(workspaceId: string) {
     });
     const row = await prisma.message.findUniqueOrThrow({ where: { id: received!.messageId }, select: { conversation: { select: { id: true, contactId: true } } } });
     clearAfter();
+    if (when) await prisma.conversation.update({ where: { id: row.conversation.id }, data: { lastInboundAt: when } });
     return { messageId: received!.messageId, conversationId: row.conversation.id, contactId: row.conversation.contactId };
   };
   const voice = async (transcriptStatus: "DONE" | "FAILED", transcript: string | null) => {
@@ -246,5 +251,232 @@ describe("the turn records the handoff summary", () => {
     expect(await turn(b.workspaceId, second.messageId, answer("x"))).toBe("HANDOFF");
     const c = await conversationOf(second.conversationId);
     expect([c.needsHumanReason, c.handoffSummary]).toEqual(["NON_TEXT", null]);
+  });
+});
+
+describe("the turn records clinic appointment requests (draft → checked yes)", () => {
+  const CLEANING = { service: "تنظيف", preferredTime: "الخميس العصر", phone: null };
+  const OPEN_LINE = "والفريق بيتواصل معك لتأكيد الموعد.";
+  const NOT_RECORDED = "ما قدرت أسجل الطلب، الفريق بيتواصل معك.";
+  const EMERGENCY = "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.";
+  const clinicReply = (reply: object, x: { draft?: object | null; confirmed?: boolean } = {}) => ({
+    ...reply,
+    appointmentDraft: x.draft ?? null,
+    appointmentConfirmed: x.confirmed ?? false,
+    summary: null,
+  });
+  const readBack = (draft: object = CLEANING) => clinicReply(answer("أسجل لك طلب تنظيف الخميس العصر، موافق؟"), { draft });
+  const yes = clinicReply(answer("تمام"), { confirmed: true });
+
+  const conversationOf = (id: string) => prisma.conversation.findUniqueOrThrow({ where: { id } });
+  const requestsOf = (contactId: string) => prisma.appointmentRequest.findMany({ where: { contactId }, orderBy: { createdAt: "asc" } });
+  const lastAi = async (conversationId: string) =>
+    (await prisma.message.findFirstOrThrow({ where: { conversationId, senderType: "AI" }, orderBy: { seq: "desc" } }));
+  const appointmentActivities = (contactId: string) =>
+    prisma.contactActivity.findMany({ where: { contactId, type: "APPOINTMENT_REQUESTED" }, orderBy: { createdAt: "asc" } });
+
+  /** A clinic and a WhatsApp customer who asked for a cleaning; `ask` runs the read-back turn. */
+  async function clinicOnWhatsApp() {
+    const b = await business("CLINIC");
+    const wa = await onWhatsApp(b.workspaceId);
+    const ask = async (reply: unknown = readBack(), when?: Date) => {
+      const m = await wa.send("TEXT", "أبغى موعد تنظيف الخميس العصر", when);
+      expect(await turn(b.workspaceId, m.messageId, reply, when)).toBe("ANSWERED");
+      return m;
+    };
+    const say = async (text: string, reply: unknown, when?: Date) => {
+      const m = await wa.send("TEXT", text, when);
+      return { ...m, outcome: await turn(b.workspaceId, m.messageId, reply, when) };
+    };
+    return { b, wa, ask, say };
+  }
+
+  const expectNotRecordedHandoff = async (conversationId: string, summary: string) => {
+    const c = await conversationOf(conversationId);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual([true, "CUSTOMER_REQUEST", true, summary]);
+    expect((await lastAi(conversationId)).body).toBe(NOT_RECORDED);
+    expect(c.appointmentDraft).toBeNull();
+  };
+
+  test("the read-back stores the draft with the AI reply's id; no request yet", async () => {
+    const t = await clinicOnWhatsApp();
+    const m = await t.ask();
+    const c = await conversationOf(m.conversationId);
+    expect(c.appointmentDraft).toEqual({ ...CLEANING, messageId: (await lastAi(m.conversationId)).id });
+    expect(await requestsOf(m.contactId)).toEqual([]);
+  });
+
+  test("'إيه' after the read-back → one PENDING AGENT request, the open line appended, draft cleared, no flag", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    const y = await t.say("إيه", yes);
+    expect(y.outcome).toBe("ANSWERED");
+
+    const requests = await requestsOf(y.contactId);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ status: "PENDING", source: "AGENT", service: "تنظيف", preferredTimeText: "الخميس العصر", windowExpired: false });
+    expect((await lastAi(y.conversationId)).body).toBe(`تمام\n${OPEN_LINE}`);
+    const c = await conversationOf(y.conversationId);
+    expect([c.appointmentDraft, c.needsHuman, c.agentPaused, c.closedNoticeUntil, c.handoffSummary]).toEqual([null, false, false, null, null]);
+    const activities = await appointmentActivities(y.contactId);
+    expect(activities.map((a) => a.actorType)).toEqual(["AI"]);
+    expectNoPii(activities, ["+966501234567", "تنظيف"]);
+  });
+
+  test("a yes with no draft → the fixed 'couldn't record' reply, CUSTOMER_REQUEST + paused, code summary, run HANDOFF", async () => {
+    const t = await clinicOnWhatsApp();
+    const y = await t.say("إيه سجل لي", yes);
+    expect(y.outcome).toBe("HANDOFF");
+    await expectNotRecordedHandoff(y.conversationId, "طلب موعد وما اكتمل تسجيله.");
+    expect(await requestsOf(y.contactId)).toEqual([]);
+  });
+
+  test("a staff message between the read-back and the yes → not recorded", async () => {
+    const t = await clinicOnWhatsApp();
+    const m = await t.ask();
+    await sendStaffMessage(t.b.owner, m.conversationId, { clientMessageId: randomUUID(), body: "أهلاً، معك أحمد" });
+    await resumeAgent(t.b.owner, m.conversationId);
+    const y = await t.say("إيه", yes);
+    expect(y.outcome).toBe("HANDOFF");
+    expect(await requestsOf(y.contactId)).toEqual([]);
+  });
+
+  test("draft and yes in one reply, with no earlier draft → not recorded (Review Focus 2)", async () => {
+    const t = await clinicOnWhatsApp();
+    const y = await t.say("أبغى تنظيف الخميس العصر", clinicReply(answer("تمام"), { draft: CLEANING, confirmed: true }));
+    expect(y.outcome).toBe("HANDOFF");
+    expect(await requestsOf(y.contactId)).toEqual([]);
+    expect((await conversationOf(y.conversationId)).appointmentDraft).toBeNull();
+  });
+
+  test("a second yes after recording → still one request, no handoff, no line (Review Focus 3)", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    await t.say("إيه", yes);
+    const again = await t.say("تمام شكراً", clinicReply(answer("العفو"), { confirmed: true }));
+    expect(again.outcome).toBe("ANSWERED");
+    expect(await requestsOf(again.contactId)).toHaveLength(1);
+    expect((await lastAi(again.conversationId)).body).toBe("العفو");
+    expect((await conversationOf(again.conversationId)).needsHuman).toBe(false);
+  });
+
+  test("changing the time with a new read-back and yes → the same request, updated; activity changed: true", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    await t.say("إيه", yes);
+    await t.say("أبغى أغيره للأحد الصبح", readBack({ ...CLEANING, preferredTime: "الأحد الصبح" }));
+    const y = await t.say("إيه", yes);
+    expect(y.outcome).toBe("ANSWERED");
+    const requests = await requestsOf(y.contactId);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ status: "PENDING", preferredTimeText: "الأحد الصبح" });
+    expect((await appointmentActivities(y.contactId)).map((a) => a.data)).toEqual([
+      { appointmentId: requests[0].id },
+      { appointmentId: requests[0].id, changed: true },
+    ]);
+  });
+
+  test("a MANUAL pending request is never changed: read-back + yes → unchanged, 'wants to change' summary", async () => {
+    const t = await clinicOnWhatsApp();
+    const m = await t.ask();
+    const manual = await createAppointmentRequest(t.b.owner, m.contactId, { service: "حشوة", preferredTimeText: "الاثنين" });
+    // The read-back above came before the manual request; read back again so the draft is the latest AI message.
+    await t.say("أبغى تنظيف بدالها", readBack());
+    const y = await t.say("إيه", yes);
+    expect(y.outcome).toBe("HANDOFF");
+    await expectNotRecordedHandoff(y.conversationId, "يبغى يعدّل طلب موعد.");
+    const requests = await requestsOf(y.contactId);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ id: manual.requestId, service: "حشوة", preferredTimeText: "الاثنين", source: "MANUAL" });
+  });
+
+  test("a draft, then the customer asks something else (no extras) → the draft is cleared", async () => {
+    const t = await clinicOnWhatsApp();
+    const m = await t.ask();
+    await t.say("كم سعر التبييض؟", clinicReply(answer("أبشر، أسأل لك")));
+    expect((await conversationOf(m.conversationId)).appointmentDraft).toBeNull();
+  });
+
+  test("Web Chat visitor: no phone → no draft; a typed phone (Arabic-Indic, spaces) → E.164 draft and callbackPhone; an untyped one → no draft", async () => {
+    const b = await business("CLINIC");
+    const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر");
+    await turn(b.workspaceId, v.messageId, readBack());
+    expect((await conversationOf(v.conversationId)).appointmentDraft).toBeNull();
+
+    const never = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "سجله" });
+    await turn(b.workspaceId, never.id, readBack({ ...CLEANING, phone: "0559876543" }));
+    expect((await conversationOf(v.conversationId)).appointmentDraft).toBeNull();
+
+    const typed = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "رقمي ٠٥٠ ١٢٣ ٤٥٦٧" });
+    await turn(b.workspaceId, typed.id, readBack({ ...CLEANING, phone: "0501234567" }));
+    expect((await conversationOf(v.conversationId)).appointmentDraft).toMatchObject({ phone: "+966501234567" });
+
+    const ok = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "إيه" });
+    expect(await turn(b.workspaceId, ok.id, yes)).toBe("ANSWERED");
+    const [request] = await requestsOf(v.contactId);
+    expect(request.callbackPhone).toBe("+966501234567");
+    expectNoPii(await appointmentActivities(v.contactId), ["+966501234567", "0501234567", "تنظيف"]);
+  });
+
+  describe("out of hours", () => {
+    const day = { open: "09:00", close: "19:00" };
+    const week = { ...EMPTY_HOURS, sun: [day], mon: [day], tue: [day], wed: [day], thu: [day] };
+    const at = (local: string) => new Date(`${local}:00+03:00`);
+
+    test("Web Chat, Saturday 23:00 (opening Sunday 09:00) → the line says tomorrow; no notice, no flag", async () => {
+      const b = await business("CLINIC");
+      await saveAgentProfile(b.owner, { businessDescription: "", openingHours: week, alwaysOpen: false });
+      const night = at("2026-12-19T23:00");
+      const v = await visitor(b, "أبغى موعد تنظيف، رقمي 0501234567");
+      await turn(b.workspaceId, v.messageId, readBack({ ...CLEANING, phone: "0501234567" }), night);
+      const ok = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "إيه" });
+      expect(await turn(b.workspaceId, ok.id, yes, new Date(night.getTime() + 60_000))).toBe("ANSWERED");
+
+      expect((await lastAi(v.conversationId)).body).toBe("تمام\nوالفريق بيتواصل معك لتأكيد الموعد بكرة الساعة 9:00 صباحاً.");
+      const c = await conversationOf(v.conversationId);
+      expect([c.closedNoticeUntil, c.needsHuman]).toEqual([null, false]);
+      expect(await requestsOf(v.contactId)).toHaveLength(1);
+    });
+
+    test("WhatsApp, Thursday 23:00: the window closes before Sunday's opening → the expired line, windowExpired", async () => {
+      const t = await clinicOnWhatsApp();
+      await saveAgentProfile(t.b.owner, { businessDescription: "", openingHours: week, alwaysOpen: false });
+      const night = at("2026-12-17T23:00");
+      await t.ask(readBack(), night);
+      const y = await t.say("إيه", yes, new Date(night.getTime() + 60_000));
+      expect(y.outcome).toBe("ANSWERED");
+      expect((await lastAi(y.conversationId)).body).toBe("تمام\nإذا ما وصلك تأكيد، راسلنا يوم الأحد الساعة 9:00 صباحاً.");
+      const [request] = await requestsOf(y.contactId);
+      expect(request.windowExpired).toBe(true);
+    });
+  });
+
+  test("a yes with a HANDOFF MEDICAL outcome → recorded; the handoff text + emergency line, no appointment line", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    const y = await t.say("إيه، وعندي ألم شديد", clinicReply(handoff("بيتواصل معك أحد من الفريق", "MEDICAL"), { confirmed: true }));
+    expect(y.outcome).toBe("HANDOFF");
+    expect(await requestsOf(y.contactId)).toHaveLength(1);
+    expect((await lastAi(y.conversationId)).body).toBe(`بيتواصل معك أحد من الفريق\n\n${EMERGENCY}`);
+    expect((await conversationOf(y.conversationId)).needsHumanReason).toBe("MEDICAL");
+  });
+
+  test("a yes with no draft inside a MEDICAL handoff → the medical reply and emergency line stay; the code summary", async () => {
+    const t = await clinicOnWhatsApp();
+    const y = await t.say("إيه، وعندي ألم شديد", clinicReply(handoff("بيتواصل معك أحد من الفريق", "MEDICAL"), { confirmed: true }));
+    expect(y.outcome).toBe("HANDOFF");
+    expect(await requestsOf(y.contactId)).toEqual([]);
+    expect((await lastAi(y.conversationId)).body).toBe(`بيتواصل معك أحد من الفريق\n\n${EMERGENCY}`);
+    const c = await conversationOf(y.conversationId);
+    expect([c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual(["MEDICAL", true, "طلب موعد وما اكتمل تسجيله."]);
+  });
+
+  test("a GENERAL workspace whose model sends appointmentConfirmed → nothing", async () => {
+    const b = await business("GENERAL");
+    const v = await visitor(b, "إيه");
+    expect(await turn(b.workspaceId, v.messageId, { ...answer("تمام"), facts: { need: null, preferredTime: null }, summary: null, appointmentConfirmed: true })).toBe("ANSWERED");
+    expect(await requestsOf(v.contactId)).toEqual([]);
+    expect((await lastAi(v.conversationId)).body).toBe("تمام");
+    expect((await conversationOf(v.conversationId)).needsHuman).toBe(false);
   });
 });

@@ -1,15 +1,16 @@
 import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/prisma/client";
 import type { Tx } from "@/modules/crm/activity";
-import { closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
+import { appointmentLine, closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
 import { loadCustomerContext } from "@/modules/agent/customer";
 import { isClosedForCustomer } from "@/modules/agent/hours";
 import { consumeDailyRun } from "@/modules/agent/limits";
 import { defaultModelClient, type ModelClient } from "@/modules/agent/model";
 import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
-import { recordFactsInTx } from "@/modules/agent/record";
-import { closedCopy, fixedReply } from "@/modules/agent/replies";
+import { checkedDraft, decideAppointmentInTx, parseDraft, recordFactsInTx, type AppointmentDecision } from "@/modules/agent/record";
+import { appointmentCopy, closedCopy, fixedReply, summaryText } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
+import { TEMPLATES } from "@/modules/crm/templates";
 import { appendMessageInTx } from "@/modules/messaging/conversations";
 import { isWatched } from "@/modules/notifications/watch";
 import { scheduleDrain } from "@/modules/whatsapp/outbox";
@@ -260,9 +261,10 @@ export async function runAgentTurn(
           needsHumanReason: NeedsHumanReason | null;
           closedNoticeUntil: Date | null;
           lastInboundAt: Date | null;
+          appointmentDraft: unknown;
         }>
       >`
-        SELECT "agentPaused", "needsHuman", "needsHumanReason", "closedNoticeUntil", "lastInboundAt" FROM "conversation"
+        SELECT "agentPaused", "needsHuman", "needsHumanReason", "closedNoticeUntil", "lastInboundAt", "appointmentDraft" FROM "conversation"
         WHERE "id" = ${trigger.conversationId} AND "workspaceId" = ${workspaceId}
         FOR UPDATE`;
       // Closed or open is decided here, under the lock, with the same instant as the prompt (spec §5.4).
@@ -287,6 +289,17 @@ export async function runAgentTurn(
       if (reason) return { outcome: await finish(tx, "SKIPPED", { skipReason: reason, ...usage }), skipReason: reason };
 
       const locale = customerLocale(transcriptOf(trigger) ?? trigger.body, context.workspace.defaultLocale);
+      // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).
+      const windowEndsAt = whatsapp ? windowOpenUntil(locked.lastInboundAt) : null;
+      const storedDraft = parseDraft(locked.appointmentDraft);
+      /** Any turn that is not a read-back clears a stored draft: the customer moved on (spec §9.1). */
+      const setDraft = async (draft: object | null) => {
+        if (!draft && !storedDraft) return;
+        await tx.conversation.updateMany({
+          where: { id: trigger.conversationId },
+          data: { appointmentDraft: draft ? (draft as Prisma.InputJsonValue) : Prisma.DbNull },
+        });
+      };
       const closedReply = (kind: ClosedKind) =>
         closedText({
           kind,
@@ -294,8 +307,7 @@ export async function runAgentTurn(
           now,
           locale,
           clinic: context.workspace.template === "CLINIC",
-          // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).
-          windowEndsAt: whatsapp ? windowOpenUntil(locked.lastInboundAt) : null,
+          windowEndsAt,
           noticeActive: locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now,
         })!; // never null: only "ack" can be
       /**
@@ -327,6 +339,7 @@ export async function runAgentTurn(
         });
 
       if (!result) {
+        await setDraft(null);
         const key = await wordlessReply(tx, trigger.conversationId, trigger.seq);
         if (key === "askToWrite") {
           const message = await append(fixedReply(locale, key));
@@ -338,12 +351,40 @@ export async function runAgentTurn(
         return { outcome: await finish(tx, "HANDOFF", { replyMessageId: message.id, ...usage }), skipReason: null };
       }
 
+      // Clinic appointments (spec §9): a "yes" records the request read back on the previous turn, checked by code.
+      const clinic = TEMPLATES[context.workspace.template].appointments;
+      const confirmed = clinic && result.extras.appointmentConfirmed === true;
+      const line = confirmed ? appointmentLine({ schedule, now, locale, windowEndsAt }) : null;
+      const decision: AppointmentDecision = confirmed
+        ? await decideAppointmentInTx(tx, {
+            workspaceId,
+            contactId: conversation.contactId,
+            conversationId: trigger.conversationId,
+            triggerSeq: trigger.seq,
+            draft: storedDraft,
+            confirmed,
+            windowExpired: line!.windowExpired,
+          })
+        : { kind: "none" };
+      const codeSummary = decision.kind === "not_recorded" ? summaryText(context.workspace.defaultLocale, decision.summary) : undefined;
+      // Nothing was recorded, so the model's reply may claim what did not happen: a fixed text and a handoff
+      // instead (§9.6). A medical or complaint handoff keeps its own reply rules (emergency line), with the code summary.
+      const notRecorded =
+        decision.kind === "not_recorded" && !(result.outcome === "HANDOFF" && (result.handoffReason === "MEDICAL" || result.handoffReason === "COMPLAINT"));
+
+      let outcome: AgentOutcome = result.outcome;
       let message: { id: string };
-      if (result.outcome === "ANSWERED") {
-        message = await append(result.reply as string);
+      if (notRecorded) {
+        const notice = closed ? closedReply("handoff") : null;
+        message = await append(notice ? notice.text : appointmentCopy(locale).notRecorded);
+        await flag("CUSTOMER_REQUEST", true, notice?.noticeUntil ?? null, codeSummary);
+        outcome = "HANDOFF";
+      } else if (result.outcome === "ANSWERED") {
+        // The confirmation promise is written by code, never by the model (spec §3).
+        message = await append(decision.kind === "recorded" ? `${result.reply}\n${line!.text}` : (result.reply as string));
       } else {
         const needsHumanReason = NEEDS_HUMAN[result.outcome] ?? result.handoffReason ?? "CUSTOMER_REQUEST";
-        const summary = result.outcome === "HANDOFF" ? result.extras.summary : undefined;
+        const summary = result.outcome === "HANDOFF" ? (codeSummary ?? result.extras.summary) : undefined;
         if (closed) {
           // The code writes every promise and every time outside hours (spec §4, approach 1).
           const notice = closedReply(closedKindOf(result.outcome, result.handoffReason));
@@ -368,14 +409,31 @@ export async function runAgentTurn(
           customerTexts: history.filter((m) => m.role === "customer").map((m) => m.body), // typed + transcripts
         });
       }
-      if (result.outcome === "UNKNOWN" || result.outcome === "GUARD_BLOCKED") {
+      // A read-back stores its draft (with this reply's id); every other turn clears a stored one.
+      const readBack = clinic && !confirmed && result.outcome === "ANSWERED" ? result.extras.appointmentDraft : undefined;
+      const needsPhone = context.customer?.needsPhone ?? false;
+      const country = readBack && needsPhone
+        ? (await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { country: true } })).country
+        : "";
+      await setDraft(
+        readBack
+          ? checkedDraft({
+              draft: readBack,
+              messageId: message.id,
+              needsPhone,
+              typedTexts: history.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),
+              country,
+            })
+          : null,
+      );
+      if (outcome === "UNKNOWN" || outcome === "GUARD_BLOCKED") {
         const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);
         await tx.unansweredQuestion.create({
           data: { workspaceId, conversationId: trigger.conversationId, messageId: trigger.id, question: cut(question, QUESTION_MAX) },
         });
       }
       return {
-        outcome: await finish(tx, result.outcome, { replyMessageId: message.id, sourceIds: result.sourceIds, ...usage }),
+        outcome: await finish(tx, outcome, { replyMessageId: message.id, sourceIds: result.sourceIds, ...usage }),
         skipReason: null,
       };
     });
