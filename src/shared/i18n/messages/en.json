@@ -590,7 +590,17 @@
         "December"
       ]
     },
-    "closedPreview": "Outside opening hours now: this is what the customer would receive."
+    "closedPreview": "Outside opening hours now: this is what the customer would receive.",
+    "appointment": {
+      "open": "The team will contact you to confirm.",
+      "closed": "The team will contact you {when} to confirm.",
+      "expired": "If you don't get a confirmation, message us {when}.",
+      "notRecorded": "I couldn't record the request; the team will contact you."
+    },
+    "summary": {
+      "changeManual": "Wants to change an appointment request.",
+      "notRecorded": "Asked for an appointment; it could not be recorded."
+    }
   },
   "agentSettings": {
     "title": "AI agent",

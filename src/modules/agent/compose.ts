@@ -1,5 +1,5 @@
 import type { Tx } from "@/modules/crm/activity";
-import { agentReplyJsonSchema } from "@/modules/agent/extras";
+import { agentReplyJsonSchema, parseExtras, type AgentExtras } from "@/modules/agent/extras";
 import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from "@/modules/agent/guard";
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
@@ -20,6 +20,10 @@ export type ComposeResult = {
   sourceIds: string[];
   question?: string;
   handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT";
+  /** The checked extra fields (appointment, facts, summary); {} unless the outcome is ANSWERED/UNKNOWN/HANDOFF. */
+  extras: AgentExtras;
+  /** Names of malformed extra fields that were left out (for the log; never values). */
+  droppedExtras: string[];
   blockedNumber?: string;
   model?: string;
   inputTokens?: number;
@@ -52,6 +56,8 @@ export async function loadAgentContext(tx: Tx, workspaceId: string): Promise<Age
   };
 }
 
+const NO_EXTRAS = (): Pick<ComposeResult, "extras" | "droppedExtras"> => ({ extras: {}, droppedExtras: [] });
+
 /** Asks the model and checks its reply. Any model error becomes FAILED; nothing is thrown or stored. */
 export async function composeReply(
   context: AgentContext,
@@ -67,7 +73,7 @@ export async function composeReply(
   try {
     generated = await model.generate(buildPrompt({ ...context, history: sent, now }), agentReplyJsonSchema(context.workspace.template));
   } catch {
-    return { outcome: "FAILED", reply: null, sourceIds: [], latencyMs: elapsed() };
+    return { outcome: "FAILED", reply: null, sourceIds: [], ...NO_EXTRAS(), latencyMs: elapsed() };
   }
   const usage = { model: generated.model, inputTokens: generated.inputTokens, outputTokens: generated.outputTokens };
 
@@ -91,10 +97,12 @@ export async function composeReply(
   });
   const checked = checkReply(generated.json, { allowed, prices, activeIds: new Set(context.items.map((i) => i.id)), transcriptOnly });
 
-  if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...usage, latencyMs: elapsed() };
+  if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...NO_EXTRAS(), ...usage, latencyMs: elapsed() };
   if (!checked.ok) {
-    return { outcome: "GUARD_BLOCKED", reply: null, sourceIds: [], blockedNumber: checked.blockedNumber, ...usage, latencyMs: elapsed() };
+    return { outcome: "GUARD_BLOCKED", reply: null, sourceIds: [], ...NO_EXTRAS(), blockedNumber: checked.blockedNumber, ...usage, latencyMs: elapsed() };
   }
   const { outcome, reply, sourceIds, question, handoffReason } = checked.reply;
-  return { outcome, reply, sourceIds, question, handoffReason, ...usage, latencyMs: elapsed() };
+  // Extras are checked only once the core reply passed; a bad extra field is dropped, never fails the turn.
+  const { extras, dropped } = parseExtras(generated.json, context.workspace.template);
+  return { outcome, reply, sourceIds, question, handoffReason, extras, droppedExtras: dropped, ...usage, latencyMs: elapsed() };
 }
