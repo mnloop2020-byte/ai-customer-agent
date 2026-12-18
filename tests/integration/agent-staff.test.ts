@@ -43,9 +43,9 @@ afterAll(async () => {
 });
 
 /** A workspace with Web Chat on, a "تبييض 800" service, an owner and a staff member. The agent is on unless `enabled` is false. */
-async function business(prefix = "a", enabled = true) {
+async function business(prefix = "a", enabled = true, template: "GENERAL" | "CLINIC" | "REAL_ESTATE" = "GENERAL") {
   const owner = await signUpVerified(`owner@${prefix}.test`, undefined, "المالكة");
-  await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template: "GENERAL" });
+  await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template });
   const ctx = await requireWorkspaceContext(owner.headers);
   const staff = await signUpVerified(`staff@${prefix}.test`, undefined, "أحمد");
   const { invitationId } = await inviteMember(owner.headers, { email: `staff@${prefix}.test` });
@@ -392,5 +392,54 @@ describe("tryAgent (playground)", () => {
     const model = fakeModel(() => answer("أهلاً"));
     await expectAppError(tryAgent(b.staff, [{ role: "customer", body: "مرحبا" }], { model }), "RATE_LIMITED");
     expect(model.calls).toHaveLength(0);
+  });
+});
+
+describe("tryAgent: what the agent would record (nothing is written)", () => {
+  const NO_RE_FACTS = { propertyType: null, dealType: null, area: null, budget: null, timeline: null };
+  const crmCounts = async () => ({ lead: await prisma.lead.count(), appointment: await prisma.appointmentRequest.count(), ...(await rowCounts()) });
+
+  test("REAL_ESTATE facts → wouldRecord.facts (an unsaid budget left out); no lead", async () => {
+    const b = await business("re", false, "REAL_ESTATE");
+    const before = await crmCounts();
+    const result = await tryAgent(b.owner, [{ role: "customer", body: "أبي شقة للإيجار في الملقا ميزانيتي 60 ألف" }], {
+      model: fakeModel(() => ({ ...answer("أبشر"), facts: { ...NO_RE_FACTS, propertyType: "apartment", area: "الملقا", budget: 70000 }, summary: null })),
+    });
+    expect(result.wouldRecord).toEqual({ facts: { propertyType: "apartment", area: "الملقا" } });
+    expect(await crmCounts()).toEqual(before);
+  });
+
+  test("CLINIC confirm → wouldRecord.appointmentConfirmed; a read-back shows the draft with its typed phone; no request", async () => {
+    const b = await business("cl", false, "CLINIC");
+    const before = await crmCounts();
+    const clinic = (x: object) => ({ ...answer("تمام"), appointmentDraft: null, appointmentConfirmed: false, summary: null, ...x });
+    const confirmed = await tryAgent(b.owner, [{ role: "customer", body: "إيه" }], { model: fakeModel(() => clinic({ appointmentConfirmed: true })) });
+    expect(confirmed.wouldRecord).toEqual({ appointmentConfirmed: true });
+
+    const draft = { service: "تنظيف", preferredTime: "الخميس العصر", phone: "0501234567" };
+    const readBack = await tryAgent(b.owner, [{ role: "customer", body: "أبغى تنظيف الخميس العصر، رقمي 0501234567" }], {
+      model: fakeModel(() => clinic({ appointmentDraft: draft })),
+    });
+    expect(readBack.wouldRecord).toEqual({ appointmentDraft: { ...draft, phone: "+966501234567" } });
+    // Like a new website visitor: a number the customer never typed means nothing would be stored.
+    const untyped = await tryAgent(b.owner, [{ role: "customer", body: "أبغى تنظيف الخميس العصر" }], {
+      model: fakeModel(() => clinic({ appointmentDraft: draft })),
+    });
+    expect(untyped.wouldRecord).toBeUndefined();
+    expect(await crmCounts()).toEqual(before);
+  });
+
+  test("HANDOFF → wouldRecord.summary; GUARD_BLOCKED → no wouldRecord", async () => {
+    const b = await business("ho", false, "REAL_ESTATE");
+    const handed = await tryAgent(b.owner, [{ role: "customer", body: "أبي أكلم موظف" }], {
+      model: fakeModel(() => ({ ...handoff("أبشر", "CUSTOMER_REQUEST"), facts: NO_RE_FACTS, summary: "يبي يكلم موظف" })),
+    });
+    expect(handed.wouldRecord).toEqual({ summary: "يبي يكلم موظف" });
+
+    const blocked = await tryAgent(b.owner, [{ role: "customer", body: "أبي شقة في الملقا" }], {
+      model: fakeModel(() => ({ ...answer("الإيجار 999 ريال"), facts: { ...NO_RE_FACTS, area: "الملقا" }, summary: "x" })),
+    });
+    expect(blocked.outcome).toBe("GUARD_BLOCKED");
+    expect(blocked.wouldRecord).toBeUndefined();
   });
 });

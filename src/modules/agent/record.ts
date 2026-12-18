@@ -13,10 +13,30 @@ import type { Locale } from "@/shared/i18n/config";
 // customer actually said before anything is stored.
 
 /**
- * Stores the customer facts of one turn on the customer's open lead, opening one (titled by code) when there is
- * none; never for a clinic. A money fact is kept only when the customer wrote or said that amount
- * (`customerTexts`: typed messages and voice-note transcripts). Nothing left → no lead is opened. STAFF facts are
- * never overwritten (applyLeadDetailsInTx).
+ * The facts code accepts from the model: the template's fact keys only, and a money fact only when the customer wrote
+ * or said that amount (`customerTexts`: typed messages and voice-note transcripts). None for a clinic (spec: no
+ * clinic facts; a clinic records appointment requests instead). Shared by the live turn and the playground.
+ */
+export function checkedFacts(
+  template: WorkspaceTemplate,
+  facts: Record<string, string | number>,
+  customerTexts: string[],
+): Record<string, string | number> {
+  if (TEMPLATES[template].appointments) return {};
+  const said = customerAmounts(customerTexts);
+  const kept: Record<string, string | number> = {};
+  for (const field of TEMPLATES[template].fields) {
+    const value = facts[field.key];
+    if (value === undefined) continue;
+    if (field.kind === "money" && !(typeof value === "number" && said.has(Math.round(value * 100) / 100))) continue;
+    kept[field.key] = value;
+  }
+  return kept;
+}
+
+/**
+ * Stores the customer facts of one turn (checkedFacts) on the customer's open lead, opening one (titled by code)
+ * when there is none. Nothing left → no lead is opened. STAFF facts are never overwritten (applyLeadDetailsInTx).
  */
 export async function recordFactsInTx(
   tx: Tx,
@@ -30,17 +50,7 @@ export async function recordFactsInTx(
     customerTexts: string[];
   },
 ): Promise<void> {
-  // No clinic facts (spec): a clinic records appointment requests instead.
-  if (TEMPLATES[input.template].appointments) return;
-  const fields = TEMPLATES[input.template].fields;
-  const said = customerAmounts(input.customerTexts);
-  const kept: Record<string, string | number> = {};
-  for (const field of fields) {
-    const value = input.facts[field.key];
-    if (value === undefined) continue;
-    if (field.kind === "money" && !(typeof value === "number" && said.has(Math.round(value * 100) / 100))) continue;
-    kept[field.key] = value;
-  }
+  const kept = checkedFacts(input.template, input.facts, input.customerTexts);
   if (Object.keys(kept).length === 0) return;
 
   // The title only matters when a lead is opened now, and then this turn's facts are all that is known.
