@@ -6,10 +6,10 @@ import { useEffect } from "react";
 const REFRESH_MS = 30_000;
 
 /**
- * Keeps the customers list current without a reload: re-renders it from the server every 30 s while the
+ * Keeps a server-rendered page (customers list, Home) current without a reload: re-renders it from the server every 30 s while the
  * tab is visible, and at once when the tab comes back. (The "(n)" tab title is the rail's app-wide count.)
  */
-export function ListRefresher() {
+export function PageRefresher() {
   const router = useRouter();
 
   useEffect(() => {

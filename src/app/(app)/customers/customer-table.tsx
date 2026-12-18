@@ -24,73 +24,70 @@ function Row({ item, dueBefore, timeZone, now }: { item: ContactListItem; dueBef
   const t = useTranslations("customers");
   const format = useFormatter();
   const due = item.nextStepDueAt !== null && item.nextStepDueAt < dueBefore;
-  const none = <span className="text-muted-foreground">{t("none")}</span>;
+  const value = item.lead?.valueAmount
+    ? format.number(Number(item.lead.valueAmount), {
+        style: "currency",
+        currency: item.lead.currency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })
+    : null;
 
   return (
-    <tr className="border-b border-black/5 last:border-0 hover:bg-black/[0.015]">
+    <tr className="group border-b border-black/5 last:border-0 hover:bg-canvas/70">
       <td className="px-4 py-3">
-        <Link href={`/customers/${item.id}`} className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-ring">
-          <span className="relative shrink-0">
-            <CustomerAvatar id={item.id} name={item.displayName} />
-            {/* "Needs you" (the agent handed over) outranks "awaiting reply" and has its own colour. */}
-            {item.needsHuman ? (
-              <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-destructive" title={t("needsHumanRow")}>
-                <span className="sr-only">{t("needsHumanRow")}</span>
-              </span>
-            ) : (
-              item.awaitingReply && (
-                <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white bg-attention" title={t("awaitingReplyRow")}>
-                  <span className="sr-only">{t("awaitingReplyRow")}</span>
-                </span>
-              )
-            )}
-          </span>
+        <Link
+          href={`/customers/${item.id}`}
+          className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <CustomerAvatar id={item.id} name={item.displayName} className="size-10 text-sm" />
           <span className="min-w-0">
-            <span className="block truncate font-semibold text-foreground">
+            <span className="block truncate text-[14.5px] font-semibold text-foreground">
               <bdi>{item.displayName}</bdi>
             </span>
-            {item.webVisitor && <WebVisitorBadge className="mt-0.5" />}
-            {(item.primaryPhone || item.email) && (
+            {item.primaryPhone || item.email ? (
               <span className="block truncate text-xs text-muted-foreground" dir="ltr" style={{ textAlign: "start" }}>
                 {item.primaryPhone ? displayPhone(item.primaryPhone) : item.email}
               </span>
+            ) : (
+              item.webVisitor && <WebVisitorBadge className="mt-0.5" />
             )}
           </span>
         </Link>
       </td>
       <td className="px-4 py-3">
-        {item.lead ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <bdi>{item.lead.title}</bdi>
-            <LeadStatusChip status={item.lead.status} />
+        {/* One status: "needs you" outranks "not replied", which outranks the lead status. */}
+        {item.needsHuman ? (
+          <span className="inline-flex rounded-full bg-attention-soft px-2.5 py-0.5 text-[11.5px] font-semibold text-attention" title={t("needsHumanRow")}>
+            {t("needsYouShort")}
+          </span>
+        ) : item.awaitingReply ? (
+          <span className="inline-flex rounded-full bg-black/5 px-2.5 py-0.5 text-[11.5px] font-medium text-ink-2" title={t("awaitingReplyRow")}>
+            {t("awaitingShort")}
           </span>
         ) : (
-          none
+          item.lead && <LeadStatusChip status={item.lead.status} />
         )}
       </td>
-      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-        {item.lead?.valueAmount
-          ? format.number(Number(item.lead.valueAmount), {
-              style: "currency",
-              currency: item.lead.currency,
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 2,
-            })
-          : none}
-      </td>
-      <td className="px-4 py-3">{item.assigneeName ? <bdi>{item.assigneeName}</bdi> : none}</td>
-      <td className={cn("px-4 py-3", due && "font-semibold text-attention")}>
-        {item.nextStepText && item.nextStepDueAt ? (
-          <>
-            <bdi>{item.nextStepText}</bdi>
-            {" · "}
-            {format.dateTime(item.nextStepDueAt, { weekday: "short", day: "numeric", month: "short", timeZone })}
-          </>
-        ) : (
-          none
+      <td className="hidden px-4 py-3 md:table-cell">
+        {item.lead && (
+          <span className="grid">
+            <bdi className="truncate font-medium">{item.lead.title}</bdi>
+            {value && <span className="text-xs text-muted-foreground tabular-nums">{value}</span>}
+          </span>
         )}
       </td>
-      <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{format.relativeTime(item.lastActivityAt, now)}</td>
+      <td className={cn("hidden px-4 py-3 lg:table-cell", due && "font-semibold text-attention")}>
+        {item.nextStepText && item.nextStepDueAt && (
+          <span className="grid">
+            <bdi className="truncate">{item.nextStepText}</bdi>
+            <span className={cn("text-xs", due ? "text-attention" : "text-muted-foreground")}>
+              {format.dateTime(item.nextStepDueAt, { weekday: "short", day: "numeric", month: "short", timeZone })}
+            </span>
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-3 text-end whitespace-nowrap text-xs text-muted-foreground">{format.relativeTime(item.lastActivityAt, now)}</td>
     </tr>
   );
 }
@@ -128,16 +125,23 @@ export function CustomerTable({ initial, query, now }: { initial: ContactList; q
     });
   }
 
-  const columns = ["customer", "interest", "value", "assignee", "nextStep", "lastActivity"] as const;
+  // One team, no assignment (Part 4a): no "assignee" column. Interest and value share a column.
+  const columns = [
+    { key: "customer", className: "" },
+    { key: "status", className: "" },
+    { key: "interest", className: "hidden md:table-cell" },
+    { key: "nextStep", className: "hidden lg:table-cell" },
+    { key: "lastActivity", className: "text-end" },
+  ] as const;
   return (
     <div className="grid gap-4">
-      <div className="overflow-x-auto rounded-[14px] border border-black/7 bg-white">
-        <table className="w-full min-w-[760px] border-collapse text-[13px]">
+      <div className="overflow-x-auto rounded-2xl border border-black/7 bg-white">
+        <table className="w-full border-collapse text-[13px]">
           <thead>
-            <tr className="border-b border-black/7 bg-[#fafbfc]">
-              {columns.map((key) => (
-                <th key={key} scope="col" className="px-4 py-2.5 text-start text-[11.5px] font-semibold text-muted-foreground">
-                  {t(`customers.columns.${key}`)}
+            <tr className="border-b border-black/7">
+              {columns.map((col) => (
+                <th key={col.key} scope="col" className={cn("px-4 py-3 text-start text-xs font-medium text-muted-foreground", col.className)}>
+                  {t(`customers.columns.${col.key}`)}
                 </th>
               ))}
             </tr>

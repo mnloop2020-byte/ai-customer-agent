@@ -108,7 +108,7 @@ export function CustomerHeader({ contact, hasConversation, assigneeMemberId, mem
                   // Granting is proof for PDPL, so it needs a deliberate yes; withdrawing stays one click.
                   if (window.confirm(t("consent.confirmGrant"))) run(() => recordConsentAction(contact.id, "GRANTED"));
                 }}
-                className="text-[12px] font-medium text-primary hover:underline disabled:opacity-50"
+                className="text-[12px] font-medium text-brand hover:underline disabled:opacity-50"
               >
                 {consent === "GRANTED" ? t("consent.revoke") : t("consent.grant")}
               </button>

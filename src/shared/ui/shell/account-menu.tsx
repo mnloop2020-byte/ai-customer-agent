@@ -24,7 +24,13 @@ export type AccountMenuProps = {
   workspaces: MyWorkspace[];
 };
 
-export function AccountMenu({ userName, userEmail, workspaces }: AccountMenuProps) {
+/** `side`: where the menu opens (the top bar opens it downwards). */
+export function AccountMenu({
+  userName,
+  userEmail,
+  workspaces,
+  side,
+}: AccountMenuProps & { side?: "top" | "bottom" | "left" | "right" }) {
   const t = useTranslations("account");
   const router = useRouter();
   const towardContent = Direction.useDirection() === "rtl" ? "left" : "right";
@@ -39,15 +45,15 @@ export function AccountMenu({ userName, userEmail, workspaces }: AccountMenuProp
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={t("menu")}
-        className="mt-2 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        <Avatar className="size-7">
-          <AvatarFallback className="bg-accent text-xs font-semibold text-primary">
+        <Avatar className="size-9">
+          <AvatarFallback className="bg-accent text-xs font-semibold text-brand">
             {userName.trim().charAt(0).toUpperCase() || "؟"}
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side={towardContent} align="end" className="w-64">
+      <DropdownMenuContent side={side ?? towardContent} align="end" className="w-64">
         <DropdownMenuLabel className="font-normal">
           <div className="font-semibold text-foreground">{userName}</div>
           <div className="truncate text-xs text-muted-foreground" dir="ltr">

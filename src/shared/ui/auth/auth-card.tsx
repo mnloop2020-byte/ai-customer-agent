@@ -1,7 +1,13 @@
+import { Readex_Pro } from "next/font/google";
 import { getTranslations } from "next-intl/server";
 import { LanguageToggle } from "@/shared/ui/auth/language-toggle";
+import { NightPanel } from "@/shared/ui/auth/night-panel";
+import { cn } from "@/shared/ui/cn";
 
-/** Frosted card used by every signed-out screen (sign in/up, verify, reset, onboarding, invitation). */
+// Signed-out screens only (docs/superpowers/specs/2026-12-11-sign-in-design.md); the app keeps IBM Plex Sans Arabic.
+const readex = Readex_Pro({ subsets: ["arabic", "latin"], variable: "--font-readex", display: "swap" });
+
+/** Layout of every signed-out screen (sign in/up, verify, reset, onboarding, invitation): form + night panel. */
 export async function AuthCard({
   title,
   subtitle,
@@ -14,21 +20,32 @@ export async function AuthCard({
   footer?: React.ReactNode;
 }) {
   const t = await getTranslations("app");
+  const name = t("name");
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
-      <div className="flex items-center gap-2 text-sm font-semibold text-ink-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-foreground text-background" aria-hidden>
-          {t("name").charAt(0)}
-        </span>
-        {t("name")}
+    <div className={cn(readex.variable, "auth-night grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
+      <div className="flex min-h-dvh flex-col">
+        <header className="flex items-center gap-2.5 bg-night px-6 py-4 text-sm font-semibold text-night-ink lg:bg-transparent lg:px-12 lg:pt-10 lg:text-ink-2">
+          <span
+            className="grid size-8 place-items-center rounded-lg bg-dawn text-base font-bold text-dawn-ink"
+            aria-hidden
+          >
+            {name.charAt(0)}
+          </span>
+          {name}
+        </header>
+        <main className="flex flex-1 flex-col justify-center px-6 py-10 sm:px-12">
+          <div className="mx-auto w-full max-w-[380px]">
+            <h1 className="text-[1.75rem] leading-tight font-semibold text-foreground">{title}</h1>
+            {subtitle && <p className="mt-2 text-[0.95rem] leading-7 text-muted-foreground">{subtitle}</p>}
+            <div className="mt-8">{children}</div>
+            {footer && <div className="mt-8 text-sm text-muted-foreground">{footer}</div>}
+          </div>
+        </main>
+        <div className="flex justify-center px-6 pb-8 lg:justify-start lg:px-12">
+          <LanguageToggle />
+        </div>
       </div>
-      <main className="glass w-full max-w-[400px] rounded-[18px] p-6 sm:p-8">
-        <h1 className="text-xl font-semibold text-foreground">{title}</h1>
-        {subtitle && <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{subtitle}</p>}
-        <div className="mt-6">{children}</div>
-      </main>
-      {footer && <div className="text-sm text-muted-foreground">{footer}</div>}
-      <LanguageToggle />
+      <NightPanel className="hidden lg:flex" />
     </div>
   );
 }

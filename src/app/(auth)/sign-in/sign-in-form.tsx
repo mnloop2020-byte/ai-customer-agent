@@ -48,7 +48,7 @@ export function SignInForm({ next }: { next: string }) {
         required
         label={t("common.password")}
       />
-      <Link href="/forgot-password" className="-mt-1 justify-self-start text-sm text-primary hover:underline">
+      <Link href="/forgot-password" className="-mt-1 justify-self-start text-sm text-brand hover:underline">
         {t("auth.signIn.forgot")}
       </Link>
       {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}

@@ -14,7 +14,9 @@
     "or": "or",
     "backToSignIn": "Back to sign in",
     "signOut": "Sign out",
-    "loading": "Working…"
+    "loading": "Working…",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "errors": {
     "UNAUTHENTICATED": "Your session ended. Please sign in again.",
@@ -27,15 +29,26 @@
     "INTERNAL": "Something went wrong. Please try again."
   },
   "nav": {
+    "home": "Home",
     "label": "Main navigation",
     "inbox": "Inbox",
     "customers": "Customers",
     "appointments": "Appointment requests",
-    "knowledge": "Knowledge",
+    "knowledge": "Assistant info",
     "performance": "Performance",
     "settings": "Settings",
     "unansweredDot": "Unanswered questions waiting",
-    "attentionDot": "Chats need you or await a reply"
+    "attentionDot": "Chats need you or await a reply",
+    "agentOn": "Assistant is on",
+    "agentOff": "Assistant is off",
+    "short": {
+      "home": "Home",
+      "inbox": "Inbox",
+      "customers": "Customers",
+      "appointments": "Appointments",
+      "knowledge": "Info",
+      "settings": "Settings"
+    }
   },
   "account": {
     "menu": "Your account",
@@ -49,8 +62,8 @@
   },
   "auth": {
     "signIn": {
-      "title": "Sign in",
-      "subtitle": "Welcome back.",
+      "title": "Welcome back",
+      "subtitle": "Sign in to see what your assistant answered while you were away.",
       "submit": "Sign in",
       "forgot": "Forgot your password?",
       "noAccount": "Don't have an account?",
@@ -87,6 +100,18 @@
       "done": "Password changed. Sign in with it now.",
       "invalid": "This link is invalid or expired. Request a new one.",
       "requestNew": "Request a new link"
+    },
+    "panel": {
+      "time": "2:14",
+      "meridiem": "AM",
+      "caption": "The clinic is closed. The conversation isn't.",
+      "customer1": "Hi, how much is a teeth cleaning?",
+      "agent1": "Hi! A teeth cleaning is 250 SAR, and we open tomorrow at 9 am. Shall I book you in?",
+      "customer2": "Yes please, thank you 🙏",
+      "channel": "WhatsApp",
+      "agentName": "Assistant",
+      "business": "Smile Clinic",
+      "online": "online"
     }
   },
   "onboarding": {
@@ -196,7 +221,8 @@
       "value": "Value",
       "assignee": "Assigned to",
       "nextStep": "Next step",
-      "lastActivity": "Last activity"
+      "lastActivity": "Last activity",
+      "status": "Status"
     },
     "none": "—",
     "loadMore": "Show more",
@@ -208,7 +234,9 @@
     "awaitingReply": "Awaiting reply",
     "awaitingReplyRow": "Waiting for a reply",
     "needsHuman": "Needs you",
-    "needsHumanRow": "The agent handed this conversation to your team"
+    "needsHumanRow": "The agent handed this conversation to your team",
+    "needsYouShort": "Needs you",
+    "awaitingShort": "Not replied"
   },
   "newCustomer": {
     "title": "Add a customer",
@@ -345,18 +373,23 @@
   },
   "appointments": {
     "title": "Appointment requests",
-    "pending": "Waiting for confirmation ({count})",
-    "upcoming": "Upcoming ({count})",
+    "summary": "{pending, plural, =0 {Nothing waiting for you} one {# request waiting for you} other {# requests waiting for you}} · {today, plural, =0 {no appointments today} one {# appointment today} other {# appointments today}}",
+    "pending": "Waiting for you",
+    "upcoming": "Upcoming appointments",
     "past": "Past",
-    "nonePending": "No requests waiting.",
-    "noneUpcoming": "No upcoming appointments.",
-    "nonePast": "No past appointments.",
-    "byAgent": "requested via the agent {when}",
+    "nonePending": "Nothing waiting. New requests show up here.",
+    "noneUpcoming": "No confirmed appointments coming up.",
+    "byAgent": "requested via the assistant {when}",
     "byStaff": "recorded by staff {when}",
     "confirmedBy": "confirmed by {name}",
     "declinedBy": "declined by {name}",
+    "service": "Service",
+    "preferred": "Prefers",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "reason": "Reason:",
     "emptyTitle": "No appointment requests yet",
-    "emptyBody": "When a customer asks for an appointment, through the agent or recorded on their page, the request shows up here for you to confirm or decline."
+    "emptyBody": "When a customer asks for an appointment, through the assistant or recorded on their page, the request shows up here for you to confirm or decline."
   },
   "notFound": {
     "title": "Page not found",
@@ -477,7 +510,12 @@
     "webChat": "Website chat",
     "agent": "AI agent",
     "quickReplies": "Saved replies",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "title": "Settings",
+    "hours": "Hours and holidays",
+    "groupBusiness": "Business",
+    "groupChannels": "Channels",
+    "groupTeam": "Team"
   },
   "webChatSettings": {
     "title": "Website chat",
@@ -623,8 +661,8 @@
     }
   },
   "knowledge": {
-    "title": "Knowledge",
-    "subtitle": "Everything the agent may tell customers. It answers from these items only; archived items are never used.",
+    "title": "Assistant info",
+    "subtitle": "Everything the assistant may tell your customers. It answers only from this, and never uses archived items.",
     "unansweredLink": "Unanswered questions ({count})",
     "sections": {
       "SERVICE": "Services",
@@ -664,7 +702,17 @@
     "priceFromShort": "From {price}",
     "noPrice": "No price",
     "invalid": "Check the fields: a name is required, the text is required except for services, and the price is a number with up to 2 decimals.",
-    "limit": "You have reached 300 active items. Archive some before adding more."
+    "limit": "You have reached 300 active items. Archive some before adding more.",
+    "unansweredBanner": "{count, plural, one {# question your customers asked that the assistant couldn't answer} other {# questions your customers asked that the assistant couldn't answer}}",
+    "unansweredBannerHint": "Answer them and the assistant uses the answers from now on.",
+    "unansweredAction": "Answer now",
+    "sectionsLabel": "Info sections",
+    "addKind": {
+      "SERVICE": "Add a service",
+      "BRANCH": "Add a branch",
+      "POLICY": "Add a policy",
+      "FAQ": "Add a question"
+    }
   },
   "unanswered": {
     "title": "Unanswered questions",
@@ -764,5 +812,47 @@
   },
   "whatsapp": {
     "customerFallbackName": "WhatsApp customer"
+  },
+  "hoursSettings": {
+    "title": "Hours and holidays",
+    "subtitle": "When your business is open. Outside these hours the assistant tells customers when you are back, and alerts arrive silently."
+  },
+  "home": {
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "evening": "Good evening, {name}"
+    },
+    "waitingLine": "{count, plural, =0 {Nothing is waiting for you} one {# thing is waiting for you} other {# things are waiting for you}}",
+    "waitingTitle": "Waiting for you",
+    "allClear": "Nothing is waiting for you; the assistant is looking after your customers.",
+    "cards": {
+      "needsYou": "Conversations that need you",
+      "awaitingReply": "Customers waiting for a reply",
+      "dueToday": "Follow-ups due",
+      "pendingAppointments": "Appointment requests to confirm",
+      "unanswered": "Questions the assistant could not answer"
+    },
+    "today": {
+      "title": "Today's appointments",
+      "all": "All appointments",
+      "more": "and {count} more"
+    },
+    "agent": {
+      "title": "What the assistant did",
+      "period": "Last 7 days",
+      "answered": "answered",
+      "handedOff": "handed to your team",
+      "whileClosed": "of them while you were closed",
+      "empty": "The assistant has not answered any customer yet. Set it up to get started.",
+      "emptyAction": "Assistant settings"
+    },
+    "deals": {
+      "title": "Deals",
+      "ownerOnly": "Only you see this",
+      "closed": "Closed this month",
+      "closedCount": "{count, plural, =0 {No deals yet} one {# deal} other {# deals}}",
+      "expected": "Expected from current customers",
+      "none": "No value recorded"
+    }
   }
 }

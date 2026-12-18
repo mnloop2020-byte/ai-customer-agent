@@ -115,7 +115,7 @@ export function FactsCard({ fields, details, leadId, currency, memberNames, time
                   <dt className="text-muted-foreground">{t(`facts.${field.key}`)}</dt>
                   <dd>
                     <bdi>{shown(field, fact)}</bdi>
-                    <div className={cn("text-[11px]", fact.source === "AGENT" ? "text-primary" : "text-muted-foreground")}>
+                    <div className={cn("text-[11px]", fact.source === "AGENT" ? "text-brand" : "text-muted-foreground")}>
                       {fact.source === "AGENT"
                         ? t("customer.facts.fromAgent", { date })
                         : t("customer.facts.byStaff", { name: (fact.by && memberNames[fact.by]) || t("customer.facts.team"), date })}

@@ -19,7 +19,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
       footer={
         <>
           {t("haveAccount")}{" "}
-          <Link href={signInHref} className="font-medium text-primary hover:underline">
+          <Link href={signInHref} className="font-medium text-brand hover:underline">
             {t("signInLink")}
           </Link>
         </>

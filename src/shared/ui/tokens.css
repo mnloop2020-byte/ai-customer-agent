@@ -17,8 +17,16 @@
   --glass-edge: rgba(255, 255, 255, 0.7);
 
   /* brand */
-  --brand: #2f62f0;
-  --brand-soft: #e3ebff;
+  /* indigo: links, focus, soft accents (was #2f62f0 until the 2026-12 redesign) */
+  --brand: #3b4bb8;
+  --brand-soft: #e4e7fa;
+  /* "night shift" identity (sign-in, app navigation) */
+  --night: #121a3a;
+  --night-2: #2a3a7a;
+  --night-ink: #e8ebff;
+  --dawn: #f4a62a;
+  --dawn-ink: #1b1405;
+  --canvas: #eef0f6;
 
   /* product meaning */
   --agent: #dbe6ff; /* AI agent message */
@@ -40,6 +48,9 @@
     radial-gradient(900px 600px at -10% 110%, #e6f1ea 0%, transparent 55%),
     linear-gradient(180deg, #eef1f6 0%, #e8ecf2 100%);
 
+  /* type: Noto Sans Arabic (Arabic only), then Noto Sans for Latin; both from next/font in app/layout.tsx */
+  --font-sans: var(--font-arabic), var(--font-latin), system-ui, sans-serif;
+
   /* radii: 8 / 12 / 18 px */
   --radius: 0.75rem;
 
@@ -50,7 +61,8 @@
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--brand);
+  /* primary actions in night blue (the identity); links stay indigo via text-brand */
+  --primary: var(--night);
   --primary-foreground: #ffffff;
   --secondary: var(--surface-2);
   --secondary-foreground: var(--ink);
@@ -62,4 +74,78 @@
   --border: rgba(20, 24, 31, 0.1);
   --input: rgba(20, 24, 31, 0.14);
   --ring: var(--brand);
+}
+
+/*
+ * Signed-out screens, "night shift" look (docs/superpowers/specs/2026-12-11-sign-in-design.md).
+ * Scoped so the signed-in app keeps its tokens until the redesign reaches it. The primary button is dawn amber;
+ * links and focus use the indigo brand (`text-brand`), because amber text is unreadable on the light form.
+ */
+.auth-night {
+  --ink: #151a33;
+  --ink-2: #3a405c;
+  --muted-ink: #5a6081;
+  --surface-2: #f4f5fa;
+  --brand: #3b4bb8;
+  --brand-soft: #e4e7fa;
+  --input: #d9dcea;
+
+  --background: var(--surface-2);
+  --foreground: var(--ink);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--brand-soft);
+  --primary: var(--dawn);
+  --primary-foreground: var(--dawn-ink);
+  --ring: var(--brand);
+  font-family: var(--font-readex), var(--font-sans), sans-serif;
+  background: var(--surface-2);
+}
+
+/* Roomier fields and button on the signed-out screens only (easier to tap; the form carries the page). */
+.auth-night [data-slot="input"] {
+  height: 2.75rem;
+}
+.auth-night button[type="submit"][data-slot="button"] {
+  height: 2.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* "typing…" bubble: shows, then gives its place to the assistant's reply */
+@keyframes auth-typing {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  15%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes auth-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }

@@ -48,7 +48,24 @@ export function instantFromWallClock(timeZone: string, value: string): Date | nu
  */
 export function startOfNextDayIn(timeZone: string, now: Date = new Date()): Date {
   const today = wallClock(timeZone, now);
-  const midnightAsUtc = Date.UTC(today.year, today.month - 1, today.day + 1);
+  return localMidnight(timeZone, today.year, today.month - 1, today.day + 1);
+}
+
+/** The instant "today" started in `timeZone` (local midnight). */
+export function startOfDayIn(timeZone: string, now: Date = new Date()): Date {
+  const today = wallClock(timeZone, now);
+  return localMidnight(timeZone, today.year, today.month - 1, today.day);
+}
+
+/** The instant the current month started in `timeZone` (local midnight of the 1st). */
+export function startOfMonthIn(timeZone: string, now: Date = new Date()): Date {
+  const today = wallClock(timeZone, now);
+  return localMidnight(timeZone, today.year, today.month - 1, 1);
+}
+
+/** Local midnight of a calendar day in `timeZone` (month 0-based; Date.UTC rolls day/month over). */
+function localMidnight(timeZone: string, year: number, monthIndex: number, day: number): Date {
+  const midnightAsUtc = Date.UTC(year, monthIndex, day);
   let result = midnightAsUtc - offsetMs(timeZone, new Date(midnightAsUtc));
   // Re-check once in case the offset differs at the target instant (daylight-saving change).
   const corrected = midnightAsUtc - offsetMs(timeZone, new Date(result));

@@ -178,8 +178,8 @@ export function ConversationPane({
         <div
           role="status"
           className={cn(
-            "mb-2.5 flex flex-wrap items-center gap-3 rounded-xl border px-3.5 py-2.5",
-            agent.needsHuman ? "border-attention/25 bg-attention-soft" : "border-black/7 bg-white",
+            "mb-3 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3",
+            agent.needsHuman ? "border-[#fbe0b8] bg-[#fff6ea]" : "border-black/6 bg-canvas",
           )}
         >
           {agent.needsHuman ? (
@@ -189,23 +189,27 @@ export function ConversationPane({
           )}
           <div className="min-w-0 flex-1 text-sm">
             {agent.needsHuman && (
-              <p>
-                <span className="font-semibold text-attention">{t("conversation.needsHumanTitle")}</span>
-                {agent.needsHumanReason && <> · {t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</>}
-                {agent.arrivedClosed && <> · <span className="font-medium">{t("inbox.arrivedClosed")}</span></>}
-              </p>
+              <>
+                <p className="font-semibold text-attention">
+                  {t("conversation.needsHumanTitle")}
+                  {agent.arrivedClosed && <span className="ms-2 text-xs font-medium text-ink-2">· {t("inbox.arrivedClosed")}</span>}
+                </p>
+                {agent.needsHumanReason && (
+                  <p className="mt-0.5 leading-6 text-ink-2">{t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</p>
+                )}
+              </>
             )}
             {agent.agentPaused && <p className="text-xs text-muted-foreground">{t("conversation.paused")}</p>}
           </div>
           {agent.agentPaused && (
-            <Button type="button" variant="outline" className="h-8 bg-white" disabled={resume.pending} onClick={resumeAgent}>
+            <Button type="button" className="h-9 rounded-xl px-3.5 font-semibold bg-dawn text-dawn-ink hover:bg-dawn/85" disabled={resume.pending} onClick={resumeAgent}>
               <Bot aria-hidden />
               {t("conversation.resume")}
             </Button>
           )}
         </div>
       )}
-      <div className={cn("overflow-y-auto rounded-xl bg-[#fafbfc] p-3", fill ? "min-h-0 flex-1" : "max-h-[420px] min-h-24")}>
+      <div className={cn("overflow-y-auto rounded-2xl bg-[#f7f8fb] p-4", fill ? "min-h-0 flex-1" : "max-h-[420px] min-h-24")}>
         {messages.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t("conversation.empty")}</p>
         ) : (
@@ -227,7 +231,7 @@ export function ConversationPane({
       )}
       <ComposerGate channel={channel} windowOpenUntil={windowOpenUntil} now={now}>
         <form
-          className="relative mt-2.5 flex items-end gap-2"
+          className="relative mt-3 flex items-end gap-2 rounded-2xl border border-black/8 bg-white p-1.5 focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/25"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -252,9 +256,9 @@ export function ConversationPane({
             maxLength={BODY_MAX}
             disabled={!canReply}
             placeholder={t("chat.placeholder")}
-            className="w-full resize-none rounded-lg border border-black/10 bg-white px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full resize-none bg-transparent px-2.5 py-2 text-sm leading-6 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <Button type="submit" size="icon" className="size-9" disabled={!canReply || !draft.trim()} aria-label={t("chat.send")}>
+          <Button type="submit" size="icon" className="size-10 shrink-0 rounded-xl bg-dawn text-dawn-ink hover:bg-dawn/85" disabled={!canReply || !draft.trim()} aria-label={t("chat.send")}>
             <SendHorizontal className="size-4 rtl:-scale-x-100" />
           </Button>
         </form>

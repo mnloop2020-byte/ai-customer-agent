@@ -221,10 +221,10 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="grid gap-2.5 border-b border-black/7 px-3.5 pt-4 pb-3">
-        <h1 className="text-lg font-semibold">{t("inbox.title")}</h1>
+      <header className="grid gap-3 px-4 pt-5 pb-3">
+        <h1 className="text-xl font-semibold">{t("inbox.title")}</h1>
         <form role="search" onSubmit={(event) => event.preventDefault()}>
-          <label className="flex h-9 items-center gap-2 rounded-[10px] border border-black/7 bg-white px-3 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <label className="flex h-10 items-center gap-2 rounded-xl bg-canvas px-3 text-muted-foreground focus-within:bg-white focus-within:ring-2 focus-within:ring-ring/40">
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">{t("inbox.searchLabel")}</span>
             <input
@@ -244,7 +244,7 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
             )}
           </label>
         </form>
-        <nav aria-label={t("inbox.filtersLabel")} className="flex flex-wrap gap-1.5">
+        <nav aria-label={t("inbox.filtersLabel")} className="grid grid-cols-3 gap-1 rounded-xl bg-canvas p-1">
           {FILTERS.map((filter) => {
             const on = filter.param === f;
             const count = counts[filter.count];
@@ -257,8 +257,8 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
                 prefetch={false}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3 py-1 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  on ? "bg-success-soft font-semibold text-success" : "bg-black/4 text-ink-2 hover:bg-black/7",
+                  "rounded-lg px-2 py-1.5 text-center text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  on ? "bg-white font-semibold text-foreground shadow-sm" : "text-ink-2 hover:text-foreground",
                 )}
               >
                 {t(filter.label)}
@@ -289,7 +289,7 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
         {loading && items.length === 0 ? (
           <ul aria-hidden className="grid">
             {Array.from({ length: 6 }, (_, i) => (
-              <li key={i} className="flex items-center gap-3 border-b border-black/5 px-3.5 py-3">
+              <li key={i} className="flex items-center gap-3 px-4 py-3">
                 <span className="size-11 animate-pulse rounded-full bg-black/6" />
                 <span className="grid flex-1 gap-2">
                   <span className="h-3 w-2/5 animate-pulse rounded bg-black/6" />
@@ -301,7 +301,7 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
         ) : items.length === 0 ? (
           counts.all === 0 ? (
             <div className="grid justify-items-center gap-3 px-6 py-14 text-center">
-              <span className="grid size-12 place-items-center rounded-2xl bg-accent text-primary" aria-hidden>
+              <span className="grid size-12 place-items-center rounded-2xl bg-night text-dawn" aria-hidden>
                 <MessagesSquare className="size-6" strokeWidth={1.8} />
               </span>
               <h2 className="font-semibold">{t("inbox.emptyTitle")}</h2>
@@ -314,14 +314,14 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
                 href={pathname}
                 replace
                 scroll={false}
-                className="text-sm font-medium text-primary hover:underline"
+                className="text-sm font-medium text-brand hover:underline"
               >
                 {t("inbox.clearFilters")}
               </Link>
             </div>
           )
         ) : (
-          <ul aria-label={t("inbox.listLabel")}>
+          <ul aria-label={t("inbox.listLabel")} className="grid gap-0.5 pb-2">
             {items.map((item) => (
               <InboxRow
                 key={item.conversationId}

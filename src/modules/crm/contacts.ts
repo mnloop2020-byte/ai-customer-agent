@@ -154,11 +154,14 @@ export function isWebVisitor(identityKinds: IdentityKind[]): boolean {
   return identityKinds.includes("WEB_VISITOR") && !identityKinds.includes("PHONE") && !identityKinds.includes("EMAIL");
 }
 
-const awaitingReplyWhere: Prisma.ContactWhereInput = { conversations: { some: { awaitingReply: true } } };
-const needsHumanWhere: Prisma.ContactWhereInput = { conversations: { some: { needsHuman: true } } };
-const attentionWhere: Prisma.ContactWhereInput = {
+export const awaitingReplyWhere: Prisma.ContactWhereInput = { conversations: { some: { awaitingReply: true } } };
+export const needsHumanWhere: Prisma.ContactWhereInput = { conversations: { some: { needsHuman: true } } };
+export const attentionWhere: Prisma.ContactWhereInput = {
   conversations: { some: { OR: [{ awaitingReply: true }, { needsHuman: true }] } },
 };
+
+/** "Due today" = a next step due before tomorrow starts in the workspace zone (overdue included). */
+export const dueTodayWhere = (dueBefore: Date): Prisma.ContactWhereInput => ({ nextStepDueAt: { lt: dueBefore } });
 
 const actorOf = (ctx: WorkspaceContext) => ({ type: "USER" as const, id: ctx.userId });
 
@@ -424,7 +427,7 @@ export async function listContacts(
   const db = scopedDb(ctx);
   const { timezone } = await workspaceSettings(ctx);
   const dueBefore = startOfNextDayIn(timezone);
-  const dueWhere: Prisma.ContactWhereInput = { nextStepDueAt: { lt: dueBefore } };
+  const dueWhere = dueTodayWhere(dueBefore);
   const take = Math.min(Math.max(opts.take ?? PAGE_DEFAULT, 1), PAGE_MAX);
 
   const where: Prisma.ContactWhereInput = {

@@ -5,7 +5,7 @@ type LeadStatus = "NEW" | "QUALIFIED" | "CONVERTED" | "LOST";
 
 const TONE: Record<LeadStatus, string> = {
   NEW: "bg-black/5 text-ink-2",
-  QUALIFIED: "bg-accent text-primary",
+  QUALIFIED: "bg-accent text-brand",
   CONVERTED: "bg-success-soft text-success",
   LOST: "bg-lost-soft text-lost",
 };

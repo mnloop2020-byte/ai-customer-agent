@@ -13,13 +13,13 @@ export default async function WebChatSettingsPage() {
   const isOwner = ctx.role === "owner";
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-8">
+    <div className="grid w-full max-w-3xl gap-6 px-6 py-8">
       <header>
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </header>
 
-      <section className="grid gap-5 rounded-xl border border-black/7 bg-white/70 p-5">
+      <section className="grid gap-5 rounded-2xl border border-black/7 bg-white p-5">
         {isOwner ? (
           <WebChatToggle enabled={settings.enabled} />
         ) : (

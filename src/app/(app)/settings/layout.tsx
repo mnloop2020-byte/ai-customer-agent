@@ -1,22 +1,34 @@
 import { getTranslations } from "next-intl/server";
 import { SettingsNav } from "./settings-nav";
 
-/** Every settings page shares the section tabs (Members, Website chat, AI agent, Saved replies, Notifications). */
+/** Every settings page shares the grouped menu (business, channels, team) beside one fixed-width column. */
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
   const t = await getTranslations("settingsNav");
   return (
-    <div className="grid content-start">
+    <div className="grid min-h-full content-start md:grid-cols-[250px_minmax(0,1fr)]">
       <SettingsNav
         label={t("label")}
-        items={[
-          { href: "/settings/members", label: t("members") },
-          { href: "/settings/web-chat", label: t("webChat") },
-          { href: "/settings/agent", label: t("agent") },
-          { href: "/settings/quick-replies", label: t("quickReplies") },
-          { href: "/settings/notifications", label: t("notifications") },
+        title={t("title")}
+        groups={[
+          {
+            label: t("groupBusiness"),
+            items: [
+              { href: "/settings/agent", label: t("agent"), icon: "agent" },
+              { href: "/settings/hours", label: t("hours"), icon: "hours" },
+            ],
+          },
+          { label: t("groupChannels"), items: [{ href: "/settings/web-chat", label: t("webChat"), icon: "webChat" }] },
+          {
+            label: t("groupTeam"),
+            items: [
+              { href: "/settings/members", label: t("members"), icon: "members" },
+              { href: "/settings/quick-replies", label: t("quickReplies"), icon: "quickReplies" },
+              { href: "/settings/notifications", label: t("notifications"), icon: "notifications" },
+            ],
+          },
         ]}
       />
-      {children}
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

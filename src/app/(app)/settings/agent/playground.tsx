@@ -43,7 +43,7 @@ export function Playground({ configured }: { configured: boolean }) {
   }
 
   return (
-    <section className="grid gap-4 rounded-xl border border-black/7 bg-white/70 p-5">
+    <section className="grid gap-4 rounded-2xl border border-black/7 bg-white p-5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">{t("agentSettings.tryTitle")}</h2>

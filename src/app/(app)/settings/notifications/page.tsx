@@ -11,9 +11,9 @@ export default async function NotificationSettingsPage() {
   const t = await getTranslations("notificationSettings");
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-8">
+    <div className="grid w-full max-w-3xl gap-6 px-6 py-8">
       <header>
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </header>
       <PushDevice vapidPublicKey={vapidPublicKey()} />

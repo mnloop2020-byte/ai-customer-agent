@@ -7,7 +7,7 @@ import { listContacts } from "@/modules/crm/contacts";
 import { Button } from "@/shared/ui/components/button";
 import { cn } from "@/shared/ui/cn";
 import { CustomerTable } from "./customer-table";
-import { ListRefresher } from "./list-refresher";
+import { PageRefresher } from "@/shared/ui/page-refresher";
 
 const STATUSES: LeadStatus[] = ["NEW", "QUALIFIED", "CONVERTED", "LOST"];
 
@@ -80,16 +80,19 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
   ];
 
   return (
-    <div className="grid gap-4 px-4 py-5 sm:px-6.5">
-      <ListRefresher />
+    <div className="mx-auto grid w-full max-w-6xl gap-5 px-4 py-6 sm:px-8">
+      <PageRefresher />
       <header className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex-1 text-xl font-semibold">{t("customers.title")}</h1>
+        <h1 className="flex-1 text-2xl font-semibold">
+          {t("customers.title")}{" "}
+          <span className="text-base font-normal text-muted-foreground tabular-nums">{format.number(list.totalCount)}</span>
+        </h1>
         <form action="/customers" role="search" className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-95">
           {leadStatus && <input type="hidden" name="status" value={leadStatus} />}
           {dueToday && <input type="hidden" name="due" value="today" />}
           {awaitingReply && <input type="hidden" name="awaiting" value="1" />}
           {needsHuman && <input type="hidden" name="needs" value="1" />}
-          <label className="flex h-9 items-center gap-2 rounded-[10px] border border-black/7 bg-white px-3 text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <label className="flex h-10 items-center gap-2 rounded-xl bg-canvas px-3 text-muted-foreground focus-within:bg-white focus-within:ring-2 focus-within:ring-ring/40">
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">{t("customers.searchLabel")}</span>
             <input
@@ -102,7 +105,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
             />
           </label>
         </form>
-        <Button asChild className="h-9 px-3">
+        <Button asChild className="h-10 rounded-xl px-4">
           <Link href="/customers/new">
             <Plus aria-hidden />
             {t("customers.add")}
@@ -113,7 +116,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
       {list.totalCount === 0 ? (
         <section className="grid min-h-[50dvh] place-items-center">
           <div className="grid max-w-md justify-items-center gap-3 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-primary" aria-hidden>
+            <span className="grid size-14 place-items-center rounded-2xl bg-night text-dawn" aria-hidden>
               <Users className="size-6" strokeWidth={1.8} />
             </span>
             <h2 className="text-lg font-semibold">{t("customers.emptyTitle")}</h2>
@@ -125,29 +128,51 @@ export default async function CustomersPage({ searchParams }: { searchParams: Se
         </section>
       ) : (
         <>
-          <nav aria-label={t("customers.filtersLabel")} className="flex flex-wrap gap-1.5">
-            {chips.map((chip) => (
-              <Link
-                key={chip.key}
-                href={chip.href}
-                aria-current={chip.on ? "page" : undefined}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  chip.on ? "border-foreground bg-foreground text-background" : "border-black/7 bg-white/70 text-ink-2 hover:bg-white",
-                )}
-              >
-                {chip.label}{" "}
-                <span className={cn("font-semibold tabular-nums", chip.attention && !chip.on && chip.count > 0 && "text-attention")}>
-                  {format.number(chip.count)}
-                </span>
-              </Link>
-            ))}
+          <nav aria-label={t("customers.filtersLabel")} className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-canvas p-1">
+              {chips
+                .filter((chip) => !chip.attention)
+                .map((chip) => (
+                  <Link
+                    key={chip.key}
+                    href={chip.href}
+                    aria-current={chip.on ? "page" : undefined}
+                    className={cn(
+                      "rounded-lg px-3 py-1.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      chip.on ? "bg-white font-semibold text-foreground shadow-sm" : "text-ink-2 hover:text-foreground",
+                    )}
+                  >
+                    {chip.label} <span className="text-muted-foreground tabular-nums">{format.number(chip.count)}</span>
+                  </Link>
+                ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {chips
+                .filter((chip) => chip.attention)
+                .map((chip) => (
+                  <Link
+                    key={chip.key}
+                    href={chip.href}
+                    aria-current={chip.on ? "page" : undefined}
+                    className={cn(
+                      "rounded-xl border px-3 py-1.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      chip.on
+                        ? "border-night bg-night text-night-ink"
+                        : chip.count > 0
+                          ? "border-[#fbe0b8] bg-[#fff6ea] text-[#7a4a0b] hover:bg-[#ffefd9]"
+                          : "border-black/7 text-ink-2 hover:bg-canvas",
+                    )}
+                  >
+                    {chip.label} <span className="font-semibold tabular-nums">{format.number(chip.count)}</span>
+                  </Link>
+                ))}
+            </div>
           </nav>
 
           {list.items.length === 0 ? (
             <div className="grid justify-items-center gap-2 rounded-[14px] border border-black/7 bg-white px-6 py-12 text-center">
               <p className="text-sm text-muted-foreground">{t("customers.noResults")}</p>
-              <Link href="/customers" className="text-sm font-medium text-primary hover:underline">
+              <Link href="/customers" className="text-sm font-medium text-brand hover:underline">
                 {t("customers.clearFilters")}
               </Link>
             </div>

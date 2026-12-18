@@ -119,7 +119,7 @@ export function useQuickReplyPicker(replies: Reply[]): ComposerAddon {
           }}
           className={cn(
             "grid size-9 shrink-0 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-black/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50",
-            open && "bg-accent text-primary",
+            open && "bg-accent text-brand",
           )}
         >
           <Zap aria-hidden className="size-4.5" strokeWidth={1.8} />
@@ -155,7 +155,7 @@ export function useQuickReplyPicker(replies: Reply[]): ComposerAddon {
               </ul>
             )}
             <div className="border-t border-black/5 px-3 py-2 text-end">
-              <Link href="/settings/quick-replies" prefetch={false} className="text-xs font-medium text-primary hover:underline">
+              <Link href="/settings/quick-replies" prefetch={false} className="text-xs font-medium text-brand hover:underline">
                 {t("quickRepliesManage")}
               </Link>
             </div>

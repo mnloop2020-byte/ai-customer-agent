@@ -17,7 +17,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
       ) : (
         <div className="grid gap-4">
           <FormMessage tone="error">{t("auth.reset.invalid")}</FormMessage>
-          <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+          <Link href="/forgot-password" className="text-sm font-medium text-brand hover:underline">
             {t("auth.reset.requestNew")}
           </Link>
         </div>
