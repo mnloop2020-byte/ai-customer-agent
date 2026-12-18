@@ -197,6 +197,11 @@ export function ConversationPane({
                 {agent.needsHumanReason && (
                   <p className="mt-0.5 leading-6 text-ink-2">{t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</p>
                 )}
+                {agent.handoffSummary && (
+                  <p className="mt-1 leading-6 break-words text-ink-2">
+                    <span className="font-medium">{t("conversation.handoffSummary")}</span> <bdi>{agent.handoffSummary}</bdi>
+                  </p>
+                )}
               </>
             )}
             {agent.agentPaused && <p className="text-xs text-muted-foreground">{t("conversation.paused")}</p>}

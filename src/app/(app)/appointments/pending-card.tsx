@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Sparkles, UserRound } from "lucide-react";
+import { Clock, Phone, Sparkles, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -28,6 +28,8 @@ export function PendingCard({ item, timeZone, now }: { item: AppointmentItem; ti
   }
 
   const byAgent = item.source === "AGENT";
+  // The number the customer gave the agent for a call back wins over the contact's own (spec §10).
+  const phone = item.callbackPhone ?? item.contactPhone;
   const OriginIcon = byAgent ? Sparkles : UserRound;
 
   return (
@@ -38,9 +40,24 @@ export function PendingCard({ item, timeZone, now }: { item: AppointmentItem; ti
           <Link href={`/customers/${item.contactId}`} className="text-[15px] font-bold hover:underline">
             <bdi>{item.contactName}</bdi>
           </Link>
-          <p className="flex items-center gap-1 text-[12.5px] text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted-foreground">
             <OriginIcon className={byAgent ? "size-3.5 text-dawn" : "size-3.5"} aria-hidden />
             {t(byAgent ? "appointments.byAgent" : "appointments.byStaff", { when: format.relativeTime(item.createdAt, now) })}
+            {item.windowExpired && (
+              <span className="ms-1 rounded-full bg-attention/10 px-2 py-0.5 text-[11.5px] font-medium text-attention">
+                {t("appointments.windowExpired")}
+              </span>
+            )}
+          </p>
+          <p className="mt-0.5 flex items-center gap-1 text-[12.5px]">
+            <Phone className="size-3.5 text-muted-foreground" aria-hidden />
+            {phone ? (
+              <a href={`tel:${phone}`} className="font-medium hover:underline" aria-label={`${t("appointments.call")} ${phone}`}>
+                <bdi dir="ltr">{phone}</bdi>
+              </a>
+            ) : (
+              <span className="text-muted-foreground">{t("appointments.noPhone")}</span>
+            )}
           </p>
         </div>
       </div>

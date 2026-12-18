@@ -394,7 +394,10 @@
     "tomorrow": "Tomorrow",
     "reason": "Reason:",
     "emptyTitle": "No appointment requests yet",
-    "emptyBody": "When a customer asks for an appointment, through the assistant or recorded on their page, the request shows up here for you to confirm or decline."
+    "emptyBody": "When a customer asks for an appointment, through the assistant or recorded on their page, the request shows up here for you to confirm or decline.",
+    "windowExpired": "Window expired",
+    "noPhone": "No number",
+    "call": "Call"
   },
   "notFound": {
     "title": "Page not found",
@@ -507,7 +510,8 @@
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
-    "resumed": "The agent will reply to the customer's next message."
+    "resumed": "The agent will reply to the customer's next message.",
+    "handoffSummary": "Assistant's summary:"
   },
   "settingsNav": {
     "label": "Settings sections",

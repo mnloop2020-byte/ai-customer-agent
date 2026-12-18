@@ -21,6 +21,12 @@ export type AppointmentItem = {
   decidedByName: string | null;
   decidedAt: Date | null;
   createdAt: Date;
+  /** WhatsApp: the 24-hour window would close before the team could confirm (agent writes to the CRM). */
+  windowExpired: boolean;
+  /** The number a Web Chat customer gave the agent for a call back (E.164); not a contact identity. */
+  callbackPhone: string | null;
+  /** The contact's own phone (E.164): the one they last wrote from, else the newest. */
+  contactPhone: string | null;
 };
 
 const PAST_LIMIT = 50;
@@ -237,7 +243,19 @@ export async function listAppointmentRequests(
     source: true,
     decidedAt: true,
     createdAt: true,
-    contact: { select: { displayName: true } },
+    windowExpired: true,
+    callbackPhone: true,
+    contact: {
+      select: {
+        displayName: true,
+        identities: {
+          where: { kind: "PHONE" },
+          orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+          take: 1,
+          select: { value: true },
+        },
+      },
+    },
     decidedBy: { select: { user: { select: { name: true } } } },
   } as const;
 
@@ -275,6 +293,9 @@ export async function listAppointmentRequests(
     decidedByName: r.decidedBy?.user.name ?? null,
     decidedAt: r.decidedAt,
     createdAt: r.createdAt,
+    windowExpired: r.windowExpired,
+    callbackPhone: r.callbackPhone,
+    contactPhone: r.contact.identities[0]?.value ?? null,
   });
   return { pending: pending.map(toItem), upcoming: upcoming.map(toItem), past: past.map(toItem) };
 }

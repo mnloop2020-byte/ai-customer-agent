@@ -153,6 +153,26 @@ describe("listAppointmentRequests", () => {
   });
 });
 
+describe("listAppointmentRequests: phones and the expired window", () => {
+  test("callbackPhone, the contact's phone (last used first) and windowExpired; a visitor with neither → nulls", async () => {
+    const { headers, ctx } = await workspace("o@x.com");
+    const { contactId: withPhone } = await createContact(headers, { displayName: "نورة", phone: "0551112222" });
+    // A second phone the customer last wrote from (WhatsApp) wins over the one staff typed.
+    await prisma.contactIdentity.create({
+      data: { workspaceId: ctx.workspaceId, contactId: withPhone, kind: "PHONE", value: "+966553334444", source: "WHATSAPP", lastUsedAt: new Date() },
+    });
+    const { requestId: phoned } = await createAppointmentRequest(headers, withPhone, { ...request, source: "AGENT" });
+    await prisma.appointmentRequest.update({ where: { id: phoned }, data: { callbackPhone: "+966501234567", windowExpired: true } });
+    const { contactId: visitor } = await createContact(headers, { displayName: "زائر" });
+    const { requestId: bare } = await createAppointmentRequest(headers, visitor, request);
+
+    const { pending } = await listAppointmentRequests(headers);
+    const byId = new Map(pending.map((i) => [i.id, i]));
+    expect(byId.get(phoned)).toMatchObject({ callbackPhone: "+966501234567", contactPhone: "+966553334444", windowExpired: true });
+    expect(byId.get(bare)).toMatchObject({ callbackPhone: null, contactPhone: null, windowExpired: false });
+  });
+});
+
 describe("tenant isolation", () => {
   test("another workspace's contact or request → NOT_FOUND, and nothing changes", async () => {
     const a = await workspace("a@x.com");
