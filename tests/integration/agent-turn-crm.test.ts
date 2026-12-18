@@ -317,7 +317,9 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     expect(requests[0]).toMatchObject({ status: "PENDING", source: "AGENT", service: "تنظيف", preferredTimeText: "الخميس العصر", windowExpired: false });
     expect((await lastAi(y.conversationId)).body).toBe(`تمام\n${OPEN_LINE}`);
     const c = await conversationOf(y.conversationId);
-    expect([c.appointmentDraft, c.needsHuman, c.agentPaused, c.closedNoticeUntil, c.handoffSummary]).toEqual([null, false, false, null, null]);
+    // The draft is replaced by the marker of the reply that recorded it (only an immediate second yes is ignored).
+    expect(c.appointmentDraft).toEqual({ recordedMessageId: (await lastAi(y.conversationId)).id });
+    expect([c.needsHuman, c.agentPaused, c.closedNoticeUntil, c.handoffSummary]).toEqual([false, false, null, null]);
     const activities = await appointmentActivities(y.contactId);
     expect(activities.map((a) => a.actorType)).toEqual(["AI"]);
     expectNoPii(activities, ["+966501234567", "تنظيف"]);
@@ -416,6 +418,45 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     const [request] = await requestsOf(v.contactId);
     expect(request.callbackPhone).toBe("+966501234567");
     expectNoPii(await appointmentActivities(v.contactId), ["+966501234567", "0501234567", "تنظيف"]);
+  });
+
+  test("final review I-1: a phone typed with spaces in Arabic-Indic digits can be read back as 0501234567 (not GUARD_BLOCKED)", async () => {
+    const b = await business("CLINIC");
+    const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر، رقمي ٠٥٠ ١٢٣ ٤٥٦٧");
+    const reply = clinicReply(answer("أسجل لك طلب تنظيف الخميس العصر على الرقم 0501234567، موافق؟"), { draft: { ...CLEANING, phone: "0501234567" } });
+    expect(await turn(b.workspaceId, v.messageId, reply)).toBe("ANSWERED");
+    expect((await conversationOf(v.conversationId)).appointmentDraft).toMatchObject({ phone: "+966501234567" });
+  });
+
+  test("final review I-2: a yes long after a recorded request (no read-back) → not recorded, 'wants to change' handoff, request unchanged", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    await t.say("إيه", yes);
+    await t.say("كم سعر التبييض؟", clinicReply(answer("أبشر، أسأل لك")));
+    const change = await t.say("غيّره للأحد", clinicReply(answer("تمام، عدّلت طلبك للأحد"), { confirmed: true }));
+    expect(change.outcome).toBe("HANDOFF");
+    await expectNotRecordedHandoff(change.conversationId, "يبغى يعدّل طلب موعد.");
+    const [request] = await requestsOf(change.contactId);
+    expect(request.preferredTimeText).toBe("الخميس العصر");
+  });
+
+  test("final review I-3: 'yes, but change the time' (a different draft with the yes) → not recorded", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.ask();
+    const changed = await t.say(
+      "إيه بس خلها الأحد الصبح",
+      clinicReply(answer("تمام سجلت طلبك الأحد الصبح"), { draft: { ...CLEANING, preferredTime: "الأحد الصبح" }, confirmed: true }),
+    );
+    expect(changed.outcome).toBe("HANDOFF");
+    expect(await requestsOf(changed.contactId)).toEqual([]);
+  });
+
+  test("final review I-3: the same draft repeated with the yes (spacing aside) → recorded", async () => {
+    const u = await clinicOnWhatsApp();
+    await u.ask();
+    const same = await u.say("إيه", clinicReply(answer("تمام"), { draft: { ...CLEANING, preferredTime: " الخميس  العصر " }, confirmed: true }));
+    expect(same.outcome).toBe("ANSWERED");
+    expect(await requestsOf(same.contactId)).toHaveLength(1);
   });
 
   describe("out of hours", () => {

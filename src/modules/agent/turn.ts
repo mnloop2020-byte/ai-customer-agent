@@ -7,7 +7,7 @@ import { isClosedForCustomer } from "@/modules/agent/hours";
 import { consumeDailyRun } from "@/modules/agent/limits";
 import { defaultModelClient, type ModelClient } from "@/modules/agent/model";
 import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
-import { checkedDraft, decideAppointmentInTx, parseDraft, recordFactsInTx, type AppointmentDecision } from "@/modules/agent/record";
+import { checkedDraft, decideAppointmentInTx, parseDraft, parseRecorded, recordFactsInTx, type AppointmentDecision } from "@/modules/agent/record";
 import { appointmentCopy, closedCopy, fixedReply, summaryText } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { TEMPLATES } from "@/modules/crm/templates";
@@ -292,9 +292,9 @@ export async function runAgentTurn(
       // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).
       const windowEndsAt = whatsapp ? windowOpenUntil(locked.lastInboundAt) : null;
       const storedDraft = parseDraft(locked.appointmentDraft);
-      /** Any turn that is not a read-back clears a stored draft: the customer moved on (spec §9.1). */
+      /** Any turn that is not a read-back clears a stored draft (or recorded marker): the customer moved on (spec §9.1). */
       const setDraft = async (draft: object | null) => {
-        if (!draft && !storedDraft) return;
+        if (!draft && locked.appointmentDraft == null) return;
         await tx.conversation.updateMany({
           where: { id: trigger.conversationId },
           data: { appointmentDraft: draft ? (draft as Prisma.InputJsonValue) : Prisma.DbNull },
@@ -362,6 +362,8 @@ export async function runAgentTurn(
             conversationId: trigger.conversationId,
             triggerSeq: trigger.seq,
             draft: storedDraft,
+            recordedMessageId: parseRecorded(locked.appointmentDraft),
+            sameReplyDraft: result.extras.appointmentDraft ?? null,
             confirmed,
             windowExpired: line!.windowExpired,
           })
@@ -409,14 +411,17 @@ export async function runAgentTurn(
           customerTexts: history.filter((m) => m.role === "customer").map((m) => m.body), // typed + transcripts
         });
       }
-      // A read-back stores its draft (with this reply's id); every other turn clears a stored one.
+      // A read-back stores its draft (with this reply's id); a recording keeps this reply's id as the marker that lets
+      // only an immediate second yes pass; every other turn clears either.
       const readBack = clinic && !confirmed && result.outcome === "ANSWERED" ? result.extras.appointmentDraft : undefined;
       const needsPhone = context.customer?.needsPhone ?? false;
       const country = readBack && needsPhone
         ? (await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { country: true } })).country
         : "";
       await setDraft(
-        readBack
+        decision.kind === "recorded"
+          ? { recordedMessageId: message.id }
+          : readBack
           ? checkedDraft({
               draft: readBack,
               messageId: message.id,

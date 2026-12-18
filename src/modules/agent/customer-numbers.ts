@@ -1,5 +1,5 @@
 import { asciiDigits } from "@/modules/crm/fold";
-import { normalizePhone } from "@/modules/crm/normalize";
+import { nationalDigits, normalizePhone } from "@/modules/crm/normalize";
 
 // Numbers the customer wrote or said (agent writes to the CRM). Code checks the facts the model records against
 // them: a budget must be an amount the customer gave, and a call-back phone a number the customer typed.
@@ -43,4 +43,25 @@ export function phonesIn(texts: string[], country: string): Set<string> {
     }
   }
   return phones;
+}
+
+/**
+ * Every phone-like run the customer typed, as digits only ("٠٥٠ ١٢٣ ٤٥٦٧" → "0501234567"), and for an international
+ * run also its national form ("+966 50 123 4567" → "501234567"). The reply guard allows these, so the agent can read
+ * a typed number back (spec §10) however the customer spaced it.
+ */
+export function phoneDigitsIn(texts: string[]): string[] {
+  const out: string[] = [];
+  for (const text of texts) {
+    for (const match of asciiDigits(text).matchAll(PHONE_RUN)) {
+      const run = match[0];
+      out.push(run.replace(/\D/g, ""));
+      if (run.startsWith("+") || run.startsWith("00")) {
+        const e164 = normalizePhone(run, "SA"); // an explicit country code wins over the default
+        const national = e164 ? nationalDigits(e164) : null;
+        if (national) out.push(national);
+      }
+    }
+  }
+  return out;
 }
