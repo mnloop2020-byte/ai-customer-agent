@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AppointmentStatus, RecordSource } from "@/generated/prisma/client";
+import type { AppointmentStatus, Prisma, RecordSource } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { requireId } from "@/modules/crm/ids";
 import { templateAllowsAppointments } from "@/modules/crm/templates";
@@ -30,6 +30,8 @@ export type AppointmentItem = {
 };
 
 const PAST_LIMIT = 50;
+/** The contact's phone to call: the one they last wrote from, else the newest (outside `as const`: Prisma wants a mutable array). */
+const PHONE_ORDER: Prisma.ContactIdentityOrderByWithRelationInput[] = [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
 
 const createInput = z.object({
   service: z.string().trim().min(1).max(120),
@@ -250,7 +252,7 @@ export async function listAppointmentRequests(
         displayName: true,
         identities: {
           where: { kind: "PHONE" },
-          orderBy: [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+          orderBy: PHONE_ORDER,
           take: 1,
           select: { value: true },
         },
