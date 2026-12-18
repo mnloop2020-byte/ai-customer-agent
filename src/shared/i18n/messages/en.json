@@ -201,6 +201,11 @@
       "rent": "Rent"
     }
   },
+  "leadTitle": {
+    "buy": "for sale",
+    "rent": "for rent",
+    "fallback": "New interest"
+  },
   "leadStatus": {
     "NEW": "New",
     "QUALIFIED": "Qualified",
@@ -389,7 +394,10 @@
     "tomorrow": "Tomorrow",
     "reason": "Reason:",
     "emptyTitle": "No appointment requests yet",
-    "emptyBody": "When a customer asks for an appointment, through the assistant or recorded on their page, the request shows up here for you to confirm or decline."
+    "emptyBody": "When a customer asks for an appointment, through the assistant or recorded on their page, the request shows up here for you to confirm or decline.",
+    "windowExpired": "Window expired",
+    "noPhone": "No number",
+    "call": "Call"
   },
   "notFound": {
     "title": "Page not found",
@@ -502,7 +510,8 @@
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
     "resume": "Resume the agent",
-    "resumed": "The agent will reply to the customer's next message."
+    "resumed": "The agent will reply to the customer's next message.",
+    "handoffSummary": "Assistant's summary:"
   },
   "settingsNav": {
     "label": "Settings sections",
@@ -585,7 +594,17 @@
         "December"
       ]
     },
-    "closedPreview": "Outside opening hours now: this is what the customer would receive."
+    "closedPreview": "Outside opening hours now: this is what the customer would receive.",
+    "appointment": {
+      "open": "The team will contact you to confirm.",
+      "closed": "The team will contact you {when} to confirm.",
+      "expired": "If you don't get a confirmation, message us {when}.",
+      "notRecorded": "I couldn't record the request; the team will contact you."
+    },
+    "summary": {
+      "changeManual": "Wants to change an appointment request.",
+      "notRecorded": "Asked for an appointment; it could not be recorded."
+    }
   },
   "agentSettings": {
     "title": "AI agent",
@@ -627,6 +646,10 @@
     "tryStartOver": "Start over",
     "tryEmpty": "Ask something a customer would ask, for example the price of a service.",
     "tryLimit": "This test chat is full. Start over to try again.",
+    "wouldRecord": "The assistant would record:",
+    "wouldRecordRequest": "Appointment request: {details}",
+    "wouldRecordConfirm": "The appointment request it read back to the customer",
+    "wouldRecordSummary": "Summary for the team: {summary}",
     "you": "Customer",
     "agent": "Agent",
     "sources": "From: {titles}",

@@ -16,3 +16,13 @@ export function fixedReply(locale: Locale, key: "guardBlocked" | "failed" | "ask
 export function closedCopy(locale: Locale): (typeof ar)["agentReplies"]["closed"] {
   return copy[locale].closed;
 }
+
+/** The code-written line appended to a recorded appointment request (agent/closed.ts appointmentLine). */
+export function appointmentCopy(locale: Locale): (typeof ar)["agentReplies"]["appointment"] {
+  return copy[locale].appointment;
+}
+
+/** Handoff summaries written by code, not by the model (in the business default language). */
+export function summaryText(locale: Locale, key: "changeManual" | "notRecorded"): string {
+  return copy[locale].summary[key];
+}

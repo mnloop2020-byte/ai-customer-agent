@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Prisma, type LeadStatus } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
@@ -49,9 +50,9 @@ const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownR
  * Locks the lead row for the rest of the transaction (so concurrent status/details changes are applied
  * one after another, not lost) and returns it. Another workspace's lead → NOT_FOUND.
  */
-async function lockLead(tx: Tx, ctx: WorkspaceContext, leadId: string) {
+async function lockLead(tx: Tx, workspaceId: string, leadId: string) {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM "lead" WHERE id = ${leadId} AND "workspaceId" = ${ctx.workspaceId} FOR UPDATE`;
+    SELECT id FROM "lead" WHERE id = ${leadId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
   if (locked.length === 0) throw new AppError("NOT_FOUND");
   return tx.lead.findFirstOrThrow({
     where: { id: leadId },
@@ -114,7 +115,7 @@ export async function updateLead(
   const ctx = await requireWorkspaceContext(headers);
   const data = parse(updateInput, input);
   await scopedDb(ctx).$transaction(async (tx) => {
-    const lead = await lockLead(tx, ctx, leadId);
+    const lead = await lockLead(tx, ctx.workspaceId, leadId);
     await tx.lead.update({
       where: { id: leadId },
       data: { title: data.title, valueAmount: data.valueAmount, expectedCloseAt: data.expectedCloseAt },
@@ -145,7 +146,7 @@ export async function setLeadStatus(headers: Headers, leadId: string, status: Le
   const lostReasonValue = status === "LOST" ? parse(lostReason, reason ?? "") : null;
 
   await scopedDb(ctx).$transaction(async (tx) => {
-    const lead = await lockLead(tx, ctx, leadId);
+    const lead = await lockLead(tx, ctx.workspaceId, leadId);
     if (lead.status === status) return;
     if (!isOpen(lead.status)) throw new AppError("CONFLICT");
 
@@ -179,7 +180,6 @@ export async function updateLeadDetails(
   const updates = parse(factsInputSchema(template), facts) as Record<string, string | number | null | undefined>;
 
   await scopedDb(ctx).$transaction(async (tx) => {
-    const lead = await lockLead(tx, ctx, leadId);
     const member =
       source.type === "STAFF"
         ? await tx.member.findUnique({
@@ -187,35 +187,76 @@ export async function updateLeadDetails(
             select: { id: true },
           })
         : null;
-
-    const details = { ...((lead.details ?? {}) as LeadDetails) };
-    const at = new Date().toISOString();
-    const changed: string[] = [];
-
-    for (const [key, value] of Object.entries(updates)) {
-      if (value === undefined) continue;
-      const current = details[key];
-      if (source.type === "AGENT" && current?.source === "STAFF") continue;
-      if (value === null) {
-        if (!current) continue;
-        delete details[key];
-      } else {
-        if (current?.value === value && current.source === (source.type === "STAFF" ? "STAFF" : "AGENT")) continue;
-        details[key] =
-          source.type === "STAFF"
-            ? { value, source: "STAFF", ...(member ? { by: member.id } : {}), at }
-            : { value, source: "AGENT", ...(source.ref ? { ref: source.ref } : {}), at };
-      }
-      changed.push(key);
-    }
-    if (changed.length === 0) return;
-
-    await tx.lead.update({ where: { id: leadId }, data: { details: details as Prisma.InputJsonValue } });
-    await recordActivity(tx, {
-      contactId: lead.contactId,
-      type: "DETAILS_UPDATED",
-      actor: source.type === "STAFF" ? actorOf(ctx) : { type: "AI" },
-      data: { leadId, keys: changed.sort().join(",") },
-    });
+    await applyLeadDetailsInTx(tx, ctx.workspaceId, leadId, updates, source, source.type === "STAFF" ? actorOf(ctx) : { type: "AI" }, member?.id);
   });
+}
+
+/**
+ * Applies already-checked fact updates to a lead inside the caller's transaction (locks the lead row) and returns
+ * the changed keys. Staff edits always win: an AGENT update never touches a STAFF fact. null removes a fact.
+ * One DETAILS_UPDATED activity (keys only) when anything changed.
+ */
+export async function applyLeadDetailsInTx(
+  tx: Tx,
+  workspaceId: string,
+  leadId: string,
+  updates: Record<string, string | number | null | undefined>,
+  source: FactSource,
+  actor: { type: "USER"; id: string } | { type: "AI" },
+  memberId?: string,
+): Promise<string[]> {
+  const lead = await lockLead(tx, workspaceId, leadId);
+  const details = { ...((lead.details ?? {}) as LeadDetails) };
+  const at = new Date().toISOString();
+  const changed: string[] = [];
+
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === undefined) continue;
+    const current = details[key];
+    if (source.type === "AGENT" && current?.source === "STAFF") continue;
+    if (value === null) {
+      if (!current) continue;
+      delete details[key];
+    } else {
+      if (current?.value === value && current.source === (source.type === "STAFF" ? "STAFF" : "AGENT")) continue;
+      details[key] =
+        source.type === "STAFF"
+          ? { value, source: "STAFF", ...(memberId ? { by: memberId } : {}), at }
+          : { value, source: "AGENT", ...(source.ref ? { ref: source.ref } : {}), at };
+    }
+    changed.push(key);
+  }
+  if (changed.length === 0) return changed;
+
+  changed.sort();
+  await tx.lead.update({ where: { id: leadId }, data: { details: details as Prisma.InputJsonValue } });
+  await recordActivity(tx, { contactId: lead.contactId, type: "DETAILS_UPDATED", actor, data: { leadId, keys: changed.join(",") } });
+  return changed;
+}
+
+/**
+ * The customer's open lead for the agent, opening one (activity LEAD_OPENED, actor AI) when there is none.
+ * One statement with ON CONFLICT DO NOTHING: a lead opened meanwhile by another conversation is simply used.
+ * A unique violation would abort the caller's whole transaction (and the agent's reply with it), so it must
+ * never be raised here.
+ */
+export async function openLeadForAgentInTx(
+  tx: Tx,
+  input: { workspaceId: string; contactId: string; title: string },
+): Promise<{ leadId: string; opened: boolean }> {
+  const { country } = await tx.organization.findUniqueOrThrow({ where: { id: input.workspaceId }, select: { country: true } });
+  const inserted = await tx.$queryRaw<Array<{ id: string }>>`
+    INSERT INTO "lead" ("id", "workspaceId", "contactId", "title", "currency", "updatedAt")
+    VALUES (${randomUUID()}, ${input.workspaceId}, ${input.contactId}, ${input.title}, ${currencyForCountry(country)}, now())
+    ON CONFLICT ("workspaceId", "contactId") WHERE "status" IN ('NEW', 'QUALIFIED') DO NOTHING
+    RETURNING "id"`;
+  if (inserted.length > 0) {
+    await recordActivity(tx, { contactId: input.contactId, type: "LEAD_OPENED", actor: { type: "AI" }, data: { leadId: inserted[0].id } });
+    return { leadId: inserted[0].id, opened: true };
+  }
+  const open = await tx.lead.findFirstOrThrow({
+    where: { contactId: input.contactId, status: { in: [...OPEN] } },
+    select: { id: true },
+  });
+  return { leadId: open.id, opened: false };
 }

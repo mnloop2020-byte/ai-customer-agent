@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { closedText, customerLocale, formatWhen, type ClosedKind } from "@/modules/agent/closed";
+import { appointmentLine, closedText, customerLocale, formatWhen, windowExpiresFirst, type ClosedKind } from "@/modules/agent/closed";
 import { EMPTY_HOURS, type Closure, type Schedule } from "@/modules/agent/hours";
 
 // Riyadh (UTC+3). 2026-12-17 is a Thursday. Open sun–thu 09:00–19:00 and sat 09:00–13:00; Friday closed.
@@ -189,5 +189,54 @@ describe("customerLocale", () => {
     expect(customerLocale("hi مرحبا", "en")).toBe("ar");
     expect(customerLocale("😀 123", "ar")).toBe("ar");
     expect(customerLocale("", "ar")).toBe("ar");
+  });
+});
+
+describe("appointmentLine: the code-written confirmation line", () => {
+  const line = (over: Partial<Parameters<typeof appointmentLine>[0]> = {}) =>
+    appointmentLine({ schedule: SCHEDULE, now: NOW, locale: "ar", windowEndsAt: null, ...over });
+
+  test("open now → the open line, never expired", () => {
+    const open = at("2026-12-17T11:00");
+    expect(line({ now: open })).toEqual({ text: "والفريق بيتواصل معك لتأكيد الموعد.", windowExpired: false });
+    expect(line({ now: open, windowEndsAt: at("2026-12-17T11:30") })).toEqual({ text: "والفريق بيتواصل معك لتأكيد الموعد.", windowExpired: false });
+  });
+
+  test("closed: Saturday 23:00, opening Sunday 09:00 → tomorrow", () => {
+    expect(line({ now: at("2026-12-19T23:00") })).toEqual({
+      text: "والفريق بيتواصل معك لتأكيد الموعد بكرة الساعة 9:00 صباحاً.",
+      windowExpired: false,
+    });
+  });
+
+  test("the last 30 minutes before closing count as closed", () => {
+    expect(line({ now: at("2026-12-17T18:45") }).text).toBe(`والفريق بيتواصل معك لتأكيد الموعد ${SAT_AR}.`);
+    expect(line({ now: at("2026-12-17T18:15") }).text).toBe("والفريق بيتواصل معك لتأكيد الموعد.");
+  });
+
+  test("WhatsApp window closing before next opening + 1 h → expired", () => {
+    expect(line({ windowEndsAt: CLOSING_WINDOW })).toEqual({ text: `إذا ما وصلك تأكيد، راسلنا ${SAT_AR}.`, windowExpired: true });
+    expect(line({ windowEndsAt: at("2026-12-19T09:59") }).windowExpired).toBe(true);
+    expect(line({ windowEndsAt: at("2026-12-19T10:00") })).toEqual({ text: `والفريق بيتواصل معك لتأكيد الموعد ${SAT_AR}.`, windowExpired: false });
+  });
+
+  test("Web Chat (no window) is never expired", () => {
+    expect(line({ windowEndsAt: null }).windowExpired).toBe(false);
+  });
+
+  test("English", () => {
+    expect(line({ locale: "en", now: at("2026-12-17T11:00") }).text).toBe("The team will contact you to confirm.");
+    expect(line({ locale: "en" }).text).toBe(`The team will contact you ${SAT_EN} to confirm.`);
+    expect(line({ locale: "en", windowEndsAt: CLOSING_WINDOW }).text).toBe(`If you don't get a confirmation, message us ${SAT_EN}.`);
+  });
+});
+
+describe("windowExpiresFirst", () => {
+  test("Web Chat never; no next opening on WhatsApp → expired; else opening + 1 h > window end", () => {
+    expect(windowExpiresFirst(NEXT, null)).toBe(false);
+    expect(windowExpiresFirst(null, null)).toBe(false);
+    expect(windowExpiresFirst(null, OPEN_WINDOW)).toBe(true);
+    expect(windowExpiresFirst(NEXT, at("2026-12-19T10:00"))).toBe(false);
+    expect(windowExpiresFirst(NEXT, at("2026-12-19T09:59"))).toBe(true);
   });
 });

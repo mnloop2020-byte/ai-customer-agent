@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { phoneDigitsIn } from "@/modules/agent/customer-numbers";
 import { minutesOf, wallClock, type Closure, type OpeningHours } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 
@@ -181,6 +182,8 @@ export function allowedNumbers(input: {
   }
   addText(input.businessDescription);
   for (const text of [...input.customerTexts, ...input.staffTexts]) addText(text);
+  // A phone the customer typed, however spaced, may be read back whole ("0501234567"; spec §10).
+  for (const digits of phoneDigitsIn(input.customerTexts)) set.add(canonical(digits));
   for (const closure of input.closures) {
     addText(closure.name);
     addText(closure.note);

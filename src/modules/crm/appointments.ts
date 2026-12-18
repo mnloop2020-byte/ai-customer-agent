@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AppointmentStatus, RecordSource } from "@/generated/prisma/client";
+import type { AppointmentStatus, Prisma, RecordSource } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { requireId } from "@/modules/crm/ids";
 import { templateAllowsAppointments } from "@/modules/crm/templates";
@@ -21,9 +21,17 @@ export type AppointmentItem = {
   decidedByName: string | null;
   decidedAt: Date | null;
   createdAt: Date;
+  /** WhatsApp: the 24-hour window would close before the team could confirm (agent writes to the CRM). */
+  windowExpired: boolean;
+  /** The number a Web Chat customer gave the agent for a call back (E.164); not a contact identity. */
+  callbackPhone: string | null;
+  /** The contact's own phone (E.164): the one they last wrote from, else the newest. */
+  contactPhone: string | null;
 };
 
 const PAST_LIMIT = 50;
+/** The contact's phone to call: the one they last wrote from, else the newest (outside `as const`: Prisma wants a mutable array). */
+const PHONE_ORDER: Prisma.ContactIdentityOrderByWithRelationInput[] = [{ lastUsedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
 
 const createInput = z.object({
   service: z.string().trim().min(1).max(120),
@@ -95,6 +103,73 @@ export async function createAppointmentRequest(
     });
     return { requestId: created.id };
   });
+}
+
+/**
+ * Records the appointment request the customer confirmed to the agent, inside the turn's transaction. The contact
+ * row is locked first, so two turns of the same customer cannot both create one: one PENDING request per customer.
+ * - none pending → created (source AGENT, linked to the open lead if any; no lead is opened for a clinic);
+ * - an AGENT pending request → updated in place (a null callbackPhone keeps the stored one);
+ * - a MANUAL (staff) pending request → never changed: `manual_pending`, and the caller hands over to staff.
+ * Activity data: the request id (and `changed`), never the service, time text or phone.
+ */
+export async function recordAgentAppointmentInTx(
+  tx: Tx,
+  input: {
+    workspaceId: string;
+    contactId: string;
+    service: string;
+    preferredTimeText: string;
+    callbackPhone: string | null;
+    windowExpired: boolean;
+  },
+): Promise<{ kind: "created" | "updated"; appointmentId: string } | { kind: "manual_pending" }> {
+  await tx.$queryRaw`SELECT id FROM "contact" WHERE id = ${input.contactId} AND "workspaceId" = ${input.workspaceId} FOR UPDATE`;
+  const pending = await tx.appointmentRequest.findFirst({
+    where: { contactId: input.contactId, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, source: true },
+  });
+  if (pending && pending.source !== "AGENT") return { kind: "manual_pending" };
+
+  if (pending) {
+    await tx.appointmentRequest.update({
+      where: { id: pending.id },
+      data: {
+        service: input.service,
+        preferredTimeText: input.preferredTimeText,
+        windowExpired: input.windowExpired,
+        ...(input.callbackPhone ? { callbackPhone: input.callbackPhone } : {}),
+      },
+    });
+    await recordActivity(tx, {
+      contactId: input.contactId,
+      type: "APPOINTMENT_REQUESTED",
+      actor: { type: "AI" },
+      data: { appointmentId: pending.id, changed: true },
+    });
+    return { kind: "updated", appointmentId: pending.id };
+  }
+
+  const lead = await tx.lead.findFirst({
+    where: { contactId: input.contactId, status: { in: ["NEW", "QUALIFIED"] } },
+    select: { id: true },
+  });
+  const created = await tx.appointmentRequest.create({
+    data: {
+      workspaceId: input.workspaceId,
+      contactId: input.contactId,
+      leadId: lead?.id,
+      service: input.service,
+      preferredTimeText: input.preferredTimeText,
+      callbackPhone: input.callbackPhone,
+      windowExpired: input.windowExpired,
+      source: "AGENT",
+    },
+    select: { id: true },
+  });
+  await recordActivity(tx, { contactId: input.contactId, type: "APPOINTMENT_REQUESTED", actor: { type: "AI" }, data: { appointmentId: created.id } });
+  return { kind: "created", appointmentId: created.id };
 }
 
 /**
@@ -170,7 +245,19 @@ export async function listAppointmentRequests(
     source: true,
     decidedAt: true,
     createdAt: true,
-    contact: { select: { displayName: true } },
+    windowExpired: true,
+    callbackPhone: true,
+    contact: {
+      select: {
+        displayName: true,
+        identities: {
+          where: { kind: "PHONE" },
+          orderBy: PHONE_ORDER,
+          take: 1,
+          select: { value: true },
+        },
+      },
+    },
     decidedBy: { select: { user: { select: { name: true } } } },
   } as const;
 
@@ -208,6 +295,9 @@ export async function listAppointmentRequests(
     decidedByName: r.decidedBy?.user.name ?? null,
     decidedAt: r.decidedAt,
     createdAt: r.createdAt,
+    windowExpired: r.windowExpired,
+    callbackPhone: r.callbackPhone,
+    contactPhone: r.contact.identities[0]?.value ?? null,
   });
   return { pending: pending.map(toItem), upcoming: upcoming.map(toItem), past: past.map(toItem) };
 }
