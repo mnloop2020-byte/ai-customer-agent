@@ -92,6 +92,7 @@ function crmRules(input: PromptInput): string[] {
       `- Read-back: when you have everything, read it back and ask the customer to agree. In that reply set "appointmentDraft" to what you read back (service, preferredTime${input.customer?.needsPhone ? ", phone" : ", phone null"}) and "appointmentConfirmed" to false.`,
       '- Set "appointmentConfirmed" to true (and "appointmentDraft" to null) only in the reply to the customer\'s explicit yes to your latest read-back. If the customer changed anything or asked something else after the read-back, do not set it: read it back again.',
       '- In every other reply set "appointmentDraft" to null and "appointmentConfirmed" to false.',
+      '- Collecting an appointment request is not a question you cannot answer: asking for a missing detail, the read-back, and the reply to the customer\'s yes all use outcome "ANSWERED".',
       "- It is only a request the team will confirm: never say it is confirmed, never offer or promise a specific day or time slot, and never say when the team will confirm (the system adds that).",
       '- "appointments" in the customer data lists their current requests. A pending request entered by the assistant can be changed with a new read-back and yes. To cancel or change a confirmed request, or a pending one entered by the team, set outcome "HANDOFF" with handoffReason "CUSTOMER_REQUEST".',
     );

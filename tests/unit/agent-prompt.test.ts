@@ -190,6 +190,12 @@ describe("buildPrompt", () => {
       expect(rules).not.toMatch(/"facts"/);
     });
 
+    test("CLINIC: collecting an appointment request uses outcome ANSWERED, not UNKNOWN (acceptance A-1)", () => {
+      const rule = /collecting an appointment request is not a question you cannot answer.*read-back.*yes.*outcome "?ANSWERED"?/i;
+      expect(rulesOf(as("CLINIC"))).toMatch(rule);
+      expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);

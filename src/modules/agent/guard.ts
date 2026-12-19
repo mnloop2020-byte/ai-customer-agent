@@ -182,6 +182,10 @@ export function allowedNumbers(input: {
   }
   addText(input.businessDescription);
   for (const text of [...input.customerTexts, ...input.staffTexts]) addText(text);
+  // A bare hour the customer typed ("الساعة 11") may be read back as "11:00" (acceptance A-2).
+  for (const text of input.customerTexts) {
+    for (const n of numbersIn(text)) if (/^\d+$/.test(n) && Number(n) >= 1 && Number(n) <= 24) set.add(`${n}:00`);
+  }
   // A phone the customer typed, however spaced, may be read back whole ("0501234567"; spec §10).
   for (const digits of phoneDigitsIn(input.customerTexts)) set.add(canonical(digits));
   for (const closure of input.closures) {
