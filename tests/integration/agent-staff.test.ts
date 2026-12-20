@@ -429,7 +429,7 @@ describe("tryAgent: what the agent would record (nothing is written)", () => {
     expect(await crmCounts()).toEqual(before);
   });
 
-  test("HANDOFF → wouldRecord.summary; GUARD_BLOCKED → no wouldRecord", async () => {
+  test("HANDOFF → wouldRecord.summary; GUARD_BLOCKED → the facts only, as the live turn (owner acceptance A-5)", async () => {
     const b = await business("ho", false, "REAL_ESTATE");
     const handed = await tryAgent(b.owner, [{ role: "customer", body: "أبي أكلم موظف" }], {
       model: fakeModel(() => ({ ...handoff("أبشر", "CUSTOMER_REQUEST"), facts: NO_RE_FACTS, summary: "يبي يكلم موظف" })),
@@ -440,6 +440,6 @@ describe("tryAgent: what the agent would record (nothing is written)", () => {
       model: fakeModel(() => ({ ...answer("الإيجار 999 ريال"), facts: { ...NO_RE_FACTS, area: "الملقا" }, summary: "x" })),
     });
     expect(blocked.outcome).toBe("GUARD_BLOCKED");
-    expect(blocked.wouldRecord).toBeUndefined();
+    expect(blocked.wouldRecord).toEqual({ facts: { area: "الملقا" } });
   });
 });

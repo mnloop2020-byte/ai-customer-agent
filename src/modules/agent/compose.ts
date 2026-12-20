@@ -20,7 +20,7 @@ export type ComposeResult = {
   sourceIds: string[];
   question?: string;
   handoffReason?: "CUSTOMER_REQUEST" | "MEDICAL" | "COMPLAINT";
-  /** The checked extra fields (appointment, facts, summary); {} unless the outcome is ANSWERED/UNKNOWN/HANDOFF. */
+  /** The checked extra fields (appointment, facts, summary); GUARD_BLOCKED keeps only facts; FAILED has {}. */
   extras: AgentExtras;
   /** Names of malformed extra fields that were left out (for the log; never values). */
   droppedExtras: string[];
@@ -99,7 +99,19 @@ export async function composeReply(
 
   if (!checked.ok && checked.outcome === "FAILED") return { outcome: "FAILED", reply: null, sourceIds: [], ...NO_EXTRAS(), ...usage, latencyMs: elapsed() };
   if (!checked.ok) {
-    return { outcome: "GUARD_BLOCKED", reply: null, sourceIds: [], ...NO_EXTRAS(), blockedNumber: checked.blockedNumber, ...usage, latencyMs: elapsed() };
+    // Facts are checked against the customer's own messages before they are stored (checkedFacts), not against the
+    // reply text, so a blocked reply keeps them — and only them (owner acceptance A-5: a budget repeated as a price).
+    const { extras, dropped } = parseExtras(generated.json, context.workspace.template);
+    return {
+      outcome: "GUARD_BLOCKED",
+      reply: null,
+      sourceIds: [],
+      extras: extras.facts ? { facts: extras.facts } : {},
+      droppedExtras: dropped.filter((key) => key.startsWith("facts.")),
+      blockedNumber: checked.blockedNumber,
+      ...usage,
+      latencyMs: elapsed(),
+    };
   }
   const { outcome, reply, sourceIds, question, handoffReason } = checked.reply;
   // Extras are checked only once the core reply passed; a bad extra field is dropped, never fails the turn.

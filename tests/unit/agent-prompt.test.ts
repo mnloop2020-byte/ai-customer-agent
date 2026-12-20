@@ -231,6 +231,13 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("CLINIC"))).not.toMatch(rule);
     });
 
+    test("GENERAL and REAL_ESTATE: the budget is never written in the reply in any form, with an example of what to say instead (owner acceptance A-5)", () => {
+      const rule = /never write the customer's budget.*in any form.*"30000".*"30 ألف".*currency.*instead/i;
+      expect(rulesOf(as("REAL_ESTATE"))).toMatch(rule);
+      expect(rulesOf(as("GENERAL"))).toMatch(rule);
+      expect(rulesOf(as("CLINIC"))).not.toMatch(rule);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);

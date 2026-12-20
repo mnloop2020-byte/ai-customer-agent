@@ -954,10 +954,10 @@ describe("composeReply extras (agent writes to the CRM)", () => {
     expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: fakeModel(() => withExtras) })).toBe("ANSWERED");
   });
 
-  test("no extras for GUARD_BLOCKED or FAILED", async () => {
+  test("GUARD_BLOCKED keeps only the facts (no summary or draft); FAILED has no extras (owner acceptance A-5)", async () => {
     const history = [{ role: "customer" as const, body: "كم السعر؟" }];
     const blocked = await composeReply(context("REAL_ESTATE"), history, fakeModel(() => ({ ...withExtras, reply: "السعر 999" })), new Date());
-    expect([blocked.outcome, blocked.extras, blocked.droppedExtras]).toEqual(["GUARD_BLOCKED", {}, []]);
+    expect([blocked.outcome, blocked.extras, blocked.droppedExtras]).toEqual(["GUARD_BLOCKED", { facts: { propertyType: "villa", budget: 60000 } }, ["facts.dealType"]]);
     const failed = await composeReply(context("CLINIC"), history, fakeModel(() => { throw new Error("down"); }), new Date());
     expect([failed.outcome, failed.extras, failed.droppedExtras]).toEqual(["FAILED", {}, []]);
   });

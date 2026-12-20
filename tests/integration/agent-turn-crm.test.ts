@@ -171,11 +171,27 @@ describe("the turn records customer facts", () => {
     expect((lead.details as Record<string, { value: unknown }>).budget.value).toBe(60000);
   });
 
-  test("a GUARD_BLOCKED turn carrying facts → no lead", async () => {
+  test("a GUARD_BLOCKED turn keeps the facts the customer said (owner acceptance A-5: the budget repeated as a price)", async () => {
+    const b = await business();
+    const v = await visitor(b, "أبي شقة للإيجار في الملقا ميزانيتي 30000");
+    const facts = { ...RENT_FACTS, budget: 30000 };
+    expect(await turn(b.workspaceId, v.messageId, { ...reWith(facts), reply: "ميزانيتك 30000 ريال" })).toBe("GUARD_BLOCKED");
+    const [lead] = await leadsOf(v.contactId);
+    const details = lead.details as Record<string, { value: unknown }>;
+    expect(Object.fromEntries(Object.entries(details).map(([k, f]) => [k, f.value]))).toEqual({
+      propertyType: "apartment",
+      dealType: "rent",
+      area: "الملقا",
+      budget: 30000,
+    });
+  });
+
+  test("a GUARD_BLOCKED turn: a budget the customer never said is still dropped", async () => {
     const b = await business();
     const v = await visitor(b, "أبي شقة للإيجار في الملقا");
     expect(await turn(b.workspaceId, v.messageId, { ...reWith(RENT_FACTS), reply: "الإيجار 999 ريال" })).toBe("GUARD_BLOCKED");
-    expect(await leadsOf(v.contactId)).toEqual([]);
+    const details = (await leadsOf(v.contactId))[0].details as Record<string, unknown>;
+    expect(Object.keys(details).sort()).toEqual(["area", "dealType", "propertyType"]);
   });
 
   test("a CLINIC whose model sends facts → no lead", async () => {

@@ -114,7 +114,7 @@ async function previewRecords(
   customerTexts: string[],
   country: () => Promise<string>,
 ): Promise<WouldRecord | undefined> {
-  const { extras } = result; // {} for GUARD_BLOCKED and FAILED
+  const { extras } = result; // facts only for GUARD_BLOCKED (as the live turn); {} for FAILED
   const out: WouldRecord = {};
   const facts = extras.facts ? checkedFacts(template, extras.facts, customerTexts) : {};
   if (Object.keys(facts).length > 0) out.facts = facts;

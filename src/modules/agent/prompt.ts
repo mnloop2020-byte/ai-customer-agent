@@ -102,6 +102,7 @@ function crmRules(input: PromptInput): string[] {
     lines.push(
       '- Fill "facts" only with what the customer said or confirmed in this conversation; never guess; null for anything not mentioned. Write the budget as a plain number in the business currency (e.g. 800000 for "800 ألف"), and never repeat the budget back to the customer in "reply".',
       '- Write text facts in the customer\'s own words and language, as they wrote them (e.g. area "الملقا", not "Al Malqa").',
+      '- Never write the customer\'s budget in "reply" in any form — not "30000", not "30 ألف", not with a currency — even to compare it with a price; acknowledge it instead (e.g. "تمام، وصلتني ميزانيتك").',
     );
   }
   if (template === "REAL_ESTATE") {

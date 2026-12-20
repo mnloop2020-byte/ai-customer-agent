@@ -428,7 +428,7 @@ export async function runAgentTurn(
           await flag(needsHumanReason, true, null, summary);
         }
       }
-      // Facts only from a reply the guard passed (extras are {} for GUARD_BLOCKED and FAILED).
+      // Facts from a reply the guard passed, or from a GUARD_BLOCKED one (facts only; FAILED has none).
       if (result.extras.facts && Object.keys(result.extras.facts).length > 0) {
         await recordFactsInTx(tx, {
           workspaceId,
