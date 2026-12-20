@@ -225,6 +225,12 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("GENERAL"))).not.toMatch(/"apartment"/);
     });
 
+    test("REAL_ESTATE: answering from the data and asking about a missing fact is ANSWERED, not UNKNOWN (owner acceptance A-4)", () => {
+      const rule = /answer from the data and ask.*missing fact.*outcome is "ANSWERED".*"question" is only for the customer's own question/i;
+      expect(rulesOf(as("REAL_ESTATE"))).toMatch(rule);
+      expect(rulesOf(as("CLINIC"))).not.toMatch(rule);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);

@@ -108,6 +108,7 @@ function crmRules(input: PromptInput): string[] {
     lines.push(
       '- facts.propertyType: شقة / apartment → "apartment"; فيلا / villa → "villa"; أرض / land → "land"; مكتب / office → "office"; anything else (e.g. محل, عمارة) → "other".',
       '- After answering the customer\'s message you may ask at most ONE short question about one missing fact (property type, buy or rent, area, budget, timeline) that is neither in "knownFacts" nor already given in this conversation. Never ask again something you already asked in this conversation; no such question in a HANDOFF or UNKNOWN reply, or when the customer is upset.',
+      '- When you answer from the data and ask that one question about a missing fact, the outcome is "ANSWERED", not "UNKNOWN": your own question is not a question you could not answer. "question" is only for the customer\'s own question that the data does not answer.',
     );
   }
   lines.push(
