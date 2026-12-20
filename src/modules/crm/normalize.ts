@@ -27,7 +27,8 @@ export function normalizePhone(raw: string, defaultCountry: string): string | nu
 
   const attempts = [value];
   const digits = value.replace(/\D/g, "");
-  if (!value.startsWith("+") && !value.startsWith("00") && digits.length >= 10) attempts.push(`+${digits}`);
+  // 11+ digits: a country code and a number. A 10-digit run is a local number of some country, not a guessable one.
+  if (!value.startsWith("+") && !value.startsWith("00") && digits.length >= 11) attempts.push(`+${digits}`);
 
   for (const attempt of attempts) {
     const parsed = parsePhoneNumberFromString(attempt, defaultCountry as CountryCode);

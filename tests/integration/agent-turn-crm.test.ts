@@ -259,6 +259,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
   const OPEN_LINE = "والفريق بيتواصل معك لتأكيد الموعد.";
   const NOT_RECORDED = "ما قدرت أسجل الطلب، الفريق بيتواصل معك.";
   const EMERGENCY = "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.";
+  const PHONE_UNCLEAR = "ما قدرت أقرأ رقم الجوال. اكتبه كاملاً مرة ثانية، ومع رمز الدولة إذا كان رقماً دولياً (مثل ‎+90…).";
   const clinicReply = (reply: object, x: { draft?: object | null; confirmed?: boolean } = {}) => ({
     ...reply,
     appointmentDraft: x.draft ?? null,
@@ -399,15 +400,12 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     expect((await conversationOf(m.conversationId)).appointmentDraft).toBeNull();
   });
 
-  test("Web Chat visitor: no phone → no draft; a typed phone (Arabic-Indic, spaces) → E.164 draft and callbackPhone; an untyped one → no draft", async () => {
+  test("Web Chat visitor: no phone → asked again, no draft; a typed phone (Arabic-Indic, spaces) → E.164 draft and callbackPhone", async () => {
     const b = await business("CLINIC");
     const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر");
     await turn(b.workspaceId, v.messageId, readBack());
-    expect((await conversationOf(v.conversationId)).appointmentDraft).toBeNull();
-
-    const never = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "سجله" });
-    await turn(b.workspaceId, never.id, readBack({ ...CLEANING, phone: "0559876543" }));
-    expect((await conversationOf(v.conversationId)).appointmentDraft).toBeNull();
+    expect((await conversationOf(v.conversationId)).appointmentDraft).toEqual({ phoneAsks: 1 });
+    expect((await lastAi(v.conversationId)).body).toBe(PHONE_UNCLEAR);
 
     const typed = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "رقمي ٠٥٠ ١٢٣ ٤٥٦٧" });
     await turn(b.workspaceId, typed.id, readBack({ ...CLEANING, phone: "0501234567" }));
@@ -418,6 +416,53 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     const [request] = await requestsOf(v.contactId);
     expect(request.callbackPhone).toBe("+966501234567");
     expectNoPii(await appointmentActivities(v.contactId), ["+966501234567", "0501234567", "تنظيف"]);
+  });
+
+  describe("owner acceptance A-3: a phone the code cannot use is asked again, not guessed", () => {
+    const readBackOn = (phone: string) =>
+      clinicReply(answer(`أسجل لك طلب تنظيف الخميس العصر على الرقم ${phone}، موافق؟`), { draft: { ...CLEANING, phone } });
+
+    test("an unreadable number → the code asks for it again (no draft, no flag); a clear one is then read back and recorded", async () => {
+      const b = await business("CLINIC");
+      const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر");
+      const bad = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "5346092441" });
+      expect(await turn(b.workspaceId, bad.id, readBackOn("5346092441"))).toBe("ANSWERED");
+      const c = await conversationOf(v.conversationId);
+      expect([c.needsHuman, c.agentPaused, c.appointmentDraft]).toEqual([false, false, { phoneAsks: 1 }]);
+      expect((await lastAi(v.conversationId)).body).toBe(PHONE_UNCLEAR);
+
+      const good = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "+90 534 609 24 41" });
+      expect(await turn(b.workspaceId, good.id, readBackOn("+905346092441"))).toBe("ANSWERED");
+      expect((await conversationOf(v.conversationId)).appointmentDraft).toMatchObject({ phone: "+905346092441" });
+
+      const ok = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "إيه" });
+      expect(await turn(b.workspaceId, ok.id, yes)).toBe("ANSWERED");
+      expect((await requestsOf(v.contactId)).map((r) => r.callbackPhone)).toEqual(["+905346092441"]);
+    });
+
+    test("a number the customer never typed (only in the draft field; in the reply the guard would block it) → asked again", async () => {
+      const b = await business("CLINIC");
+      const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر");
+      await turn(b.workspaceId, v.messageId, readBack({ ...CLEANING, phone: "0559876543" }));
+      expect((await conversationOf(v.conversationId)).appointmentDraft).toEqual({ phoneAsks: 1 });
+      expect((await lastAi(v.conversationId)).body).toBe(PHONE_UNCLEAR);
+    });
+
+    test("a second unusable number in a row → the 'couldn't record' handoff, no request", async () => {
+      const b = await business("CLINIC");
+      const v = await visitor(b, "أبغى موعد تنظيف الخميس العصر، رقمي 5346092441");
+      await turn(b.workspaceId, v.messageId, readBackOn("5346092441"));
+      const again = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "قلت لك 5346092441" });
+      expect(await turn(b.workspaceId, again.id, readBackOn("5346092441"))).toBe("HANDOFF");
+      await expectNotRecordedHandoff(v.conversationId, "طلب موعد وما اكتمل تسجيله.");
+      expect(await requestsOf(v.contactId)).toEqual([]);
+    });
+
+    test("WhatsApp customer (has a phone) → never asked: the draft is stored with no callback phone", async () => {
+      const { ask } = await clinicOnWhatsApp();
+      const m = await ask();
+      expect((await conversationOf(m.conversationId)).appointmentDraft).toMatchObject({ service: "تنظيف", phone: null });
+    });
   });
 
   test("final review I-1: a phone typed with spaces in Arabic-Indic digits can be read back as 0501234567 (not GUARD_BLOCKED)", async () => {

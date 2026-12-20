@@ -7,7 +7,7 @@ import { isClosedForCustomer } from "@/modules/agent/hours";
 import { consumeDailyRun } from "@/modules/agent/limits";
 import { defaultModelClient, type ModelClient } from "@/modules/agent/model";
 import { HISTORY_LIMIT, type PromptMessage } from "@/modules/agent/prompt";
-import { checkedDraft, decideAppointmentInTx, parseDraft, parseRecorded, recordFactsInTx, type AppointmentDecision } from "@/modules/agent/record";
+import { checkedDraft, decideAppointmentInTx, parseDraft, parsePhoneAsks, parseRecorded, recordFactsInTx, type AppointmentDecision } from "@/modules/agent/record";
 import { appointmentCopy, closedCopy, fixedReply, summaryText } from "@/modules/agent/replies";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
 import { TEMPLATES } from "@/modules/crm/templates";
@@ -368,11 +368,38 @@ export async function runAgentTurn(
             windowExpired: line!.windowExpired,
           })
         : { kind: "none" };
-      const codeSummary = decision.kind === "not_recorded" ? summaryText(context.workspace.defaultLocale, decision.summary) : undefined;
+      // A read-back is checked before it is sent: a Web Chat customer's phone the code cannot use (not one they typed, or
+      // not a valid number) is asked again by a fixed text, once; a second one in a row ends in the "couldn't record"
+      // handoff (owner acceptance A-3). The model cannot tell a valid number, so the code decides.
+      const readBack = clinic && !confirmed && result.outcome === "ANSWERED" ? result.extras.appointmentDraft : undefined;
+      const needsPhone = context.customer?.needsPhone ?? false;
+      const country = readBack && needsPhone
+        ? (await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { country: true } })).country
+        : "";
+      const checked = readBack
+        ? checkedDraft({
+            draft: readBack,
+            messageId: "",
+            needsPhone,
+            typedTexts: history.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),
+            country,
+          })
+        : null;
+      const phoneUnusable = readBack !== undefined && checked === null;
+      const askPhone = phoneUnusable && parsePhoneAsks(locked.appointmentDraft) === 0;
+      const phoneGaveUp = phoneUnusable && !askPhone;
+
+      const codeSummary =
+        decision.kind === "not_recorded"
+          ? summaryText(context.workspace.defaultLocale, decision.summary)
+          : phoneGaveUp
+            ? summaryText(context.workspace.defaultLocale, "notRecorded")
+            : undefined;
       // Nothing was recorded, so the model's reply may claim what did not happen: a fixed text and a handoff
       // instead (§9.6). A medical or complaint handoff keeps its own reply rules (emergency line), with the code summary.
       const notRecorded =
-        decision.kind === "not_recorded" && !(result.outcome === "HANDOFF" && (result.handoffReason === "MEDICAL" || result.handoffReason === "COMPLAINT"));
+        phoneGaveUp ||
+        (decision.kind === "not_recorded" && !(result.outcome === "HANDOFF" && (result.handoffReason === "MEDICAL" || result.handoffReason === "COMPLAINT")));
 
       let outcome: AgentOutcome = result.outcome;
       let message: { id: string };
@@ -381,6 +408,8 @@ export async function runAgentTurn(
         message = await append(notice ? notice.text : appointmentCopy(locale).notRecorded);
         await flag("CUSTOMER_REQUEST", true, notice?.noticeUntil ?? null, codeSummary);
         outcome = "HANDOFF";
+      } else if (askPhone) {
+        message = await append(appointmentCopy(locale).phoneUnclear);
       } else if (result.outcome === "ANSWERED") {
         // The confirmation promise is written by code, never by the model (spec §3).
         message = await append(decision.kind === "recorded" ? `${result.reply}\n${line!.text}` : (result.reply as string));
@@ -412,24 +441,15 @@ export async function runAgentTurn(
         });
       }
       // A read-back stores its draft (with this reply's id); a recording keeps this reply's id as the marker that lets
-      // only an immediate second yes pass; every other turn clears either.
-      const readBack = clinic && !confirmed && result.outcome === "ANSWERED" ? result.extras.appointmentDraft : undefined;
-      const needsPhone = context.customer?.needsPhone ?? false;
-      const country = readBack && needsPhone
-        ? (await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { country: true } })).country
-        : "";
+      // only an immediate second yes pass; a phone asked again keeps { phoneAsks: 1 }; every other turn clears them.
       await setDraft(
         decision.kind === "recorded"
           ? { recordedMessageId: message.id }
-          : readBack
-          ? checkedDraft({
-              draft: readBack,
-              messageId: message.id,
-              needsPhone,
-              typedTexts: history.filter((m) => m.role === "customer" && !m.transcript).map((m) => m.body),
-              country,
-            })
-          : null,
+          : askPhone
+            ? { phoneAsks: 1 }
+            : checked
+              ? { ...checked, messageId: message.id }
+              : null,
       );
       if (outcome === "UNKNOWN" || outcome === "GUARD_BLOCKED") {
         const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);

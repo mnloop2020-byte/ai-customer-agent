@@ -83,6 +83,13 @@ export function parseRecorded(raw: unknown): string | null {
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
+/** How many times in a row the code asked the customer to type their phone again (`{ phoneAsks: n }`), else 0. */
+export function parsePhoneAsks(raw: unknown): number {
+  if (!raw || typeof raw !== "object") return 0;
+  const n = (raw as Record<string, unknown>).phoneAsks;
+  return typeof n === "number" && n > 0 ? n : 0;
+}
+
 /** The stored draft, or null when there is none or it is not in the expected shape. */
 export function parseDraft(raw: unknown): AppointmentDraft | null {
   if (!raw || typeof raw !== "object") return null;

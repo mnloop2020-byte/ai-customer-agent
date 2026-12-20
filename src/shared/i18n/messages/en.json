@@ -599,7 +599,8 @@
       "open": "The team will contact you to confirm.",
       "closed": "The team will contact you {when} to confirm.",
       "expired": "If you don't get a confirmation, message us {when}.",
-      "notRecorded": "I couldn't record the request; the team will contact you."
+      "notRecorded": "I couldn't record the request; the team will contact you.",
+      "phoneUnclear": "I couldn't read the mobile number. Please type it in full again, with the country code if it's an international number (e.g. +90…)."
     },
     "summary": {
       "changeManual": "Wants to change an appointment request.",

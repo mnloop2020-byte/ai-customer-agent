@@ -94,6 +94,7 @@ function crmRules(input: PromptInput): string[] {
       '- In every other reply set "appointmentDraft" to null and "appointmentConfirmed" to false.',
       '- Collecting an appointment request is not a question you cannot answer: asking for a missing detail, the read-back, and the reply to the customer\'s yes all use outcome "ANSWERED".',
       "- It is only a request the team will confirm: never say it is confirmed, never offer or promise a specific day or time slot, and never say when the team will confirm (the system adds that).",
+      "- In the reply to the customer's yes, thank them briefly and do not say the team will contact them or confirm: the system adds that line itself.",
       '- "appointments" in the customer data lists their current requests. A pending request entered by the assistant can be changed with a new read-back and yes. To cancel or change a confirmed request, or a pending one entered by the team, set outcome "HANDOFF" with handoffReason "CUSTOMER_REQUEST".',
     );
   } else {

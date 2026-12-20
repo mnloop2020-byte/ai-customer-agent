@@ -196,6 +196,12 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
     });
 
+    test("CLINIC: the reply to the yes does not say the team will contact or confirm — the system adds that line (owner acceptance)", () => {
+      const rule = /reply to the customer's yes.*do not say (that )?the team will contact.*system adds/i;
+      expect(rulesOf(as("CLINIC"))).toMatch(rule);
+      expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);
