@@ -202,6 +202,12 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
     });
 
+    test("CLINIC: the data's labels (status, enteredBy) are never written in the reply — said in the customer's words (owner acceptance: 'pending')", () => {
+      const rule = /"status" and "enteredBy".*never write them.*in the reply.*customer's language/i;
+      expect(rulesOf(as("CLINIC"))).toMatch(rule);
+      expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);
