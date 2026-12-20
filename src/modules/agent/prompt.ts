@@ -101,10 +101,12 @@ function crmRules(input: PromptInput): string[] {
   } else {
     lines.push(
       '- Fill "facts" only with what the customer said or confirmed in this conversation; never guess; null for anything not mentioned. Write the budget as a plain number in the business currency (e.g. 800000 for "800 ألف"), and never repeat the budget back to the customer in "reply".',
+      '- Write text facts in the customer\'s own words and language, as they wrote them (e.g. area "الملقا", not "Al Malqa").',
     );
   }
   if (template === "REAL_ESTATE") {
     lines.push(
+      '- facts.propertyType: شقة / apartment → "apartment"; فيلا / villa → "villa"; أرض / land → "land"; مكتب / office → "office"; anything else (e.g. محل, عمارة) → "other".',
       '- After answering the customer\'s message you may ask at most ONE short question about one missing fact (property type, buy or rent, area, budget, timeline) that is neither in "knownFacts" nor already given in this conversation. Never ask again something you already asked in this conversation; no such question in a HANDOFF or UNKNOWN reply, or when the customer is upset.',
     );
   }

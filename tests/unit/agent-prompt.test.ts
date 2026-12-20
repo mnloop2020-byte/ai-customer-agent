@@ -208,6 +208,23 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("GENERAL"))).not.toMatch(rule);
     });
 
+    test("text facts are written in the customer's own words and language (owner acceptance: 'Al Malqa'); not for CLINIC", () => {
+      const rule = /text facts.*customer's own words and language.*الملقا/i;
+      expect(rulesOf(as("REAL_ESTATE"))).toMatch(rule);
+      expect(rulesOf(as("GENERAL"))).toMatch(rule);
+      expect(rulesOf(as("CLINIC"))).not.toMatch(rule);
+    });
+
+    test("REAL_ESTATE: the Arabic property words are mapped to the choices (owner acceptance: 'شقة' stored as office)", () => {
+      const rules = rulesOf(as("REAL_ESTATE"));
+      expect(rules).toMatch(/شقة.*"apartment"/);
+      expect(rules).toMatch(/فيلا.*"villa"/);
+      expect(rules).toMatch(/أرض.*"land"/);
+      expect(rules).toMatch(/مكتب.*"office"/);
+      expect(rules).toMatch(/anything else.*"other"/i);
+      expect(rulesOf(as("GENERAL"))).not.toMatch(/"apartment"/);
+    });
+
     test("CLINIC: the mobile-number rule only when the customer has no phone", () => {
       const ask = /ask for (their|a) mobile number before the read-back/i;
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(ask);
