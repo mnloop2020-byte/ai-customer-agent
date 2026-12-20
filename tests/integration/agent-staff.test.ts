@@ -43,9 +43,9 @@ afterAll(async () => {
 });
 
 /** A workspace with Web Chat on, a "تبييض 800" service, an owner and a staff member. The agent is on unless `enabled` is false. */
-async function business(prefix = "a", enabled = true) {
+async function business(prefix = "a", enabled = true, template: "GENERAL" | "CLINIC" | "REAL_ESTATE" = "GENERAL") {
   const owner = await signUpVerified(`owner@${prefix}.test`, undefined, "المالكة");
-  await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template: "GENERAL" });
+  await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template });
   const ctx = await requireWorkspaceContext(owner.headers);
   const staff = await signUpVerified(`staff@${prefix}.test`, undefined, "أحمد");
   const { invitationId } = await inviteMember(owner.headers, { email: `staff@${prefix}.test` });
@@ -159,13 +159,13 @@ describe("staff controls", () => {
     const ai = conv!.messages.find((m) => m.senderType === "AI")!;
     expect(ai.sources).toEqual(["تبييض"]);
     expect(conv!.messages.find((m) => m.senderType === "CONTACT")!.sources).toBeUndefined();
-    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+    expect(conv!.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
 
     // Archived items still name the source.
     await prisma.knowledgeItem.update({ where: { id: b.whiteningId }, data: { status: "ARCHIVED" } });
     const page = await staffMessagesAfter(b.staff, v.conversationId, 1);
     expect(page.messages.map((m) => m.sources)).toEqual([["تبييض"]]);
-    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+    expect(page.agent).toEqual({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
 
     const seen = await visitorMessages(b.scope, v.token, 1);
     expect(seen.messages).toHaveLength(1);
@@ -178,7 +178,7 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false, handoffSummary: null });
   });
 
   test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {
@@ -193,6 +193,34 @@ describe("staff controls", () => {
 
     await reply(b.staff, v.conversationId);
     expect((await getContactConversation(b.staff, v.contactId))!.agent.arrivedClosed).toBe(false);
+  });
+
+  test("staff reply clears handoffSummary", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+
+    await reply(b.staff, v.conversationId);
+    expect((await conversationOf(v.conversationId)).handoffSummary).toBeNull();
+  });
+
+  test("resume clears handoffSummary", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+
+    await resumeAgent(b.staff, v.conversationId);
+    expect((await conversationOf(v.conversationId)).handoffSummary).toBeNull();
+  });
+
+  test("agent state carries the summary only while needsHuman", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: true, handoffSummary: "يبغى موعد" } });
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.handoffSummary).toBe("يبغى موعد");
+
+    await prisma.conversation.update({ where: { id: v.conversationId }, data: { needsHuman: false } });
+    expect((await getContactConversation(b.staff, v.contactId))!.agent.handoffSummary).toBeNull();
   });
 
   test("listContacts({ needsHuman: true }) and needsHumanCount/attentionCount", async () => {
@@ -364,5 +392,54 @@ describe("tryAgent (playground)", () => {
     const model = fakeModel(() => answer("أهلاً"));
     await expectAppError(tryAgent(b.staff, [{ role: "customer", body: "مرحبا" }], { model }), "RATE_LIMITED");
     expect(model.calls).toHaveLength(0);
+  });
+});
+
+describe("tryAgent: what the agent would record (nothing is written)", () => {
+  const NO_RE_FACTS = { propertyType: null, dealType: null, area: null, budget: null, timeline: null };
+  const crmCounts = async () => ({ lead: await prisma.lead.count(), appointment: await prisma.appointmentRequest.count(), ...(await rowCounts()) });
+
+  test("REAL_ESTATE facts → wouldRecord.facts (an unsaid budget left out); no lead", async () => {
+    const b = await business("re", false, "REAL_ESTATE");
+    const before = await crmCounts();
+    const result = await tryAgent(b.owner, [{ role: "customer", body: "أبي شقة للإيجار في الملقا ميزانيتي 60 ألف" }], {
+      model: fakeModel(() => ({ ...answer("أبشر"), facts: { ...NO_RE_FACTS, propertyType: "apartment", area: "الملقا", budget: 70000 }, summary: null })),
+    });
+    expect(result.wouldRecord).toEqual({ facts: { propertyType: "apartment", area: "الملقا" } });
+    expect(await crmCounts()).toEqual(before);
+  });
+
+  test("CLINIC confirm → wouldRecord.appointmentConfirmed; a read-back shows the draft with its typed phone; no request", async () => {
+    const b = await business("cl", false, "CLINIC");
+    const before = await crmCounts();
+    const clinic = (x: object) => ({ ...answer("تمام"), appointmentDraft: null, appointmentConfirmed: false, summary: null, ...x });
+    const confirmed = await tryAgent(b.owner, [{ role: "customer", body: "إيه" }], { model: fakeModel(() => clinic({ appointmentConfirmed: true })) });
+    expect(confirmed.wouldRecord).toEqual({ appointmentConfirmed: true });
+
+    const draft = { service: "تنظيف", preferredTime: "الخميس العصر", phone: "0501234567" };
+    const readBack = await tryAgent(b.owner, [{ role: "customer", body: "أبغى تنظيف الخميس العصر، رقمي 0501234567" }], {
+      model: fakeModel(() => clinic({ appointmentDraft: draft })),
+    });
+    expect(readBack.wouldRecord).toEqual({ appointmentDraft: { ...draft, phone: "+966501234567" } });
+    // Like a new website visitor: a number the customer never typed means nothing would be stored.
+    const untyped = await tryAgent(b.owner, [{ role: "customer", body: "أبغى تنظيف الخميس العصر" }], {
+      model: fakeModel(() => clinic({ appointmentDraft: draft })),
+    });
+    expect(untyped.wouldRecord).toBeUndefined();
+    expect(await crmCounts()).toEqual(before);
+  });
+
+  test("HANDOFF → wouldRecord.summary; GUARD_BLOCKED → the facts only, as the live turn (owner acceptance A-5)", async () => {
+    const b = await business("ho", false, "REAL_ESTATE");
+    const handed = await tryAgent(b.owner, [{ role: "customer", body: "أبي أكلم موظف" }], {
+      model: fakeModel(() => ({ ...handoff("أبشر", "CUSTOMER_REQUEST"), facts: NO_RE_FACTS, summary: "يبي يكلم موظف" })),
+    });
+    expect(handed.wouldRecord).toEqual({ summary: "يبي يكلم موظف" });
+
+    const blocked = await tryAgent(b.owner, [{ role: "customer", body: "أبي شقة في الملقا" }], {
+      model: fakeModel(() => ({ ...answer("الإيجار 999 ريال"), facts: { ...NO_RE_FACTS, area: "الملقا" }, summary: "x" })),
+    });
+    expect(blocked.outcome).toBe("GUARD_BLOCKED");
+    expect(blocked.wouldRecord).toEqual({ facts: { area: "الملقا" } });
   });
 });

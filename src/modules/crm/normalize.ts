@@ -14,6 +14,11 @@ function parsePhoneNumberFromString(text: string, defaultCountry?: CountryCode) 
  * Local numbers use the workspace country; an explicit country code always wins.
  * "966551234567" (country code without "+") is accepted too.
  */
+/** The national significant number of an E.164 phone ("+966501234567" → "501234567"), or null. */
+export function nationalDigits(e164: string): string | null {
+  return parsePhoneNumberFromString(e164)?.nationalNumber ?? null;
+}
+
 export function normalizePhone(raw: string, defaultCountry: string): string | null {
   const value = asciiDigits(raw).trim();
   // Digits and separators only: libphonenumber would read letters as an extension ("ext 12") or a keypad
@@ -22,7 +27,8 @@ export function normalizePhone(raw: string, defaultCountry: string): string | nu
 
   const attempts = [value];
   const digits = value.replace(/\D/g, "");
-  if (!value.startsWith("+") && !value.startsWith("00") && digits.length >= 10) attempts.push(`+${digits}`);
+  // 11+ digits: a country code and a number. A 10-digit run is a local number of some country, not a guessable one.
+  if (!value.startsWith("+") && !value.startsWith("00") && digits.length >= 11) attempts.push(`+${digits}`);
 
   for (const attempt of attempts) {
     const parsed = parsePhoneNumberFromString(attempt, defaultCountry as CountryCode);

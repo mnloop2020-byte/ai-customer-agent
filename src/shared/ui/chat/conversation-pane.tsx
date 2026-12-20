@@ -152,7 +152,7 @@ export function ConversationPane({
     resume.run(
       () => resumeAgentAction(conversationId),
       () => {
-        setAgent({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false });
+        setAgent({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
         toast.success(t("conversation.resumed"));
       },
     );
@@ -196,6 +196,11 @@ export function ConversationPane({
                 </p>
                 {agent.needsHumanReason && (
                   <p className="mt-0.5 leading-6 text-ink-2">{t(`conversation.needsHumanReason.${agent.needsHumanReason}`)}</p>
+                )}
+                {agent.handoffSummary && (
+                  <p className="mt-1 leading-6 break-words text-ink-2">
+                    <span className="font-medium">{t("conversation.handoffSummary")}</span> <bdi>{agent.handoffSummary}</bdi>
+                  </p>
                 )}
               </>
             )}

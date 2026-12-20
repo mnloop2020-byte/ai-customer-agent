@@ -8,7 +8,8 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
 
 export type ModelResult = { json: unknown; model: string; inputTokens: number; outputTokens: number };
 
-export type ModelClient = { generate(messages: ChatMessage[]): Promise<ModelResult> };
+/** `schema`: the strict JSON schema of the reply (agentReplyJsonSchema in extras.ts — it depends on the template). */
+export type ModelClient = { generate(messages: ChatMessage[], schema: Record<string, unknown>): Promise<ModelResult> };
 
 export class ModelError extends Error {
   constructor(
@@ -19,23 +20,6 @@ export class ModelError extends Error {
     this.name = "ModelError";
   }
 }
-
-/**
- * The reply format the provider must follow (strict JSON schema: every field required, optional ones may
- * be null). It matches agentReplySchema in guard.ts, which re-checks the result anyway.
- */
-export const AGENT_REPLY_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    outcome: { type: "string", enum: ["ANSWERED", "UNKNOWN", "HANDOFF"] },
-    reply: { type: "string" },
-    sourceIds: { type: "array", items: { type: "string" } },
-    question: { type: ["string", "null"] },
-    handoffReason: { type: ["string", "null"], enum: ["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", null] },
-  },
-  required: ["outcome", "reply", "sourceIds", "question", "handoffReason"],
-  additionalProperties: false,
-} as const;
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -73,7 +57,7 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
   const fetchFn = opts.fetchFn ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function attempt(messages: ChatMessage[]): Promise<Attempt> {
+  async function attempt(messages: ChatMessage[], schema: Record<string, unknown>): Promise<Attempt> {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -87,7 +71,7 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
         body: JSON.stringify({
           model: opts.model,
           messages,
-          response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: AGENT_REPLY_JSON_SCHEMA } },
+          response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema } },
           provider: { require_parameters: true }, // route only to providers that honour the JSON schema
           temperature: 0.2,
           // A cap, not a cost: reasoning models (e.g. free Nemotron) spent 280–490 tokens thinking before the JSON
@@ -113,11 +97,11 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
   }
 
   return {
-    async generate(messages) {
-      const first = await attempt(messages);
+    async generate(messages, schema) {
+      const first = await attempt(messages, schema);
       if (first.ok) return first.result;
       if (!first.retryable) throw first.error;
-      const second = await attempt(messages);
+      const second = await attempt(messages, schema);
       if (second.ok) return second.result;
       throw second.error;
     },

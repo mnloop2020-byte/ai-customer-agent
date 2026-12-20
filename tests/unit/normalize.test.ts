@@ -26,6 +26,13 @@ describe("normalizePhone", () => {
     expect(normalizePhone("+905321234567", "SA")).toBe("+905321234567");
   });
 
+  // A 10-digit local number of another country typed without its code ("5346092441", a Turkish mobile) was read as
+  // "+53 46092441" (Cuba) and stored. A country code is at least 1 digit + an 8–9 digit number, so the "+digits"
+  // guess needs 11 digits or more (owner browser acceptance A-3).
+  test("a 10-digit number that is not local is refused, not guessed as another country", () => {
+    expect(normalizePhone("5346092441", "SA")).toBeNull();
+  });
+
   test.each(["123", "abc", "", "   ", "+9665", "0551234"])("invalid %j → null", (raw) => {
     expect(normalizePhone(raw, "SA")).toBeNull();
   });

@@ -77,6 +77,15 @@ describe("checkReply: number guard", () => {
     expect(checkReply(reply("سعره 800 مو 650"), ctx()).ok).toBe(false);
   });
 
+  test("a bare hour the customer typed may be read back as H:00 (acceptance A-2)", () => {
+    expect(checkReply(reply("موعدك الساعة 11:00، موافق؟"), ctx(["أبي الأحد الساعة 11"])).ok).toBe(true);
+    expect(checkReply(reply("موعدك الساعة ١١:٠٠، موافق؟"), ctx(["الساعة ١١"])).ok).toBe(true);
+    expect(checkReply(reply("موعدك الساعة 11:30"), ctx(["الساعة 11"])).ok).toBe(false); // minutes not typed
+    expect(checkReply(reply("موعدك الساعة 11:00"), ctx()).ok).toBe(false); // nothing typed
+    expect(checkReply(reply("الساعة 30:00"), ctx(["عندي 30 سنة"])).ok).toBe(false); // not an hour
+    expect(checkReply(reply("الساعة 0:00"), ctx(["0"])).ok).toBe(false);
+  });
+
   test("numbers staff wrote are allowed", () => {
     const withStaff = { allowed: allowed([], ["الموعد المتاح الساعة 5"]), prices: prices(), activeIds: new Set(["i1"]) };
     expect(checkReply(reply("مثل ما قال الفريق الموعد 5"), withStaff).ok).toBe(true);

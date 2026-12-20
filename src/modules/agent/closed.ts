@@ -1,5 +1,5 @@
-import { closuresUntil, nextOpening, wallClock, type Schedule } from "@/modules/agent/hours";
-import { closedCopy } from "@/modules/agent/replies";
+import { closuresUntil, isClosedForCustomer, nextOpening, wallClock, type Schedule } from "@/modules/agent/hours";
+import { appointmentCopy, closedCopy } from "@/modules/agent/replies";
 import type { Locale } from "@/shared/i18n/config";
 
 // What the customer receives while the business is closed for them (Part 4c, spec §5.3–§5.4.1). Every promise
@@ -50,6 +50,33 @@ const dayMonth = (iso: string, locale: Locale) => {
   return fill(copy.dayMonth, { day: String(Number(iso.slice(8, 10))), month: copy.months[Number(iso.slice(5, 7)) - 1] });
 };
 
+/**
+ * WhatsApp only: the 24-hour window closes before the team can reply (next opening + 1 h), or there is no next
+ * opening at all. Web Chat (`windowEndsAt` null) has no window, so never.
+ */
+export function windowExpiresFirst(next: Date | null, windowEndsAt: Date | null): boolean {
+  if (windowEndsAt === null) return false;
+  return next === null || next.getTime() + REPLY_TIME_MS > windowEndsAt.getTime();
+}
+
+/**
+ * The line appended to an ANSWERED reply when an appointment request was recorded (spec §3, Appointment rule 2).
+ * Open → the team will contact you; closed (incl. the last 30 minutes and holidays) → with the next opening;
+ * WhatsApp window closing first → "message us {when}" and `windowExpired` for the request. No emergency line.
+ */
+export function appointmentLine(input: { schedule: Schedule; now: Date; locale: Locale; windowEndsAt: Date | null }): {
+  text: string;
+  windowExpired: boolean;
+} {
+  const { schedule, now, locale } = input;
+  const copy = appointmentCopy(locale);
+  if (!isClosedForCustomer(schedule, now)) return { text: copy.open, windowExpired: false };
+  const next = nextOpening(schedule, now);
+  const when = next ? formatWhen(next, now, schedule.timeZone, locale) : closedCopy(locale).whenFallback;
+  const windowExpired = windowExpiresFirst(next, input.windowEndsAt);
+  return { text: fill(windowExpired ? copy.expired : copy.closed, { when }), windowExpired };
+}
+
 export type ClosedTextInput = {
   kind: ClosedKind;
   schedule: Schedule;
@@ -74,8 +101,7 @@ export function closedText(input: ClosedTextInput): { text: string; noticeUntil:
   const copy = closedCopy(locale);
   const next = nextOpening(schedule, now);
   const noticeUntil = next ?? new Date(now.getTime() + DAY_MS);
-  const expired =
-    input.windowEndsAt !== null && (next === null || next.getTime() + REPLY_TIME_MS > input.windowEndsAt.getTime());
+  const expired = windowExpiresFirst(next, input.windowEndsAt);
   const when = next ? formatWhen(next, now, schedule.timeZone, locale) : copy.whenFallback;
   const emergency = input.clinic || kind === "medical" ? [copy.emergency] : [];
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { AGENT_REPLY_JSON_SCHEMA, ModelError, openRouterModel } from "@/modules/agent/model";
+import { ModelError, openRouterModel } from "@/modules/agent/model";
 
 const KEY = "sk-or-v1-very-secret";
 const MESSAGES = [
@@ -52,11 +52,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Any schema: the client sends the one it is given (agentReplyJsonSchema builds the real one, per template). */
+const SCHEMA = { type: "object", properties: { reply: { type: "string" } }, required: ["reply"], additionalProperties: false };
+
 describe("openRouterModel", () => {
   test("sends model, json_schema and require_parameters; parses content and usage", async () => {
     const f = queuedFetch([ok()]);
     const client = openRouterModel({ apiKey: KEY, model: "anthropic/claude-haiku-5.5", fetchFn: f.fn });
-    const result = await client.generate(MESSAGES);
+    const result = await client.generate(MESSAGES, SCHEMA);
 
     expect(result).toEqual({
       json: { outcome: "ANSWERED", reply: "800 ريال", sourceIds: ["svc1"], question: null, handoffReason: null },
@@ -72,33 +75,26 @@ describe("openRouterModel", () => {
     expect(body).toMatchObject({
       model: "anthropic/claude-haiku-5.5",
       messages: MESSAGES,
-      response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: AGENT_REPLY_JSON_SCHEMA } },
+      response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: SCHEMA } },
       provider: { require_parameters: true },
       temperature: 0.2,
       max_tokens: 1500, // reasoning models spend most of it thinking before the JSON reply
     });
   });
 
-  test("the JSON schema requires every field and allows null for the optional ones", () => {
-    expect(AGENT_REPLY_JSON_SCHEMA.required).toEqual(["outcome", "reply", "sourceIds", "question", "handoffReason"]);
-    expect(AGENT_REPLY_JSON_SCHEMA.additionalProperties).toBe(false);
-    expect(AGENT_REPLY_JSON_SCHEMA.properties.question.type).toEqual(["string", "null"]);
-    expect(AGENT_REPLY_JSON_SCHEMA.properties.handoffReason.enum).toEqual(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", null]);
-  });
-
   test("one retry on 503 then success; one retry on a network error", async () => {
     const a = queuedFetch([new Response("busy", { status: 503 }), ok()]);
-    await openRouterModel({ apiKey: KEY, model: "m", fetchFn: a.fn }).generate(MESSAGES);
+    await openRouterModel({ apiKey: KEY, model: "m", fetchFn: a.fn }).generate(MESSAGES, SCHEMA);
     expect(a.calls()).toBe(2);
 
     const b = queuedFetch([new TypeError("fetch failed"), ok()]);
-    await openRouterModel({ apiKey: KEY, model: "m", fetchFn: b.fn }).generate(MESSAGES);
+    await openRouterModel({ apiKey: KEY, model: "m", fetchFn: b.fn }).generate(MESSAGES, SCHEMA);
     expect(b.calls()).toBe(2);
   });
 
   test("429 twice → ModelError('http') after exactly two attempts", async () => {
     const f = queuedFetch([new Response("", { status: 429 }), new Response("", { status: 429 }), ok()]);
-    const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES));
+    const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA));
     expect(error.kind).toBe("http");
     expect(f.calls()).toBe(2);
   });
@@ -106,7 +102,7 @@ describe("openRouterModel", () => {
   test("no retry on 400 or 401", async () => {
     for (const status of [400, 401]) {
       const f = queuedFetch([new Response("bad", { status }), ok()]);
-      const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES));
+      const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA));
       expect(error.kind).toBe("http");
       expect(f.calls()).toBe(1);
     }
@@ -115,7 +111,7 @@ describe("openRouterModel", () => {
   test("timeout after 20 s → ModelError('timeout') after one retry", async () => {
     vi.useFakeTimers();
     const f = queuedFetch(["hang", "hang"]);
-    const pending = errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES));
+    const pending = errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA));
     await vi.advanceTimersByTimeAsync(19_999);
     expect(f.calls()).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -127,16 +123,16 @@ describe("openRouterModel", () => {
 
   test("non-JSON content or a missing choice → ModelError('invalid_json'), not retried", async () => {
     const a = queuedFetch([completion("Sure! The price is 800")]);
-    expect((await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: a.fn }).generate(MESSAGES))).kind).toBe("invalid_json");
+    expect((await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: a.fn }).generate(MESSAGES, SCHEMA))).kind).toBe("invalid_json");
     expect(a.calls()).toBe(1);
 
     const b = queuedFetch([new Response(JSON.stringify({ choices: [] }), { status: 200 })]);
-    expect((await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: b.fn }).generate(MESSAGES))).kind).toBe("invalid_json");
+    expect((await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: b.fn }).generate(MESSAGES, SCHEMA))).kind).toBe("invalid_json");
   });
 
   test("thrown errors never contain the api key or the response body", async () => {
     const f = queuedFetch([new Response(`invalid key ${KEY} for user`, { status: 401 })]);
-    const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES));
+    const error = await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA));
     expect(error.message).not.toContain(KEY);
     expect(error.message).not.toContain("invalid key");
     expect(JSON.stringify(error)).not.toContain(KEY);

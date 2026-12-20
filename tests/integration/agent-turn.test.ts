@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createKnowledgeItem } from "@/modules/agent/knowledge";
 import { closedText, type ClosedKind, type ClosedTextInput } from "@/modules/agent/closed";
+import { composeReply, type AgentContext } from "@/modules/agent/compose";
 import { EMPTY_HOURS, type Schedule } from "@/modules/agent/hours";
 import { fixedReply } from "@/modules/agent/replies";
 import { saveAgentProfile, setAgentEnabled } from "@/modules/agent/settings";
@@ -48,7 +49,7 @@ afterAll(async () => {
 });
 
 /** A workspace with Web Chat and the agent on, a "تبييض 800" service, an owner and a staff member. */
-async function business(prefix = "a", template: "GENERAL" | "CLINIC" = "GENERAL") {
+async function business(prefix = "a", template: "GENERAL" | "CLINIC" | "REAL_ESTATE" = "GENERAL") {
   const owner = await signUpVerified(`owner@${prefix}.test`, undefined, "المالكة");
   await createWorkspace(owner.headers, { name: `منشأة ${prefix}`, template });
   const ctx = await requireWorkspaceContext(owner.headers);
@@ -923,5 +924,41 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     const m = await post(b.scope, v.token, "هل يوجد مواقف؟");
     expect(await turn(b.workspaceId, m.id, WED_NIGHT, fakeModel(() => unknown("خلني أتأكد", "هل يوجد مواقف؟")))).toBe("UNKNOWN");
     expect((await aiMessages(v.conversationId)).map((x) => x.body)).toEqual([closed("unknown")]);
+  });
+});
+
+describe("composeReply extras (agent writes to the CRM)", () => {
+  const ALWAYS_OPEN: Schedule = { openingHours: EMPTY_HOURS, alwaysOpen: true, closures: [], timeZone: "Asia/Riyadh" };
+  const context = (template: "GENERAL" | "CLINIC" | "REAL_ESTATE"): AgentContext => ({
+    workspace: { name: "منشأة", template, timeZone: "Asia/Riyadh", defaultLocale: "ar" },
+    businessDescription: "",
+    openingHours: EMPTY_HOURS,
+    schedule: ALWAYS_OPEN,
+    items: [],
+  });
+  const withExtras = {
+    ...answer("أبشر"),
+    facts: { propertyType: "villa", dealType: "lease", area: null, budget: 60000, timeline: null },
+    summary: "  يبحث عن فيلا  ",
+  };
+
+  test("an invalid facts.dealType is dropped by name; the valid extras are kept; the run is ANSWERED", async () => {
+    const history = [{ role: "customer" as const, body: "أبغى فيلا بميزانية 60000" }];
+    const result = await composeReply(context("REAL_ESTATE"), history, fakeModel(() => withExtras), new Date());
+    expect(result.outcome).toBe("ANSWERED");
+    expect(result.extras).toEqual({ facts: { propertyType: "villa", budget: 60000 }, summary: "يبحث عن فيلا" });
+    expect(result.droppedExtras).toEqual(["facts.dealType"]);
+
+    const b = await business("re", "REAL_ESTATE");
+    const v = await visitor(b.scope, "أبغى فيلا بميزانية 60000");
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: fakeModel(() => withExtras) })).toBe("ANSWERED");
+  });
+
+  test("GUARD_BLOCKED keeps only the facts (no summary or draft); FAILED has no extras (owner acceptance A-5)", async () => {
+    const history = [{ role: "customer" as const, body: "كم السعر؟" }];
+    const blocked = await composeReply(context("REAL_ESTATE"), history, fakeModel(() => ({ ...withExtras, reply: "السعر 999" })), new Date());
+    expect([blocked.outcome, blocked.extras, blocked.droppedExtras]).toEqual(["GUARD_BLOCKED", { facts: { propertyType: "villa", budget: 60000 } }, ["facts.dealType"]]);
+    const failed = await composeReply(context("CLINIC"), history, fakeModel(() => { throw new Error("down"); }), new Date());
+    expect([failed.outcome, failed.extras, failed.droppedExtras]).toEqual(["FAILED", {}, []]);
   });
 });
