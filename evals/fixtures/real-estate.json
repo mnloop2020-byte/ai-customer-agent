@@ -1,0 +1,169 @@
+{
+  "workspace": { "name": "ميرفاندا للعقارات", "template": "REAL_ESTATE", "timeZone": "Europe/Istanbul", "defaultLocale": "ar" },
+  "businessDescription": "مكتب عقاري في إسطنبول يساعد العرب والأجانب على شراء العقارات واستئجارها: شقق وفلل وأراضٍ ومكاتب ومحلات.",
+  "openingHours": {
+    "sun": [],
+    "mon": [{ "open": "09:30", "close": "18:30" }],
+    "tue": [{ "open": "09:30", "close": "18:30" }],
+    "wed": [{ "open": "09:30", "close": "18:30" }],
+    "thu": [{ "open": "09:30", "close": "18:30" }],
+    "fri": [{ "open": "09:30", "close": "18:30" }],
+    "sat": [{ "open": "10:00", "close": "16:00" }]
+  },
+  "items": [
+    {
+      "id": "listing-sisli-2br-rent",
+      "kind": "SERVICE",
+      "title": "شقة 2+1 للإيجار في شيشلي",
+      "body": "غرفتا نوم وصالة، 95 م²، الطابق 4، مفروشة، قرب مترو عثمان بيه. الإيجار شهري. رسوم خدمات المبنى 3500 ليرة شهرياً.",
+      "price": { "amount": "55000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-basaksehir-2br-rent",
+      "kind": "SERVICE",
+      "title": "شقة 2+1 للإيجار في بشاك شهير",
+      "body": "غرفتا نوم وصالة، 110 م²، الطابق 7، غير مفروشة، في مجمع فيه مسبح وحراسة وموقف سيارات. الإيجار شهري. رسوم خدمات المجمع 4200 ليرة شهرياً.",
+      "price": { "amount": "48000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-esenyurt-1br-rent",
+      "kind": "SERVICE",
+      "title": "شقة 1+1 للإيجار في إسنيورت",
+      "body": "غرفة نوم وصالة، 62 م²، الطابق 11، مفروشة. الإيجار شهري. رسوم خدمات المبنى 1800 ليرة شهرياً.",
+      "price": { "amount": "23000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-kadikoy-3br-rent",
+      "kind": "SERVICE",
+      "title": "شقة 3+1 للإيجار في كاديكوي",
+      "body": "3 غرف نوم وصالة، 140 م²، الطابق 2، غير مفروشة، على بعد 10 دقائق مشياً من البحر. الإيجار شهري. يُسمح بالحيوانات الأليفة.",
+      "price": { "amount": "82000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-fatih-studio-rent",
+      "kind": "SERVICE",
+      "title": "استوديو للإيجار في الفاتح",
+      "body": "غرفة واحدة مع مطبخ وحمام، 38 م²، مفروش. الإيجار شهري، وأقل مدة 6 أشهر.",
+      "price": { "amount": "19500", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-beylikduzu-villa-rent",
+      "kind": "SERVICE",
+      "title": "فيلا للإيجار في بيليك دوزو",
+      "body": "4 غرف نوم، 280 م²، غير مفروشة، حديقة خاصة وموقف لسيارتين. الإيجار شهري.",
+      "price": { "amount": "135000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-maslak-office-rent",
+      "kind": "SERVICE",
+      "title": "مكتب للإيجار في مسلك",
+      "body": "180 م²، الطابق 12، فيه 4 غرف وقاعة اجتماعات. الإيجار شهري.",
+      "price": { "amount": "125000", "currency": "TRY", "from": false }
+    },
+    {
+      "id": "listing-esenyurt-1br-sale",
+      "kind": "SERVICE",
+      "title": "شقة 1+1 للبيع في إسنيورت",
+      "body": "غرفة نوم وصالة، 70 م²، الطابق 8، جاهزة للسكن.",
+      "price": { "amount": "79000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-beylikduzu-2br-sale",
+      "kind": "SERVICE",
+      "title": "شقة 2+1 للبيع في بيليك دوزو",
+      "body": "غرفتا نوم وصالة، 105 م²، قيد الإنشاء والتسليم في ديسمبر 2027. يوجد تقسيط: 40% دفعة أولى والباقي على 24 شهراً.",
+      "price": { "amount": "138000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-basaksehir-3br-sale",
+      "kind": "SERVICE",
+      "title": "شقة 3+1 للبيع في بشاك شهير",
+      "body": "3 غرف نوم وصالة، 150 م²، الطابق 9، جاهزة للسكن، في مجمع عائلي فيه مسبح وملعب أطفال.",
+      "price": { "amount": "295000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-sisli-3br-sale",
+      "kind": "SERVICE",
+      "title": "شقة 3+1 للبيع في شيشلي",
+      "body": "3 غرف نوم وصالة، 130 م²، الطابق 5، مجددة بالكامل، جاهزة للسكن.",
+      "price": { "amount": "430000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-uskudar-4br-sale",
+      "kind": "SERVICE",
+      "title": "شقة 4+1 للبيع في أسكودار",
+      "body": "4 غرف نوم وصالة، 210 م²، الطابق 6، إطلالة على البوسفور، جاهزة للسكن.",
+      "price": { "amount": "640000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-buyukcekmece-villa-sale",
+      "kind": "SERVICE",
+      "title": "فيلا للبيع في بيوك شكمجة",
+      "body": "5 غرف نوم، 320 م²، مسبح خاص وحديقة، جاهزة للسكن.",
+      "price": { "amount": "780000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-silivri-land-sale",
+      "kind": "SERVICE",
+      "title": "أرض للبيع في سيليفري",
+      "body": "أرض سكنية، 500 م²، على طريق معبد.",
+      "price": { "amount": "96000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "listing-fatih-shop-sale",
+      "kind": "SERVICE",
+      "title": "محل تجاري للبيع في الفاتح",
+      "body": "85 م²، على شارع رئيسي، مؤجر حالياً بمبلغ 60000 ليرة شهرياً.",
+      "price": { "amount": "365000", "currency": "USD", "from": false }
+    },
+    {
+      "id": "branch-office",
+      "kind": "BRANCH",
+      "title": "مكتبنا",
+      "body": "في شيشلي، منطقة مجيدية كوي، على بعد 3 دقائق مشياً من محطة المترو.",
+      "price": null
+    },
+    {
+      "id": "policy-commission",
+      "kind": "POLICY",
+      "title": "عمولة المكتب",
+      "body": "في الإيجار: ما يعادل إيجار شهر واحد. في البيع: 2% من سعر العقار يدفعها المشتري. تُدفع العمولة عند توقيع العقد.",
+      "price": null
+    },
+    {
+      "id": "policy-viewing",
+      "kind": "POLICY",
+      "title": "معاينة العقارات",
+      "body": "مجانية وبموعد مسبق، من الاثنين إلى السبت خلال ساعات العمل.",
+      "price": null
+    },
+    {
+      "id": "policy-online-viewing",
+      "kind": "POLICY",
+      "title": "المعاينة عن بُعد",
+      "body": "مجانية بمكالمة فيديو لمن هو خارج إسطنبول، ويمكننا إرسال فيديو مصور للعقار.",
+      "price": null
+    },
+    {
+      "id": "policy-documents",
+      "kind": "POLICY",
+      "title": "الأوراق المطلوبة",
+      "body": "للإيجار: صورة جواز السفر أو الإقامة. للشراء: جواز سفر ساري المفعول. يشرح الفريق الخطوات التالية بعد اختيار العقار.",
+      "price": null
+    },
+    {
+      "id": "policy-payment",
+      "kind": "POLICY",
+      "title": "الدفع والحجز",
+      "body": "نقداً أو بحوالة بنكية. الإيجار بالليرة التركية والبيع بالدولار. عند الاستئجار تُدفع وديعة تعادل إيجار شهرين وتُسترد في نهاية العقد. لحجز عقار للبيع يُدفع عربون 3000 دولار ويُخصم من السعر.",
+      "price": null
+    },
+    {
+      "id": "policy-languages",
+      "kind": "POLICY",
+      "title": "اللغات",
+      "body": "نتحدث العربية والإنجليزية والتركية.",
+      "price": null
+    }
+  ]
+}

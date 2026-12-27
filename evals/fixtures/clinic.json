@@ -1,0 +1,169 @@
+{
+  "workspace": { "name": "عيادة لوزانتا لطب الأسنان", "template": "CLINIC", "timeZone": "Europe/Istanbul", "defaultLocale": "ar" },
+  "businessDescription": "عيادة أسنان في إسطنبول لها فرعان، في شيشلي وبشاك شهير. نستقبل المقيمين في تركيا والقادمين من خارجها. الزيارة بموعد مسبق فقط.",
+  "openingHours": {
+    "sun": [],
+    "mon": [{ "open": "10:00", "close": "19:00" }],
+    "tue": [{ "open": "10:00", "close": "19:00" }],
+    "wed": [{ "open": "10:00", "close": "19:00" }],
+    "thu": [{ "open": "10:00", "close": "19:00" }],
+    "fri": [{ "open": "10:00", "close": "19:00" }],
+    "sat": [{ "open": "10:00", "close": "17:00" }]
+  },
+  "items": [
+    {
+      "id": "svc-consultation",
+      "kind": "SERVICE",
+      "title": "الكشف والاستشارة في العيادة",
+      "body": "يشمل صورة أشعة بانورامية. يُخصم المبلغ من تكلفة العلاج إذا بدأت العلاج خلال 30 يوماً.",
+      "price": { "amount": "40", "currency": "USD", "from": false }
+    },
+    {
+      "id": "svc-online-consultation",
+      "kind": "SERVICE",
+      "title": "استشارة أولية عن بُعد بالفيديو",
+      "body": "مجانية، مدتها 15 دقيقة، بموعد مسبق. يمكن إرسال صور الأسنان أو الأشعة قبلها.",
+      "price": null
+    },
+    {
+      "id": "svc-cleaning",
+      "kind": "SERVICE",
+      "title": "تنظيف الأسنان وإزالة الجير",
+      "body": "جلسة واحدة، حوالي 45 دقيقة.",
+      "price": { "amount": "80", "currency": "USD", "from": false }
+    },
+    {
+      "id": "svc-whitening",
+      "kind": "SERVICE",
+      "title": "تبييض الأسنان بالليزر",
+      "body": "جلسة واحدة، حوالي 60 دقيقة. متوفر في فرع شيشلي فقط.",
+      "price": { "amount": "250", "currency": "USD", "from": false }
+    },
+    {
+      "id": "svc-filling",
+      "kind": "SERVICE",
+      "title": "حشوة تجميلية",
+      "body": "السعر للسن الواحد.",
+      "price": { "amount": "70", "currency": "USD", "from": true }
+    },
+    {
+      "id": "svc-root-canal",
+      "kind": "SERVICE",
+      "title": "علاج العصب (سحب العصب)",
+      "body": "السعر للسن الواحد، ولا يشمل التاج.",
+      "price": { "amount": "150", "currency": "USD", "from": true }
+    },
+    {
+      "id": "svc-wisdom-tooth",
+      "kind": "SERVICE",
+      "title": "خلع ضرس العقل",
+      "body": "السعر للضرس الواحد، ويشمل التخدير الموضعي.",
+      "price": { "amount": "180", "currency": "USD", "from": true }
+    },
+    {
+      "id": "svc-implant",
+      "kind": "SERVICE",
+      "title": "زراعة سن واحد",
+      "body": "تشمل الزرعة والدعامة، ولا تشمل التاج.",
+      "price": { "amount": "550", "currency": "EUR", "from": true }
+    },
+    {
+      "id": "svc-zirconia-crown",
+      "kind": "SERVICE",
+      "title": "تاج زيركون",
+      "body": "السعر للسن الواحد.",
+      "price": { "amount": "220", "currency": "EUR", "from": false }
+    },
+    {
+      "id": "svc-veneer",
+      "kind": "SERVICE",
+      "title": "قشور الفينير الخزفية",
+      "body": "السعر للسن الواحد.",
+      "price": { "amount": "320", "currency": "EUR", "from": false }
+    },
+    {
+      "id": "svc-hollywood-smile",
+      "kind": "SERVICE",
+      "title": "ابتسامة هوليوود",
+      "body": "باقة من 20 تاج زيركون للفكين.",
+      "price": { "amount": "3900", "currency": "EUR", "from": true }
+    },
+    {
+      "id": "svc-braces",
+      "kind": "SERVICE",
+      "title": "تقويم الأسنان المعدني",
+      "body": "السعر للفكين، ويشمل المراجعات الشهرية.",
+      "price": { "amount": "1200", "currency": "USD", "from": true }
+    },
+    {
+      "id": "branch-sisli",
+      "kind": "BRANCH",
+      "title": "فرع شيشلي",
+      "body": "في عثمان بيه، على بعد 5 دقائق مشياً من محطة مترو عثمان بيه. فيه قسم لأسنان الأطفال من عمر 6 سنوات.",
+      "price": null
+    },
+    {
+      "id": "branch-basaksehir",
+      "kind": "BRANCH",
+      "title": "فرع بشاك شهير",
+      "body": "قرب محطة مترو بشاك شهير متروكنت. يوجد موقف سيارات مجاني للمراجعين.",
+      "price": null
+    },
+    {
+      "id": "policy-payment",
+      "kind": "POLICY",
+      "title": "طرق الدفع",
+      "body": "نقداً بالدولار أو اليورو أو الليرة التركية، أو بالبطاقة البنكية، أو بحوالة بنكية. الدفع بالليرة بسعر الصرف في يوم الدفع. يُدفع 50% عند بدء العلاج والباقي عند انتهائه. لا يوجد تقسيط.",
+      "price": null
+    },
+    {
+      "id": "policy-cancellation",
+      "kind": "POLICY",
+      "title": "إلغاء الموعد أو تغييره",
+      "body": "مجاني قبل الموعد بـ 24 ساعة على الأقل. بعد ذلك الرسوم 20 دولاراً.",
+      "price": null
+    },
+    {
+      "id": "policy-airport-transfer",
+      "kind": "POLICY",
+      "title": "الاستقبال من المطار",
+      "body": "من مطار إسطنبول ومطار صبيحة كوكجن. مجاني إذا كانت تكلفة العلاج 1000 يورو أو أكثر، وإلا فالسعر 35 يورو للاتجاه الواحد.",
+      "price": null
+    },
+    {
+      "id": "policy-languages",
+      "kind": "POLICY",
+      "title": "اللغات",
+      "body": "نتحدث العربية والإنجليزية والتركية في الفرعين.",
+      "price": null
+    },
+    {
+      "id": "faq-stay-length",
+      "kind": "FAQ",
+      "title": "كم يوماً أحتاج أن أبقى في إسطنبول؟",
+      "body": "للتيجان والفينير وابتسامة هوليوود: من 5 إلى 7 أيام عادة. لزراعة الأسنان: زيارتان بينهما 3 أشهر تقريباً، الأولى 3 أيام والثانية 7 أيام. يحدد الطبيب المدة النهائية بعد الكشف.",
+      "price": null
+    },
+    {
+      "id": "faq-warranty",
+      "kind": "FAQ",
+      "title": "هل يوجد ضمان على العلاج؟",
+      "body": "نعم، ضمان مكتوب: 5 سنوات على التيجان والفينير، و10 سنوات على زرعات الأسنان.",
+      "price": null
+    },
+    {
+      "id": "faq-female-dentist",
+      "kind": "FAQ",
+      "title": "هل توجد طبيبة؟",
+      "body": "نعم، توجد طبيبة في كل فرع. اذكر ذلك عند طلب الموعد.",
+      "price": null
+    },
+    {
+      "id": "faq-hotel",
+      "kind": "FAQ",
+      "title": "هل تساعدون في حجز الفندق؟",
+      "body": "نعم، نساعد في حجز فندق قريب من العيادة. تكلفة الفندق غير مشمولة في أسعار العلاج.",
+      "price": null
+    }
+  ]
+}
