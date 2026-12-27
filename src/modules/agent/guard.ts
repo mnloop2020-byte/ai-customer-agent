@@ -54,16 +54,20 @@ function canonical(token: string): string {
 
 /**
  * Every number in `text`, canonical: Arabic-Indic and Persian digits as ASCII, "٫" as ".", thousands
- * separators ("," or "٬" before a group of exactly 3 digits) removed, times kept as "H:MM".
+ * separators (",", "٬" or "." before a group of exactly 3 digits) removed, times kept as "H:MM".
  */
 export function numbersIn(text: string): string[] {
   return (asciiDigits(text).match(/\d+(?:[.:]\d+)?/g) ?? []).map(canonical);
 }
 
+/** "45.000", "1.250.000": thousands as written in Turkey. A price never has three decimals. */
+const DOT_THOUSANDS = /(?<![\d.,٬])[1-9]\d{0,2}(?:\.\d{3})+(?!\d)/g;
+
 function asciiDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(DOT_THOUSANDS, (n) => n.replaceAll(".", "")) // before "٫", which is always a decimal point
     .replace(/٫/g, ".")
     .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, "$1");
 }

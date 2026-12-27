@@ -28,6 +28,14 @@ describe("numbersIn", () => {
     expect(numbersIn("1,500 و ١٬٥٠٠ و 800.00 و 12.50 و ١٢٫٥")).toEqual(["1500", "1500", "800", "12.5", "12.5"]);
   });
 
+  test("a dot before groups of exactly three digits is a thousands separator, as prices are written in Turkey", () => {
+    expect(numbersIn("45.000 و ٤٥.٠٠٠ و 1.250.000 و 1.250.")).toEqual(["45000", "45000", "1250000", "1250"]);
+  });
+
+  test("other dots stay decimal points", () => {
+    expect(numbersIn("1.25 و 0.125 و 1,250.500 و ١٢٫٥٠٠ و 1.2500 و 1234.500")).toEqual(["1.25", "0.125", "1250.5", "12.5", "1.25", "1234.5"]);
+  });
+
   test("keeps times together and drops a leading zero of the hour", () => {
     expect(numbersIn("من 09:00 إلى 21:30")).toEqual(["9:00", "21:30"]);
   });
@@ -35,6 +43,26 @@ describe("numbersIn", () => {
   test("a list marker is just a number; text without digits gives nothing", () => {
     expect(numbersIn("1. تبييض")).toEqual(["1"]);
     expect(numbersIn("بدون أرقام")).toEqual([]);
+  });
+});
+
+describe("checkReply: prices written the Turkish way", () => {
+  const check = (item: KnowledgeItemView, text: string) =>
+    checkReply({ outcome: "ANSWERED", reply: text, sourceIds: [] }, {
+      allowed: allowedNumbers({
+        items: [item], businessDescription: "", openingHours: EMPTY_HOURS, closures: [], timeZone: "Europe/Istanbul",
+        now: new Date("2027-01-12T08:00:00Z"), customerTexts: [], staffTexts: [],
+      }),
+      prices: priceNumbers({ items: [item], businessDescription: "", staffTexts: [] }),
+      activeIds: new Set([item.id]),
+    }).ok;
+  const inText: KnowledgeItemView = { ...service("r", "شقة", "1"), price: null, body: "الإيجار 45.000 ليرة" };
+
+  test("the right price passes however it is written, and one a thousand times smaller is blocked", () => {
+    for (const item of [inText, service("r", "شقة", "45000")]) {
+      for (const text of ["45.000 ليرة", "45,000 ليرة", "45000 TL"]) expect(check(item, text), text).toBe(true);
+      expect(check(item, "45 ليرة")).toBe(false);
+    }
   });
 });
 
