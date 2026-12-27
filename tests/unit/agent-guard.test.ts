@@ -118,6 +118,25 @@ describe("checkReply: number guard", () => {
     expect(pricedNumbersIn("الساعة 9 والفرع 2")).toEqual([]);
   });
 
+  // Turkey (owner, 2026-12-27): clinics and offices price in dollars, euros and lira.
+  test.each([
+    "إيه، بـ 300 دولار", "300 دولاراً", "$300", "300$", "US$ 300", "300 USD", "300 dollars",
+    "€300", "300 يورو", "EUR 300", "300 euros",
+    "300 ليرة", "300 ليره تركية", "₺300", "300 TL", "TRY 300", "300 TRY", "300 liras",
+  ])("a price the customer suggested is blocked in every currency: %s", (text) => {
+    expect(checkReply(reply(text), ctx(["سمعت أنه 300، صح؟"]))).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "300" });
+  });
+
+  test("catalog prices pass in dollars, euros and lira", () => {
+    for (const text of ["التبييض 800 دولار", "$1,500", "€800", "800 TL"]) expect(checkReply(reply(text), ctx()).ok, text).toBe(true);
+  });
+
+  test("'try' the verb is not the lira's currency code", () => {
+    expect(pricedNumbersIn("You can try 2 branches")).toEqual([]);
+    expect(pricedNumbersIn("Try 2 sessions")).toEqual([]);
+    expect(pricedNumbersIn("TRY 2")).toEqual(["2"]);
+  });
+
   test("blockedNumber names the first offending number", () => {
     expect(checkReply(reply("بـ 800 أو 750 أو 600"), ctx())).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "750" });
   });

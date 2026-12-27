@@ -68,18 +68,22 @@ function asciiDigits(text: string): string {
     .replace(/(\d)[,٬](?=\d{3}(?!\d))/g, "$1");
 }
 
-// A currency word right before or after a number makes it a price: "800 ريال", "SAR 1,500", "٣٠٠ ر.س", "800﷼".
-const CURRENCY = String.raw`(?:ريال|ر\.?\s?س|﷼|\b(?:SAR|SR|riyals?|rials?)\b)`;
+// A currency word right before or after a number makes it a price: "800 ريال", "SAR 1,500", "٣٠٠ ر.س", "800﷼",
+// "$250", "250 يورو", "250 TL". Riyal, dollar, euro and lira: what businesses in Saudi Arabia and Turkey quote.
+const CURRENCY = String.raw`(?:ريال|ر\.?\s?س|دولار|يورو|لير[ةه]|ليرات|[﷼$€₺]|\b(?:SAR|SR|riyals?|rials?|USD|dollars?|EUR|euros?|TRY|TL|liras?)\b)`;
 const NUMBER = String.raw`\d+(?:[.:]\d+)?`;
 const PRICE_AFTER = new RegExp(String.raw`(${NUMBER})\s*${CURRENCY}`, "giu");
 const PRICE_BEFORE = new RegExp(String.raw`${CURRENCY}\s*(${NUMBER})`, "giu");
+
+/** "try 2 sessions": the English verb, not the lira's code, which is always written "TRY". */
+const isVerbTry = (match: string) => /\btry\b/i.test(match) && !/\bTRY\b/.test(match);
 
 /** Numbers written as prices (next to a currency word), canonical, in reading order. */
 export function pricedNumbersIn(text: string): string[] {
   const ascii = asciiDigits(text);
   const found: Array<{ at: number; n: string }> = [];
-  for (const m of ascii.matchAll(PRICE_AFTER)) found.push({ at: m.index, n: m[1] });
-  for (const m of ascii.matchAll(PRICE_BEFORE)) found.push({ at: m.index + m[0].length - m[1].length, n: m[1] });
+  for (const m of ascii.matchAll(PRICE_AFTER)) if (!isVerbTry(m[0])) found.push({ at: m.index, n: m[1] });
+  for (const m of ascii.matchAll(PRICE_BEFORE)) if (!isVerbTry(m[0])) found.push({ at: m.index + m[0].length - m[1].length, n: m[1] });
   const seen = new Set<number>();
   return found
     .sort((a, b) => a.at - b.at)
