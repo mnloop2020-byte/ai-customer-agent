@@ -272,10 +272,10 @@ describe("the turn records the handoff summary", () => {
 
 describe("the turn records clinic appointment requests (draft → checked yes)", () => {
   const CLEANING = { service: "تنظيف", preferredTime: "الخميس العصر", phone: null };
-  const OPEN_LINE = "والفريق بيتواصل معك لتأكيد الموعد.";
-  const NOT_RECORDED = "ما قدرت أسجل الطلب، الفريق بيتواصل معك.";
-  const EMERGENCY = "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.";
-  const PHONE_UNCLEAR = "ما قدرت أقرأ رقم الجوال. اكتبه كاملاً مرة ثانية، ومع رمز الدولة إذا كان رقماً دولياً (مثل ‎+90…).";
+  const OPEN_LINE = "وسيتواصل معك الفريق لتأكيد الموعد.";
+  const NOT_RECORDED = "لم أستطع تسجيل الطلب، وسيتواصل معك الفريق.";
+  const EMERGENCY = "إذا كانت حالة طارئة، فتوجّه إلى أقرب طوارئ فوراً.";
+  const PHONE_UNCLEAR = "لم أستطع قراءة رقم الجوال. من فضلك اكتبه كاملاً مرة أخرى مع رمز الدولة (مثل ‎+90…).";
   const clinicReply = (reply: object, x: { draft?: object | null; confirmed?: boolean } = {}) => ({
     ...reply,
     appointmentDraft: x.draft ?? null,
@@ -346,7 +346,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     const t = await clinicOnWhatsApp();
     const y = await t.say("إيه سجل لي", yes);
     expect(y.outcome).toBe("HANDOFF");
-    await expectNotRecordedHandoff(y.conversationId, "طلب موعد وما اكتمل تسجيله.");
+    await expectNotRecordedHandoff(y.conversationId, "طلب موعداً ولم يكتمل تسجيله.");
     expect(await requestsOf(y.contactId)).toEqual([]);
   });
 
@@ -403,7 +403,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     await t.say("أبغى تنظيف بدالها", readBack());
     const y = await t.say("إيه", yes);
     expect(y.outcome).toBe("HANDOFF");
-    await expectNotRecordedHandoff(y.conversationId, "يبغى يعدّل طلب موعد.");
+    await expectNotRecordedHandoff(y.conversationId, "يريد تعديل طلب موعد.");
     const requests = await requestsOf(y.contactId);
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ id: manual.requestId, service: "حشوة", preferredTimeText: "الاثنين", source: "MANUAL" });
@@ -470,7 +470,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
       await turn(b.workspaceId, v.messageId, readBackOn("5346092441"));
       const again = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "قلت لك 5346092441" });
       expect(await turn(b.workspaceId, again.id, readBackOn("5346092441"))).toBe("HANDOFF");
-      await expectNotRecordedHandoff(v.conversationId, "طلب موعد وما اكتمل تسجيله.");
+      await expectNotRecordedHandoff(v.conversationId, "طلب موعداً ولم يكتمل تسجيله.");
       expect(await requestsOf(v.contactId)).toEqual([]);
     });
 
@@ -496,7 +496,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     await t.say("كم سعر التبييض؟", clinicReply(answer("أبشر، أسأل لك")));
     const change = await t.say("غيّره للأحد", clinicReply(answer("تمام، عدّلت طلبك للأحد"), { confirmed: true }));
     expect(change.outcome).toBe("HANDOFF");
-    await expectNotRecordedHandoff(change.conversationId, "يبغى يعدّل طلب موعد.");
+    await expectNotRecordedHandoff(change.conversationId, "يريد تعديل طلب موعد.");
     const [request] = await requestsOf(change.contactId);
     expect(request.preferredTimeText).toBe("الخميس العصر");
   });
@@ -534,7 +534,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
       const ok = await postVisitorMessage(b.scope, v.token, { clientMessageId: randomUUID(), body: "إيه" });
       expect(await turn(b.workspaceId, ok.id, yes, new Date(night.getTime() + 60_000))).toBe("ANSWERED");
 
-      expect((await lastAi(v.conversationId)).body).toBe("تمام\nوالفريق بيتواصل معك لتأكيد الموعد بكرة الساعة 9:00 صباحاً.");
+      expect((await lastAi(v.conversationId)).body).toBe("تمام\nوسيتواصل معك الفريق لتأكيد الموعد غداً الساعة 9:00 صباحاً.");
       const c = await conversationOf(v.conversationId);
       expect([c.closedNoticeUntil, c.needsHuman]).toEqual([null, false]);
       expect(await requestsOf(v.contactId)).toHaveLength(1);
@@ -547,7 +547,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
       await t.ask(readBack(), night);
       const y = await t.say("إيه", yes, new Date(night.getTime() + 60_000));
       expect(y.outcome).toBe("ANSWERED");
-      expect((await lastAi(y.conversationId)).body).toBe("تمام\nإذا ما وصلك تأكيد، راسلنا يوم الأحد الساعة 9:00 صباحاً.");
+      expect((await lastAi(y.conversationId)).body).toBe("تمام\nإذا لم يصلك تأكيد، فراسلنا يوم الأحد الساعة 9:00 صباحاً.");
       const [request] = await requestsOf(y.contactId);
       expect(request.windowExpired).toBe(true);
     });
@@ -570,7 +570,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     expect(await requestsOf(y.contactId)).toEqual([]);
     expect((await lastAi(y.conversationId)).body).toBe(`بيتواصل معك أحد من الفريق\n\n${EMERGENCY}`);
     const c = await conversationOf(y.conversationId);
-    expect([c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual(["MEDICAL", true, "طلب موعد وما اكتمل تسجيله."]);
+    expect([c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual(["MEDICAL", true, "طلب موعداً ولم يكتمل تسجيله."]);
   });
 
   test("a GENERAL workspace whose model sends appointmentConfirmed → nothing", async () => {

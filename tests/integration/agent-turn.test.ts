@@ -589,9 +589,9 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
   const DAY = { open: "09:00", close: "19:00" };
   const WEEK = { ...EMPTY_HOURS, sun: [DAY], mon: [DAY], tue: [DAY], wed: [DAY], thu: [DAY] };
   const SCHEDULE: Schedule = { openingHours: WEEK, alwaysOpen: false, closures: [], timeZone: "Asia/Riyadh" };
-  const WED_NIGHT = at("2026-12-16T23:00"); // next opening Thursday 09:00 («بكرة»)
+  const WED_NIGHT = at("2026-12-16T23:00"); // next opening Thursday 09:00 («غداً»)
   const THU_09 = at("2026-12-17T09:00");
-  const EMERGENCY = "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.";
+  const EMERGENCY = "إذا كانت حالة طارئة، فتوجّه إلى أقرب طوارئ فوراً.";
 
   async function withHours(prefix = "a", template: "GENERAL" | "CLINIC" = "GENERAL") {
     const b = await business(prefix, template);
@@ -653,7 +653,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
         expect(c.closedNoticeUntil).toEqual(THU_09);
         expect(await prisma.unansweredQuestion.count({ where: { conversationId: m.conversationId } })).toBe(row.question ? 1 : 0);
       }
-      expect(closed(row.kind)).toContain("بكرة الساعة 9:00 صباحاً");
+      expect(closed(row.kind)).toContain("غداً الساعة 9:00 صباحاً");
     });
   }
 
@@ -698,7 +698,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     await turn(b.workspaceId, v.messageId, WED_NIGHT, model);
     const again = await post(b.scope, v.token, "وعندكم واي فاي؟");
     await turn(b.workspaceId, again.id, at("2026-12-16T23:30"), model);
-    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("unknown"), "سجّلت هذا السؤال للفريق بعد."]);
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("unknown"), "سجّلت هذا السؤال للفريق أيضاً."]);
     expect(await prisma.unansweredQuestion.count()).toBe(2);
   });
 
@@ -721,9 +721,9 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     const model = fakeModel(() => handoff("بيكلمك أحد", "CUSTOMER_REQUEST"));
     await turn(b.workspaceId, w.messageId, THU_NIGHT, model);
     await turn(b.workspaceId, v.messageId, THU_NIGHT, model);
-    const expired = "دوامنا انتهى الحين. فضلاً راسلنا يوم الأحد الساعة 9:00 صباحاً ويخدمك الفريق.";
+    const expired = "انتهى دوامنا الآن. من فضلك راسلنا يوم الأحد الساعة 9:00 صباحاً وسيخدمك الفريق.";
     expect((await aiMessages(w.conversationId)).map((m) => m.body)).toEqual([expired]);
-    expect((await aiMessages(v.conversationId))[0].body).toContain("ويرد عليك أحد من الفريق يوم الأحد الساعة 9:00 صباحاً.");
+    expect((await aiMessages(v.conversationId))[0].body).toContain("وسيرد عليك أحد أعضاء الفريق يوم الأحد الساعة 9:00 صباحاً.");
   });
 
   test("a more serious reason at night clears the pending alert: a second alert says COMPLAINT", async () => {
@@ -748,7 +748,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     const late = await visitor(b.scope, "ابغى موظف");
     await turn(b.workspaceId, late.messageId, at("2026-12-16T18:40"), model);
     expect((await aiMessages(late.conversationId))[0].body).toBe(closed("handoff", { now: at("2026-12-16T18:40") }));
-    expect((await aiMessages(late.conversationId))[0].body).toContain("بكرة الساعة 9:00 صباحاً");
+    expect((await aiMessages(late.conversationId))[0].body).toContain("غداً الساعة 9:00 صباحاً");
 
     const day = await visitor(b.scope, "ابغى موظف");
     await turn(b.workspaceId, day.messageId, at("2026-12-16T10:00"), model);
@@ -895,7 +895,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     const [ack] = await aiMessages(m.conversationId);
     expect(ack).toMatchObject({
       status: "PENDING",
-      body: "وصلت رسالتك. دوامنا انتهى الحين، فضلاً راسلنا يوم الأحد الساعة 9:00 صباحاً ويخدمك الفريق.",
+      body: "وصلت رسالتك. انتهى دوامنا الآن، من فضلك راسلنا يوم الأحد الساعة 9:00 صباحاً وسيخدمك الفريق.",
     });
   });
 

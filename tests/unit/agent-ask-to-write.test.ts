@@ -5,8 +5,8 @@ import { fixedReply } from "@/modules/agent/replies";
 describe("askToWrite copy", () => {
   test("ar: says images/files can't be seen and voice notes sometimes can't be understood", () => {
     const text = fixedReply("ar", "askToWrite");
-    expect(text).not.toContain("ما أقدر أسمع");
-    expect(text).toContain("أحيانًا ما أفهم الرسائل الصوتية");
+    expect(text).not.toMatch(/أستطيع سماع|ما أقدر أسمع/);
+    expect(text).toContain("أحياناً لا أفهم الرسائل الصوتية");
     expect(text).toContain("الصور والملفات");
   });
 
