@@ -161,7 +161,8 @@ Metrics per model (per sector and total):
 - metrics table per model (columns side by side), per sector;
 - failures list (case, expected, got, reply); guard-blocked cases show the blocked number, so we can tell a
   real invention from an over-strict guard;
-- **cost table**: cost per reply × assumed customer messages per client per month (default 1,500, editable
+- **cost table**: cost per reply × customer messages per client per month (1,500 — owner accepted 2026-12-27 as a
+  starting assumption, to be replaced by the real count from the pilot clinic; editable
   constant) for 1 / 10 / 100 / 500 clients. For the free model it shows the free cost and a note on its limits
   (50/day, 1,000/day after $10 — not usable for production volume);
 - **review sample**: the `review: true` cases, each model's reply side by side, with "good / acceptable / bad"
