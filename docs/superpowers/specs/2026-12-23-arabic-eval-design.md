@@ -1,6 +1,6 @@
 # Eval set (Arabic + English) + model comparison — design (roadmap step 4)
 
-Status: draft for owner approval · 2026-12-23, revised 2026-12-27 (market = Turkey) · branch `feat/evals` (from main 679ae1d)
+Status: approved by the owner 2026-12-27 (first draft 2026-12-23, revised for market = Turkey) · branch `feat/evals` (from main 679ae1d)
 
 ## 1. Intent
 
@@ -61,12 +61,13 @@ Anti-goals (a failure even if it runs)
   the clinic prompt never asks for a phone number.
 - Recorded free-model runs (dev DB, 59 runs): ~1,000–1,500 input and ~500–1,200 output tokens; p95 latency ≈ 14 s.
 
-### 3.1 Market fixes in the product (proposal — separate small change, before the baseline)
+### 3.1 Market fixes in the product (approved — separate commits, before the baseline)
 
 The prompt would otherwise be measured with instructions that are wrong for this market:
 - tone: "natural Gulf (Khaleeji) tone" → simple neutral Arabic that any Arab reader understands;
 - a Web Chat customer without a phone is asked for the mobile number **with country code**: in a Turkish
-  workspace a Saudi `0501234567` is not a valid number, so the appointment request is not recorded (checked);
+  workspace a Saudi `0501234567` is not a valid number, so today the agent has to ask a second time, and
+  after a second unusable number the request goes to the team instead of being recorded (checked);
 - **price guard:** `guard.ts` recognises only riyal words as a currency. With $, €, USD, EUR, TL, ليرة, دولار or يورو
   a wrong price the customer suggested ("I heard it is $300, right?") can be confirmed; add these currencies, test-first
   (numbers that appear nowhere are still blocked today);
