@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { KnowledgeKind, KnowledgeStatus, Prisma } from "@/generated/prisma/client";
 import { recordAuditInTx } from "@/modules/audit/record";
 import type { Tx } from "@/modules/crm/activity";
+import { currencyForCountry } from "@/modules/crm/templates";
 import { requireId } from "@/modules/crm/ids";
 import { ensureSettingsRowInTx } from "@/modules/agent/settings";
 import { cleanedText } from "@/modules/messaging/body";
@@ -89,10 +90,16 @@ function parseInput(input: unknown) {
       title,
       body: body ? body : null,
       priceAmount: price ? price.amount : null,
-      priceCurrency: price?.currency ?? "SAR",
+      priceCurrency: price?.currency, // undefined → resolved by the caller (see currencyInTx)
       priceFrom: price?.from ?? false,
     },
   };
+}
+
+/** The currency of the business's country: what a price gets when none is given. */
+async function currencyInTx(tx: Tx, workspaceId: string): Promise<string> {
+  const { country } = await tx.organization.findUniqueOrThrow({ where: { id: workspaceId }, select: { country: true } });
+  return currencyForCountry(country);
 }
 
 async function audit(tx: Tx, ctx: WorkspaceContext, action: string, item: { id: string; kind: KnowledgeKind }) {
@@ -105,6 +112,12 @@ async function audit(tx: Tx, ctx: WorkspaceContext, action: string, item: { id: 
     entityId: item.id,
     metadata: { kind: item.kind },
   });
+}
+
+/** The currency the catalog form suggests for a new price (owner and staff). */
+export async function catalogCurrency(headers: Headers): Promise<string> {
+  const ctx = await requireWorkspaceContext(headers);
+  return scopedDb(ctx).$transaction((tx) => currencyInTx(tx, ctx.workspaceId));
 }
 
 /** Active items (owner and staff), most recently updated first. */
@@ -139,6 +152,7 @@ export async function createKnowledgeItemInTx(tx: Tx, ctx: WorkspaceContext, inp
   const active = await tx.knowledgeItem.count({ where: { status: "ACTIVE" } });
   if (active >= MAX_ACTIVE_ITEMS) throw new AppError("CONFLICT");
 
+  if (data.priceAmount !== null) data.priceCurrency ??= await currencyInTx(tx, ctx.workspaceId);
   const row = await tx.knowledgeItem.create({
     data: { workspaceId: ctx.workspaceId, kind, ...data },
     select: VIEW_SELECT,
@@ -161,9 +175,11 @@ export async function updateKnowledgeItem(headers: Headers, id: string, input: K
   const ctx = await requireWorkspaceContext(headers);
 
   return scopedDb(ctx).$transaction(async (tx) => {
-    const existing = await tx.knowledgeItem.findFirst({ where: { id, status: "ACTIVE" }, select: { id: true, kind: true } });
+    const existing = await tx.knowledgeItem.findFirst({ where: { id, status: "ACTIVE" }, select: { id: true, kind: true, priceAmount: true } });
     if (!existing) throw new AppError("NOT_FOUND");
     if (existing.kind !== kind) throw new AppError("VALIDATION");
+    // Without a currency an existing price keeps its own (undefined = unchanged); a first price gets the country's.
+    if (data.priceAmount !== null && existing.priceAmount === null) data.priceCurrency ??= await currencyInTx(tx, ctx.workspaceId);
 
     await tx.knowledgeItem.updateMany({ where: { id }, data });
     const row = await tx.knowledgeItem.findFirstOrThrow({ where: { id }, select: VIEW_SELECT });

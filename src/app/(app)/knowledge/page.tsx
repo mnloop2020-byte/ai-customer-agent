@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, MessageCircleQuestion } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { listKnowledgeItems } from "@/modules/agent/knowledge";
+import { catalogCurrency, listKnowledgeItems } from "@/modules/agent/knowledge";
 import { countOpenUnanswered } from "@/modules/agent/unanswered";
 import { KnowledgeTabs } from "./knowledge-tabs";
 
@@ -12,8 +12,9 @@ import { KnowledgeTabs } from "./knowledge-tabs";
  */
 export default async function KnowledgePage() {
   const requestHeaders = await headers();
-  const [items, openCount, t, locale] = await Promise.all([
+  const [items, defaultCurrency, openCount, t, locale] = await Promise.all([
     listKnowledgeItems(requestHeaders),
+    catalogCurrency(requestHeaders),
     countOpenUnanswered(requestHeaders),
     getTranslations("knowledge"),
     getLocale(),
@@ -50,7 +51,7 @@ export default async function KnowledgePage() {
         </Link>
       )}
 
-      <KnowledgeTabs items={items} />
+      <KnowledgeTabs items={items} defaultCurrency={defaultCurrency} />
     </div>
   );
 }

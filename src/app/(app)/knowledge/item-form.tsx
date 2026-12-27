@@ -14,7 +14,18 @@ const textarea =
   "min-h-20 w-full resize-y rounded-[10px] border border-input bg-white px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
 /** Add or edit one item. The module validates; VALIDATION and the 300-item limit are explained in the form. */
-export function ItemForm({ kind, item, onDone }: { kind: KnowledgeKind; item?: KnowledgeItemView; onDone: () => void }) {
+export function ItemForm({
+  kind,
+  item,
+  defaultCurrency,
+  onDone,
+}: {
+  kind: KnowledgeKind;
+  item?: KnowledgeItemView;
+  /** The currency of the business's country, for a price that has none yet. */
+  defaultCurrency: string;
+  onDone: () => void;
+}) {
   const t = useTranslations();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +47,7 @@ export function ItemForm({ kind, item, onDone }: { kind: KnowledgeKind; item?: K
         ? {
             price: {
               amount,
-              currency: String(form.get("currency") ?? "SAR").trim().toUpperCase() || "SAR",
+              currency: String(form.get("currency") ?? "").trim().toUpperCase() || defaultCurrency,
               from: form.get("from") === "on",
             },
           }
@@ -88,7 +99,7 @@ export function ItemForm({ kind, item, onDone }: { kind: KnowledgeKind; item?: K
               name="currency"
               dir="ltr"
               maxLength={3}
-              defaultValue={item?.price?.currency ?? "SAR"}
+              defaultValue={item?.price?.currency ?? defaultCurrency}
               className="h-9 w-20 bg-white uppercase"
             />
           </div>
