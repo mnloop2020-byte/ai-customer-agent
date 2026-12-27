@@ -76,7 +76,9 @@ describe("buildPrompt", () => {
     expect(content).toMatch(/automated/i);
     expect(content).toMatch(/UNKNOWN/);
     expect(content).toMatch(/HANDOFF/);
-    expect(content).toMatch(/Gulf/i);
+    // Customers come from every Arab country (Turkey market, owner 2026-12-27).
+    expect(content).toMatch(/simple, neutral Arabic/i);
+    expect(content).not.toMatch(/Gulf|Khaleeji/i);
   });
 
   test("history keeps the last 20, customer→user, staff/agent→assistant", () => {
@@ -244,6 +246,12 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(/include (the|that) number in the read-back/i);
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: false } }))).not.toMatch(ask);
       expect(rulesOf(as("CLINIC"))).not.toMatch(ask);
+    });
+
+    test("CLINIC: the phone is asked with its country code, and no example number (the guard would block it)", () => {
+      const rules = rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }));
+      expect(rules).toMatch(/with its country code/i);
+      expect(rules).toMatch(/never write an example number/i);
     });
 
     test("REAL_ESTATE: at most one question about one missing fact, never repeated, never in HANDOFF/UNKNOWN", () => {
