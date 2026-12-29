@@ -1,31 +1,87 @@
-// Writes public/sounds/alert.wav, the in-app alert sound (Part 4b): two soft notes (A5 → E6), 0.4 s, mono 16-bit
-// 22.05 kHz, generated here so there is no licence to track. Run: node scripts/generate-alert-sound.mjs
+// Writes public/sounds/alert.wav, the in-app alert sound: two rings of a soft four-note chime (C5 E5 G5 C6),
+// 2.6 s, mono 16-bit 22.05 kHz, peak 85 %. Loud enough to notice in a busy clinic, calm enough not to startle
+// (design: docs/superpowers/specs/2026-12-11-alert-sound-design.md). Generated here so there is no licence to
+// track. Run: node scripts/generate-alert-sound.mjs
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RATE = 22050;
+const LENGTH = 2.6; // seconds, including the reverb tail
+const PEAK = 0.85; // of full scale: strong, with headroom so it never distorts
+const RINGS = [0, 0.95]; // start of each ring, s
 const NOTES = [
-  { freq: 880, start: 0, length: 0.16 },
-  { freq: 1318.5, start: 0.13, length: 0.27 },
+  { offset: 0, freq: 523.3 }, // C5
+  { offset: 0.07, freq: 659.3 }, // E5
+  { offset: 0.14, freq: 784 }, // G5
+  { offset: 0.21, freq: 1046.5 }, // C6
 ];
-const total = Math.ceil(RATE * 0.42);
-const samples = new Float32Array(total);
-for (const note of NOTES) {
-  const from = Math.floor(note.start * RATE);
-  const count = Math.floor(note.length * RATE);
-  for (let i = 0; i < count && from + i < total; i++) {
-    const t = i / RATE;
-    const attack = Math.min(1, t / 0.008); // no click at the start
-    const decay = Math.exp(-t * 9); // bell-like fade
-    const tone = Math.sin(2 * Math.PI * note.freq * t) + 0.25 * Math.sin(4 * Math.PI * note.freq * t);
-    samples[from + i] += 0.32 * attack * decay * tone;
+// [ratio to the note, amplitude, how much faster than the note it fades] — gives a bell-like colour
+const PARTIALS = [
+  [1, 1, 1],
+  [2, 0.25, 1.6],
+  [3, 0.08, 2.2],
+];
+const DECAY = 2.6; // per second
+const ATTACK = 0.012; // s, soft start (no click)
+const DETUNE = 0.002; // two copies ±0.2 % apart: a gentle chorus, a fuller sound
+
+function tone(freq, t) {
+  let x = 0;
+  for (const [ratio, amp, fade] of PARTIALS) {
+    x += amp * Math.exp(-t * DECAY * (fade - 1)) * Math.sin(2 * Math.PI * freq * ratio * t);
   }
+  return x;
 }
 
+/** Small Schroeder room reverb: four comb filters in parallel, then two all-pass filters. */
+function reverb(dry) {
+  const delay = (samples) => ({ d: samples, buf: new Float32Array(samples), i: 0 });
+  const combs = [558, 594, 639, 678].map(delay);
+  const allPasses = [278, 221].map(delay);
+  const out = new Float32Array(dry.length);
+  for (let n = 0; n < dry.length; n++) {
+    let wet = 0;
+    for (const c of combs) {
+      const y = c.buf[c.i];
+      c.buf[c.i] = dry[n] + y * 0.78;
+      c.i = (c.i + 1) % c.d;
+      wet += y;
+    }
+    wet /= combs.length;
+    for (const a of allPasses) {
+      const y = a.buf[a.i];
+      const x = wet - 0.5 * y;
+      a.buf[a.i] = x;
+      a.i = (a.i + 1) % a.d;
+      wet = y + 0.5 * x;
+    }
+    out[n] = dry[n] + 0.35 * wet;
+  }
+  return out;
+}
+
+const total = Math.ceil(RATE * LENGTH);
+const dry = new Float32Array(total);
+for (const ring of RINGS) {
+  for (const note of NOTES) {
+    const from = Math.floor((ring + note.offset) * RATE);
+    for (let i = 0; from + i < total; i++) {
+      const t = i / RATE;
+      const envelope = Math.min(1, t / ATTACK) * Math.exp(-t * DECAY);
+      if (envelope < 1e-4 && t > 0.1) break;
+      dry[from + i] += envelope * 0.5 * (tone(note.freq * (1 - DETUNE), t) + tone(note.freq * (1 + DETUNE), t));
+    }
+  }
+}
+const samples = reverb(dry);
+const fadeOut = Math.floor(RATE * 0.3); // the file ends in silence, not mid-tail
+for (let i = 0; i < fadeOut; i++) samples[total - 1 - i] *= i / fadeOut;
+const max = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
 const data = Buffer.alloc(total * 2);
-samples.forEach((v, i) => data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), i * 2));
+samples.forEach((v, i) => data.writeInt16LE(Math.round((v / max) * PEAK * 32767), i * 2));
 const header = Buffer.alloc(44);
 header.write("RIFF", 0);
 header.writeUInt32LE(36 + data.length, 4);
