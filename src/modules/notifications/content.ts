@@ -12,7 +12,8 @@ export type AlertReason =
   | "AGENT_ERROR"
   | "NON_TEXT"
   | "COMPLAINT"
-  | "AWAITING_REPLY";
+  | "AWAITING_REPLY"
+  | "STILL_WAITING"; // handed off, and nobody has replied yet (agent/reassure.ts)
 
 const copy: Record<Locale, (typeof ar)["notifications"]> = { ar: ar.notifications, en: en.notifications };
 

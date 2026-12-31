@@ -3,6 +3,7 @@ import type { ModelClient } from "@/modules/agent/model";
 import { prepareConversationMedia, retryDueMedia, type PrepareDeps } from "@/modules/media/prepare";
 import { agentIsSilentInTx } from "@/modules/agent/after-handoff";
 import { isClosedForCustomer } from "@/modules/agent/hours";
+import { reassure } from "@/modules/agent/reassure";
 import { loadScheduleInTx } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { considerAlert } from "@/modules/notifications/consider";
@@ -27,6 +28,7 @@ import { drainConversation, drainDue } from "./outbox";
 //      reply could answer the customer twice.
 //   5. media (Part 3d): images/voice notes whose download or transcription failed (or never ran) are retried
 //      when due, for staff only — never followed by an agent reply. Lost turns (2.) prepare media first.
+//   6. reassurances: customers handed off and still waiting when `reassureAt` is due (agent/reassure.ts).
 // Global indexes (checked with EXPLAIN on ~10k messages): conversation(awaitingReply, lastMessageAt) — a
 // conversation whose latest message is the customer's is "awaiting reply" — and agent_run(outcome, createdAt)
 // for unfinished runs. Cross-workspace by design: ids only here; each turn, alert and drain below is scoped
@@ -36,7 +38,7 @@ export type SweepDeps = { client?: WhatsAppClient | null; model?: ModelClient | 
   PrepareDeps,
   "downloader" | "stt" | "storage"
 >;
-export type SweepResult = { sent: number; recovered: number; alerted: number; media: number };
+export type SweepResult = { sent: number; recovered: number; alerted: number; media: number; reassured: number };
 
 const MIN = 60_000;
 const LOST_MIN_AGE = 2 * MIN; // younger: the turn may simply not have started yet
@@ -97,7 +99,7 @@ function stuckTurns(now: Date) {
 export async function runSweep(deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))();
   const drainDeps = { client: deps.client, now: deps.now };
-  const result: SweepResult = { sent: 0, recovered: 0, alerted: 0, media: 0 };
+  const result: SweepResult = { sent: 0, recovered: 0, alerted: 0, media: 0, reassured: 0 };
   const mediaDeps: PrepareDeps = { downloader: deps.downloader, stt: deps.stt, storage: deps.storage, now: deps.now };
   const alert = async (f: Found) => {
     if ((await considerAlert({ workspaceId: f.workspaceId, triggerMessageId: f.messageId })) === "sent") result.alerted += 1;
@@ -139,6 +141,19 @@ export async function runSweep(deps: SweepDeps = {}): Promise<SweepResult> {
 
   await step("stuckTurns", async () => {
     for (const f of await stuckTurns(now)) await alert(f);
+  });
+
+  await step("reassure", async () => {
+    const due = await prisma.$queryRaw<Array<Pick<Found, "workspaceId" | "conversationId" | "channel">>>`
+      SELECT "workspaceId", "id" AS "conversationId", "channel"::text AS "channel" FROM "conversation"
+      WHERE "reassureAt" <= ${now}
+      ORDER BY "reassureAt" ASC
+      LIMIT ${BATCH}`;
+    for (const f of due) {
+      if ((await reassure(f, { now: deps.now })) !== "sent") continue;
+      result.reassured += 1;
+      if (f.channel === "WHATSAPP") result.sent += await drainConversation(f.workspaceId, f.conversationId, drainDeps);
+    }
   });
 
   await step("media", async () => {

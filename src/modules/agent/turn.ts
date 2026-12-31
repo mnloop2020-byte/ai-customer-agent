@@ -1,6 +1,6 @@
 import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/prisma/client";
 import type { Tx } from "@/modules/crm/activity";
-import { agentIsSilentInTx, isHigher, stopsAgent } from "@/modules/agent/after-handoff";
+import { agentIsSilentInTx, isHigher, reassureDueAt, stopsAgent } from "@/modules/agent/after-handoff";
 import { appointmentLine, closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
 import { loadCustomerContext } from "@/modules/agent/customer";
@@ -334,6 +334,7 @@ export async function runAgentTurn(
             ...(raises(needsHumanReason)
               ? {
                   needsHumanReason,
+                  reassureAt: reassureDueAt(schedule, now), // a customer still waiting then hears from us once (reassure.ts)
                   ...(closed ? { needsHumanWhileClosed: true } : {}),
                   ...(locked.needsHuman ? { alertPendingSince: null } : {}), // more serious: alert again, with this reason
                 }

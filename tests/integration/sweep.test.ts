@@ -128,7 +128,7 @@ describe("runSweep: lost agent turns", () => {
 
     expect(await runSweep({ model, client: null, now: later(3 * MIN) })).toMatchObject({ recovered: 1 });
     expect(await aiReplies(m.conversationId)).toHaveLength(1);
-    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 });
+    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0, reassured: 0 });
     expect(await aiReplies(m.conversationId)).toHaveLength(1);
     expect(model.calls).toHaveLength(1);
   });
@@ -191,8 +191,8 @@ describe("runSweep: lost agent turns", () => {
     await prisma.agentRun.create({ data: { workspaceId: b.workspaceId, conversationId: m.conversationId, triggerMessageId: m.messageId } });
     const model = replyModel();
 
-    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 }); // still running
-    expect(await runSweep({ model, client: null, now: later(6 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0 });
+    expect(await runSweep({ model, client: null, now: later(4 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0, reassured: 0 }); // still running
+    expect(await runSweep({ model, client: null, now: later(6 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0, reassured: 0 });
     expect(model.calls).toHaveLength(0);
     expect(await aiReplies(m.conversationId)).toHaveLength(0);
     expect((await prisma.conversation.findUniqueOrThrow({ where: { id: m.conversationId } })).alertPendingSince).not.toBeNull();
@@ -205,7 +205,7 @@ describe("runSweep: lost agent turns", () => {
     const m = await webMessage(b.scope);
     const model = replyModel();
 
-    expect(await runSweep({ model, client: null, now: later(120 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0 });
+    expect(await runSweep({ model, client: null, now: later(120 * MIN) })).toEqual({ sent: 0, recovered: 0, alerted: 1, media: 0, reassured: 0 });
     expect(model.calls).toHaveLength(0);
     expect(await aiReplies(m.conversationId)).toHaveLength(0);
     expect(getMemoryOutbox()).toHaveLength(1);
@@ -284,7 +284,7 @@ describe("runSweep: pending sends", () => {
     }
     const client = fakeWhatsApp();
 
-    expect(await runSweep({ model: null, client, now: later(1 * MIN) })).toEqual({ sent: 2, recovered: 0, alerted: 0, media: 0 });
+    expect(await runSweep({ model: null, client, now: later(1 * MIN) })).toEqual({ sent: 2, recovered: 0, alerted: 0, media: 0, reassured: 0 });
     expect(client.sent).toHaveLength(2);
     expect((await prisma.message.findMany({ where: { id: { in: sent } } })).map((m) => m.status)).toEqual(["SENT", "SENT"]);
   });
@@ -370,6 +370,6 @@ describe("POST /api/internal/sweep", () => {
     const ok = await call(`Bearer ${SECRET}`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toContain("no-store");
-    expect(await ok.json()).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0 });
+    expect(await ok.json()).toEqual({ sent: 0, recovered: 0, alerted: 0, media: 0, reassured: 0 });
   });
 });
