@@ -509,6 +509,10 @@
       "COMPLAINT": "The customer made a complaint and is waiting for the team."
     },
     "paused": "The agent is paused in this conversation and will not reply until you resume it.",
+    "pausedByStaff": "The agent is paused because the team replied. It returns by itself 24 hours after the team's last message.",
+    "stillAnswers": "The agent still answers what it knows.",
+    "handled": "Handled, no reply needed",
+    "handledDone": "The conversation no longer needs you.",
     "resume": "Resume the agent",
     "resumed": "The agent will reply to the customer's next message.",
     "handoffSummary": "Assistant's summary:"

@@ -12,19 +12,19 @@ import { render } from "../helpers/render";
 
 const NOW = new Date("2026-12-07T12:00:00Z");
 
-describe("conversation banner: the assistant's summary", () => {
-  const pane = (agent: Partial<AgentState>, locale: "ar" | "en" = "ar") => {
-    const conversation: PaneConversation = {
-      conversationId: "c1",
-      channel: "WEB_CHAT",
-      messages: [],
-      lastSeq: 0,
-      windowOpenUntil: null,
-      agent: { needsHuman: true, needsHumanReason: "CUSTOMER_REQUEST", agentPaused: true, arrivedClosed: false, handoffSummary: null, ...agent },
-    };
-    return render(<ConversationPane conversation={conversation} />, locale);
+const pane = (agent: Partial<AgentState>, locale: "ar" | "en" = "ar") => {
+  const conversation: PaneConversation = {
+    conversationId: "c1",
+    channel: "WEB_CHAT",
+    messages: [],
+    lastSeq: 0,
+    windowOpenUntil: null,
+    agent: { needsHuman: true, needsHumanReason: "CUSTOMER_REQUEST", agentPaused: true, arrivedClosed: false, handoffSummary: null, ...agent },
   };
+  return render(<ConversationPane conversation={conversation} />, locale);
+};
 
+describe("conversation banner: the assistant's summary", () => {
   test("needs you + a summary → the label and the text isolated in <bdi>", () => {
     const html = pane({ handoffSummary: "يبغى يكلم موظف عن موعد التنظيف" });
     expect(html).toContain(ar.conversation.handoffSummary);
@@ -34,6 +34,27 @@ describe("conversation banner: the assistant's summary", () => {
 
   test("no summary → no label", () => {
     expect(pane({})).not.toContain(ar.conversation.handoffSummary);
+  });
+});
+
+describe("conversation banner: what the assistant does after a hand-off", () => {
+  const t = ar.conversation;
+  const texts = [t.stillAnswers, t.handled, t.paused, t.pausedByStaff, t.resume];
+  const shown = (agent: Partial<AgentState>) => texts.filter((text) => pane(agent).includes(text));
+
+  test("needs you, not paused → it still answers; the button marks the request as handled", () => {
+    expect(shown({ needsHuman: true, agentPaused: false })).toEqual([t.stillAnswers, t.handled]);
+  });
+  test("needs you and paused (medical, complaint, undelivered) → silent until resumed", () => {
+    expect(shown({ needsHuman: true, agentPaused: true })).toEqual([t.paused, t.resume]);
+  });
+  test("paused by a staff reply → returns by itself after 24 hours, or now with the button", () => {
+    expect(shown({ needsHuman: false, needsHumanReason: null, agentPaused: true })).toEqual([t.pausedByStaff, t.resume]);
+    expect(t.pausedByStaff).toContain("24");
+  });
+  test("nothing to say → no banner; English has its own texts", () => {
+    expect(shown({ needsHuman: false, needsHumanReason: null, agentPaused: false })).toEqual([]);
+    expect(pane({ agentPaused: false }, "en")).toContain(en.conversation.handled);
   });
 });
 
