@@ -85,6 +85,56 @@ const aiMessages = (conversationId: string) =>
 const conversationOf = (id: string) => prisma.conversation.findUniqueOrThrow({ where: { id } });
 const runOf = (triggerMessageId: string) => prisma.agentRun.findUnique({ where: { triggerMessageId } });
 
+describe("the agent returns after a staff reply", () => {
+  const HOUR = 3600_000;
+  const hoursLater = (hours: number) => () => new Date(Date.now() + hours * HOUR + 1000);
+
+  /** A conversation staff replied in just now, then a new customer message. */
+  async function staffRepliedThenCustomer() {
+    const b = await business();
+    const v = await visitor(b.scope, "مرحبا");
+    await sendStaffMessage(b.staff, v.conversationId, { clientMessageId: randomUUID(), body: "أهلاً، معك أحمد" });
+    const next = await post(b.scope, v.token, "كم التبييض؟");
+    return { b, v, next };
+  }
+
+  test("23 hours after the last staff message: still paused", async () => {
+    const { b, v, next } = await staffRepliedThenCustomer();
+    const model = fakeModel(() => answer("x"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model, now: hoursLater(23) })).toBe("SKIPPED");
+    expect(await runOf(next.id)).toMatchObject({ skipReason: "paused" });
+    expect(model.calls).toHaveLength(0);
+    expect((await conversationOf(v.conversationId)).agentPaused).toBe(true);
+  });
+
+  test("24 hours after it: the agent answers and is no longer paused", async () => {
+    const { b, v, next } = await staffRepliedThenCustomer();
+    const model = fakeModel(() => answer("التبييض بـ 800 ريال"));
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model, now: hoursLater(24) })).toBe("ANSWERED");
+    expect((await conversationOf(v.conversationId)).agentPaused).toBe(false);
+  });
+
+  test("the time counts from the last staff message, not the first", async () => {
+    const { b, v, next } = await staffRepliedThenCustomer();
+    const first = await prisma.message.findFirstOrThrow({ where: { conversationId: v.conversationId, senderType: "USER" } });
+    await prisma.message.update({ where: { id: first.id }, data: { createdAt: new Date(Date.now() - 48 * HOUR) } });
+    await sendStaffMessage(b.staff, v.conversationId, { clientMessageId: randomUUID(), body: "كيف أخدمك؟" });
+    const last = await post(b.scope, v.token, "كم التبييض؟");
+    expect(next.id).not.toBe(last.id);
+    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: last.id }, { model: fakeModel(() => answer("x")) })).toBe("SKIPPED");
+  });
+
+  test("a pause that waits for staff (medical, undelivered reply) never ends by itself", async () => {
+    const { b, v, next } = await staffRepliedThenCustomer();
+    for (const needsHumanReason of ["MEDICAL", "AGENT_ERROR"] as const) {
+      await prisma.conversation.update({ where: { id: v.conversationId }, data: { agentPaused: true, needsHuman: true, needsHumanReason } });
+      await prisma.agentRun.deleteMany({});
+      expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model: fakeModel(() => answer("x")), now: hoursLater(48) })).toBe("SKIPPED");
+    }
+    expect(await aiMessages(v.conversationId)).toHaveLength(0);
+  });
+});
+
 describe("runAgentTurn", () => {
   test("'كم التبييض؟' with 'تبييض 800' → ANSWERED, AI message mentions 800, run has sourceIds", async () => {
     const b = await business();

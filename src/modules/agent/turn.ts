@@ -1,5 +1,6 @@
 import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/prisma/client";
 import type { Tx } from "@/modules/crm/activity";
+import { agentIsSilentInTx } from "@/modules/agent/after-handoff";
 import { appointmentLine, closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
 import { loadCustomerContext } from "@/modules/agent/customer";
@@ -35,6 +36,9 @@ import { logger } from "@/shared/logging/logger";
 // medical, complaint, second wordless message) pauses the agent as always; UNKNOWN, GUARD_BLOCKED and FAILED
 // flag the conversation but do not pause it, so the agent keeps answering what it knows until opening time.
 // Fixed texts follow the language of the customer's message.
+//
+// A staff reply pauses the agent; that pause ends 24 hours after the last staff message (agent/after-handoff.ts),
+// checked when the customer writes again.
 //
 // When the agent will not answer at night (paused conversation, daily limit), the customer still gets one
 // code-written acknowledgement per closed stretch with the next opening ("closedAck", no model call), unless
@@ -224,7 +228,8 @@ export async function runAgentTurn(
     const ackOrSkip = async (reason: "paused" | "daily_limit") =>
       (closedNow && model && windowOpen ? await closedAck() : null) ?? (await skip(reason));
 
-    if (conversation.agentPaused || (conversation.needsHuman && !closedNow)) return await ackOrSkip("paused");
+    const silent = await agentIsSilentInTx(db, trigger.conversationId, conversation, now);
+    if (silent || (conversation.needsHuman && !closedNow)) return await ackOrSkip("paused");
     if (!windowOpen) return await skip("window_closed");
     const wordless = isWordless(trigger);
     if (!model) return await skip("not_configured");
@@ -280,13 +285,15 @@ export async function runAgentTurn(
           ? "staff_replied"
           : later.some((m) => m.direction === "INBOUND")
             ? "superseded"
-            : !locked || locked.agentPaused || (locked.needsHuman && !closed)
+            : !locked || (await agentIsSilentInTx(tx, trigger.conversationId, locked, now)) || (locked.needsHuman && !closed)
               ? "paused"
               : null;
       const usage = result
         ? { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, latencyMs: Date.now() - started }
         : { latencyMs: Date.now() - started };
       if (reason) return { outcome: await finish(tx, "SKIPPED", { skipReason: reason, ...usage }), skipReason: reason };
+      // Paused but not silent: the staff pause is over, the agent is back in this conversation.
+      if (locked.agentPaused) await tx.conversation.updateMany({ where: { id: trigger.conversationId }, data: { agentPaused: false } });
 
       const locale = customerLocale(transcriptOf(trigger) ?? trigger.body, context.workspace.defaultLocale);
       // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).

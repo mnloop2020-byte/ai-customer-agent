@@ -249,6 +249,24 @@ describe("runSweep: lost turns out of hours (Part 4c)", () => {
     expect(await runSweep({ model: replyModel(), client: null, now: () => day })).toMatchObject({ recovered: 0 });
     expect(await prisma.agentRun.count()).toBe(0);
   });
+
+  test("during opening hours: a staff pause older than 24 hours is over, so the lost turn is answered; a newer one is left alone", async () => {
+    const day = new Date("2026-12-16T10:00:00+03:00");
+    const old = await lostPaused("a", day);
+    const recent = await lostPaused("b", day);
+    for (const [p, hours] of [[old, 25], [recent, 23]] as const) {
+      // Before the customer's message: seq 1 is theirs, so the staff message takes a free lower one.
+      await prisma.message.create({
+        data: {
+          workspaceId: p.workspaceId, conversationId: p.conversationId, seq: 0, direction: "OUTBOUND", senderType: "USER",
+          body: "أهلاً", status: "SENT", createdAt: new Date(day.getTime() - hours * 60 * MIN),
+        },
+      });
+    }
+    expect(await runSweep({ model: replyModel(), client: null, now: () => day })).toMatchObject({ recovered: 1 });
+    expect(await aiReplies(old.conversationId)).toHaveLength(1);
+    expect(await aiReplies(recent.conversationId)).toHaveLength(0);
+  });
 });
 
 describe("runSweep: pending sends", () => {

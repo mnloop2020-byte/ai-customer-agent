@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { ModelClient } from "@/modules/agent/model";
 import { prepareConversationMedia, retryDueMedia, type PrepareDeps } from "@/modules/media/prepare";
+import { agentIsSilentInTx } from "@/modules/agent/after-handoff";
 import { isClosedForCustomer } from "@/modules/agent/hours";
 import { loadScheduleInTx } from "@/modules/agent/settings";
 import { runAgentTurn } from "@/modules/agent/turn";
@@ -18,7 +19,8 @@ import { drainConversation, drainDue } from "./outbox";
 //      on there and no agent_run exists for it → run the turn now, then considerAlert (as trigger.ts does).
 //      Never older: turning the agent on, or deploying, must not answer old messages. A paused or flagged
 //      conversation is included only while its business is closed (Part 4c: the turn may send the night's
-//      acknowledgement); during opening hours it is left to staff, as before;
+//      acknowledgement); during opening hours it is left to staff, unless its staff pause is over
+//      (24 hours after their last message, agent/after-handoff.ts);
 //   3. late messages: the same but 15 minutes–24 hours old, unread, no alert pending → alert only, never a
 //      late automatic reply;
 //   4. stuck turns: a run that never finished (crashed mid-turn), over 5 minutes old → alert only; a second
@@ -49,8 +51,8 @@ type Found = {
   conversationId: string;
   messageId: string;
   channel: "WEB_CHAT" | "WHATSAPP";
-  /** Lost-turn search only: the conversation is staff's unless the business is closed. */
-  staffOnly?: boolean;
+  agentPaused?: boolean; // lost-turn search only, like needsHuman
+  needsHuman?: boolean;
 };
 
 const errName = (error: unknown) => (error instanceof Error ? error.name : typeof error);
@@ -64,7 +66,7 @@ async function unansweredWithoutRun(now: Date, from: number, to: number, extra: 
       : Prisma.sql`AND c."lastReadSeq" < c."lastSeq" AND c."alertPendingSince" IS NULL`;
   return prisma.$queryRaw<Found[]>`
     SELECT c."workspaceId", c."id" AS "conversationId", m."id" AS "messageId", c."channel"::text AS "channel",
-      (c."agentPaused" OR c."needsHuman") AS "staffOnly"
+      c."agentPaused", c."needsHuman"
     FROM "conversation" c
     JOIN "message" m ON m."conversationId" = c."id" AND m."seq" = c."lastSeq"
     WHERE c."awaitingReply" = true
@@ -115,10 +117,10 @@ export async function runSweep(deps: SweepDeps = {}): Promise<SweepResult> {
   await step("lostTurns", async () => {
     for (const f of await unansweredWithoutRun(now, LOST_MIN_AGE, LOST_MAX_AGE, "agentCanAnswer")) {
       try {
-        if (f.staffOnly) {
-          const db = scopedDb({ workspaceId: f.workspaceId });
-          if (!isClosedForCustomer(await loadScheduleInTx(db, f.workspaceId, now), now)) continue;
-        }
+        const db = scopedDb({ workspaceId: f.workspaceId });
+        const state = { agentPaused: f.agentPaused === true, needsHuman: f.needsHuman === true };
+        const staffOnly = state.needsHuman || (await agentIsSilentInTx(db, f.conversationId, state, now));
+        if (staffOnly && !isClosedForCustomer(await loadScheduleInTx(db, f.workspaceId, now), now)) continue;
         await prepareConversationMedia(f.workspaceId, f.conversationId, mediaDeps);
         const outcome = await runAgentTurn({ workspaceId: f.workspaceId, triggerMessageId: f.messageId }, { model: deps.model, now: deps.now });
         if (outcome) result.recovered += 1;
