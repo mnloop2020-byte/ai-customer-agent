@@ -159,6 +159,10 @@ describe("pickModel", () => {
   it("names the parameters the product sends that the model does not list", () => {
     expect(pickModel(list({ supported_parameters: params.filter((p) => p !== "temperature") }), "x/y").unsupported).toEqual(["temperature"]);
   });
+  it("does not name temperature for a Claude model: the product does not send it there", () => {
+    const claude = list({ id: "anthropic/claude-haiku-5.5", supported_parameters: params.filter((p) => p !== "temperature") });
+    expect(pickModel(claude, "anthropic/claude-haiku-5.5").unsupported).toEqual([]);
+  });
 });
 
 describe("parseCommand", () => {

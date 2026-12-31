@@ -6,7 +6,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { composeReply, type AgentContext } from "@/modules/agent/compose";
-import { openRouterModel, type ModelClient } from "@/modules/agent/model";
+import { acceptsTemperature, openRouterModel, type ModelClient } from "@/modules/agent/model";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
 import { redis } from "@/shared/redis/client";
@@ -117,7 +117,7 @@ const modelsSchema = z.object({
 });
 
 /** What openRouterModel sends besides the schema; it only accepts providers that support all of it. */
-const SENT_PARAMETERS = ["response_format", "temperature", "max_tokens"];
+const sentParameters = (id: string) => ["response_format", "max_tokens", ...(acceptsTemperature(id) ? ["temperature"] : [])];
 
 /** Finds the model in OpenRouter's live list; throws when it cannot be used here. */
 export function pickModel(payload: unknown, id: string): { price: Price; unsupported: string[] } {
@@ -126,7 +126,7 @@ export function pickModel(payload: unknown, id: string): { price: Price; unsuppo
   if (!model.supported_parameters.includes("structured_outputs")) throw new Error(`"${id}" does not support structured_outputs, which the agent needs.`);
   const price = { input: model.pricing.prompt, output: model.pricing.completion };
   if (!(price.input >= 0 && price.output >= 0)) throw new Error(`"${id}" has no fixed price, so its cost cannot be limited.`);
-  return { price, unsupported: SENT_PARAMETERS.filter((p) => !model.supported_parameters.includes(p)) };
+  return { price, unsupported: sentParameters(id).filter((p) => !model.supported_parameters.includes(p)) };
 }
 
 export function parseCommand(argv: string[]) {

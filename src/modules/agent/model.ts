@@ -24,7 +24,21 @@ export class ModelError extends Error {
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_TIMEOUT_MS = 20_000;
 
+/**
+ * Claude models from 4.7 on do not take `temperature` (OpenRouter's model list, 2027-01-01). With
+ * `require_parameters`, sending it leaves no provider for the call, so it is not sent to any Claude model.
+ */
+export const acceptsTemperature = (model: string): boolean => !model.startsWith("anthropic/");
+
 type Attempt = { ok: true; result: ModelResult } | { ok: false; error: ModelError; retryable: boolean };
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ModelError("invalid_json");
+  }
+}
 
 function parseCompletion(payload: unknown, fallbackModel: string): ModelResult {
   const data = payload as {
@@ -34,12 +48,7 @@ function parseCompletion(payload: unknown, fallbackModel: string): ModelResult {
   } | null;
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new ModelError("invalid_json");
-  let json: unknown;
-  try {
-    json = JSON.parse(content);
-  } catch {
-    throw new ModelError("invalid_json");
-  }
+  const json = parseJson(content);
   const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
   return {
     json,
@@ -51,7 +60,7 @@ function parseCompletion(payload: unknown, fallbackModel: string): ModelResult {
 
 /**
  * OpenRouter client. Each attempt times out after `timeoutMs` (default 20 s). One retry, only for
- * temporary failures: 429, 5xx, a network error or a timeout. Other 4xx and unreadable replies fail at once.
+ * temporary failures: 429, 5xx, a network error or a timeout (also in the middle of the reply). Other 4xx and unreadable replies fail at once.
  */
 export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?: typeof fetch; timeoutMs?: number }): ModelClient {
   const fetchFn = opts.fetchFn ?? fetch;
@@ -73,7 +82,7 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
           messages,
           response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema } },
           provider: { require_parameters: true }, // route only to providers that honour the JSON schema
-          temperature: 0.2,
+          ...(acceptsTemperature(opts.model) ? { temperature: 0.2 } : {}),
           // A cap, not a cost: reasoning models (e.g. free Nemotron) spent 280–490 tokens thinking before the JSON
           // reply, so 600 cut some replies off (invalid_json). Non-reasoning models write ~100–200 tokens.
           max_tokens: 1500,
@@ -85,8 +94,10 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
         const retryable = response.status === 429 || response.status >= 500;
         return { ok: false, error: new ModelError("http", response.status), retryable };
       }
-      const payload = await response.json().catch(() => null);
-      return { ok: true, result: parseCompletion(payload, opts.model) };
+      // Read first, parse after: a reply that stalls or is cut off throws here and is retried (catch below);
+      // a complete body that is not JSON is the model's or provider's bad answer and is not.
+      const body = await response.text();
+      return { ok: true, result: parseCompletion(parseJson(body), opts.model) };
     } catch (error) {
       if (error instanceof ModelError) return { ok: false, error, retryable: false };
       if (timedOut) return { ok: false, error: new ModelError("timeout"), retryable: true };

@@ -20,8 +20,11 @@ function completion(content: string, status = 200) {
 
 const ok = () => completion(JSON.stringify({ outcome: "ANSWERED", reply: "800 ريال", sourceIds: ["svc1"], question: null, handoffReason: null }));
 
-/** A fetch that answers from a queue of responses (or errors) and records each request. */
-function queuedFetch(queue: Array<Response | Error | "hang">) {
+/**
+ * A fetch that answers from a queue of responses (or errors) and records each request. "hang": no answer at all;
+ * "stall": the headers arrive, then the body stops; "cut": the connection drops in the middle of the body.
+ */
+function queuedFetch(queue: Array<Response | Error | "hang" | "stall" | "cut">) {
   const requests: Array<{ url: string; init: RequestInit }> = [];
   const fn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     requests.push({ url: String(url), init: init ?? {} });
@@ -30,6 +33,16 @@ function queuedFetch(queue: Array<Response | Error | "hang">) {
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       });
+    }
+    if (next === "stall" || next === "cut") {
+      const body = new ReadableStream({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode("{"));
+          if (next === "cut") stream.error(new TypeError("terminated"));
+          init?.signal?.addEventListener("abort", () => stream.error(new DOMException("aborted", "AbortError")));
+        },
+      });
+      return new Response(body, { status: 200 });
     }
     if (next instanceof Error) throw next;
     if (!next) throw new Error("no more responses");
@@ -77,9 +90,19 @@ describe("openRouterModel", () => {
       messages: MESSAGES,
       response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema: SCHEMA } },
       provider: { require_parameters: true },
-      temperature: 0.2,
       max_tokens: 1500, // reasoning models spend most of it thinking before the JSON reply
     });
+  });
+
+  test("temperature is sent, except to Claude models: with require_parameters no provider would take the call", async () => {
+    const sent = async (model: string) => {
+      const f = queuedFetch([ok()]);
+      await openRouterModel({ apiKey: KEY, model, fetchFn: f.fn }).generate(MESSAGES, SCHEMA);
+      return JSON.parse(String(f.requests[0].init.body)) as Record<string, unknown>;
+    };
+    expect(await sent("nvidia/nemotron-3.5-super-vl:free")).toHaveProperty("temperature", 0.2);
+    expect(await sent("deepseek/deepseek-v4.1-flash")).toHaveProperty("temperature", 0.2);
+    expect(await sent("anthropic/claude-haiku-5.5")).not.toHaveProperty("temperature");
   });
 
   test("one retry on 503 then success; one retry on a network error", async () => {
@@ -119,6 +142,34 @@ describe("openRouterModel", () => {
     const error = await pending;
     expect(error.kind).toBe("timeout");
     expect(f.calls()).toBe(2);
+  });
+
+  test("a reply that starts, then stalls → timeout, retried once like any other timeout", async () => {
+    vi.useFakeTimers();
+    const f = queuedFetch(["stall", ok()]);
+    const pending = openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await pending).toMatchObject({ inputTokens: 321 });
+    expect(f.calls()).toBe(2);
+
+    const twice = queuedFetch(["stall", "stall"]);
+    const failed = errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: twice.fn }).generate(MESSAGES, SCHEMA));
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect((await failed).kind).toBe("timeout");
+    expect(twice.calls()).toBe(2);
+  });
+
+  test("a connection lost in the middle of the reply → retried once as a network error", async () => {
+    const f = queuedFetch(["cut", ok()]);
+    const result = await openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA).catch((error: unknown) => error);
+    expect(result).toMatchObject({ inputTokens: 321 });
+    expect(f.calls()).toBe(2);
+  });
+
+  test("a complete body that is not JSON → invalid_json, not retried", async () => {
+    const f = queuedFetch([new Response("<html>oops</html>", { status: 200 }), ok()]);
+    expect((await errorOf(openRouterModel({ apiKey: KEY, model: "m", fetchFn: f.fn }).generate(MESSAGES, SCHEMA))).kind).toBe("invalid_json");
+    expect(f.calls()).toBe(1);
   });
 
   test("non-JSON content or a missing choice → ModelError('invalid_json'), not retried", async () => {
