@@ -85,6 +85,105 @@ const aiMessages = (conversationId: string) =>
 const conversationOf = (id: string) => prisma.conversation.findUniqueOrThrow({ where: { id } });
 const runOf = (triggerMessageId: string) => prisma.agentRun.findUnique({ where: { triggerMessageId } });
 
+describe("after a hand-off the agent keeps answering what it knows", () => {
+  type Reply = Parameters<typeof fakeModel>[0];
+  const PARKING = unknown("سأتأكد من الفريق", "هل يوجد مواقف؟");
+  const PERSON = handoff("سيكمل معك أحد من الفريق", "CUSTOMER_REQUEST");
+  const failed: Reply = () => {
+    throw new Error("provider down");
+  };
+
+  /** A conversation whose first message was handed off with `first`; `say` runs one more customer message. */
+  async function handedOff(first: object, template: "GENERAL" | "CLINIC" = "GENERAL") {
+    const b = await business("a", template);
+    const v = await visitor(b.scope, "الرسالة الأولى");
+    const run = async (messageId: string, respond: Reply) => {
+      const model = fakeModel(respond);
+      const outcome = await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: messageId }, { model });
+      return { messageId, outcome, model, texts: (await aiMessages(v.conversationId)).map((m) => m.body), c: await conversationOf(v.conversationId) };
+    };
+    await run(v.messageId, () => first);
+    const say = async (respond: Reply) => run((await post(b.scope, v.token, "رسالة أخرى")).id, respond);
+    return { b, v, say };
+  }
+
+  test("a question it knows is answered; the conversation still needs a person", async () => {
+    const { say } = await handedOff(PARKING);
+    const r = await say(() => answer("التبييض بـ 800 ريال"));
+    expect(r.outcome).toBe("ANSWERED");
+    expect(r.texts).toEqual(["سأتأكد من الفريق", "التبييض بـ 800 ريال"]);
+    expect([r.c.needsHuman, r.c.needsHumanReason, r.c.agentPaused, r.c.awaitingReply]).toEqual([true, "AGENT_UNKNOWN", false, false]);
+  });
+
+  test.each<[string, Reply, string, number]>([
+    ["UNKNOWN", () => unknown("سأتأكد أيضاً", "هل يوجد واي فاي؟"), "UNKNOWN", 2],
+    ["GUARD_BLOCKED", () => answer("بـ 999 ريال"), "GUARD_BLOCKED", 2],
+    ["FAILED", failed, "FAILED", 1],
+  ])("a second question it cannot answer (%s): no second promise, saved for the team", async (_, respond, outcome, questions) => {
+    const { say } = await handedOff(PARKING);
+    const r = await say(respond);
+    expect(r.outcome).toBe(outcome);
+    expect(r.texts).toEqual(["سأتأكد من الفريق"]);
+    expect(await runOf(r.messageId)).toMatchObject({ outcome, replyMessageId: null });
+    expect([r.c.needsHuman, r.c.needsHumanReason, r.c.awaitingReply]).toEqual([true, "AGENT_UNKNOWN", true]);
+    expect(await prisma.unansweredQuestion.count({ where: { status: "OPEN" } })).toBe(questions);
+  });
+
+  test("asking for a person after an unknown question gets a reply and a new alert", async () => {
+    const { b, v, say } = await handedOff(PARKING);
+    expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: v.messageId })).toBe("sent");
+    const r = await say(() => PERSON);
+    expect(r.texts.at(-1)).toBe("سيكمل معك أحد من الفريق");
+    expect([r.c.needsHumanReason, r.c.agentPaused, r.c.alertPendingSince]).toEqual(["CUSTOMER_REQUEST", false, null]);
+    expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: r.messageId })).toBe("sent");
+  });
+
+  test("a lesser reason never replaces a more serious one, and the summary stays", async () => {
+    const { say } = await handedOff({ ...PERSON, summary: "يريد التحدث مع موظف." });
+    const r = await say(() => PARKING);
+    expect(r.texts).toHaveLength(1);
+    expect([r.c.needsHumanReason, r.c.handoffSummary]).toEqual(["CUSTOMER_REQUEST", "يريد التحدث مع موظف."]);
+  });
+
+  test("asking for a person again: silent, and the team gets the newer summary", async () => {
+    const { say } = await handedOff({ ...PERSON, summary: "يريد موظفاً." });
+    const r = await say(() => ({ ...PERSON, summary: "يريد موظفاً بخصوص الفاتورة." }));
+    expect(r.texts).toHaveLength(1);
+    expect(r.c.handoffSummary).toBe("يريد موظفاً بخصوص الفاتورة.");
+  });
+
+  test("a medical question in a flagged conversation: the emergency line is sent and the agent stops", async () => {
+    const { say } = await handedOff(PERSON, "CLINIC");
+    const r = await say(() => handoff("سيساعدك الفريق", "MEDICAL"));
+    expect(r.texts.at(-1)).toContain("توجّه إلى أقرب طوارئ فوراً");
+    expect([r.c.needsHumanReason, r.c.agentPaused]).toEqual(["MEDICAL", true]);
+  });
+
+  test.each(["MEDICAL", "COMPLAINT"] as const)("after %s the agent stays silent", async (reason) => {
+    const { say } = await handedOff(handoff("سيساعدك الفريق", reason), "CLINIC");
+    const r = await say(() => answer("x"));
+    expect(r.outcome).toBe("SKIPPED");
+    expect(await runOf(r.messageId)).toMatchObject({ skipReason: "paused" });
+    expect(r.model.calls).toHaveLength(0);
+  });
+
+  test("the model is told that the team already knows, only once the conversation is flagged", async () => {
+    const { say } = await handedOff(PARKING);
+    const r = await say(() => answer("أهلاً"));
+    expect(r.model.calls[0][0].content).toContain("The team already knows");
+  });
+
+  test("two wordless messages hand off, then a written one is answered", async () => {
+    const b = await business();
+    const wa = await onWhatsApp(b.workspaceId);
+    const run = async (type: MessageContentType, text: string) =>
+      runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: (await wa.send(type, text)).messageId }, { model: fakeModel(() => answer("أهلاً")) });
+    expect(await run("AUDIO", "")).toBe("ASKED_TO_WRITE");
+    expect(await run("AUDIO", "")).toBe("HANDOFF");
+    expect(await run("TEXT", "كم التبييض؟")).toBe("ANSWERED");
+  });
+});
+
 describe("the agent returns after a staff reply", () => {
   const HOUR = 3600_000;
   const hoursLater = (hours: number) => () => new Date(Date.now() + hours * HOUR + 1000);
@@ -176,7 +275,7 @@ describe("runAgentTurn", () => {
     expect(pendingAfter()).toBe(1);
   });
 
-  test("UNKNOWN → honest reply, needsHuman AGENT_UNKNOWN, paused, one OPEN question; the next message gets no reply", async () => {
+  test("UNKNOWN → honest reply, needsHuman AGENT_UNKNOWN, one OPEN question", async () => {
     const b = await business();
     const v = await visitor(b.scope, "هل عندكم مواقف؟");
     const model = fakeModel(() => unknown("خلني أتأكد لك من الفريق", "هل يوجد مواقف سيارات؟"));
@@ -184,17 +283,11 @@ describe("runAgentTurn", () => {
     expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model })).toBe("UNKNOWN");
     expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual(["خلني أتأكد لك من الفريق"]);
     const c = await conversationOf(v.conversationId);
-    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", true]);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", false]);
     const questions = await prisma.unansweredQuestion.findMany();
     expect(questions).toEqual([
       expect.objectContaining({ conversationId: v.conversationId, messageId: v.messageId, question: "هل يوجد مواقف سيارات؟", status: "OPEN" }),
     ]);
-
-    const next = await post(b.scope, v.token, "طيب؟");
-    expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model })).toBe("SKIPPED");
-    expect(await runOf(next.id)).toMatchObject({ skipReason: "paused" });
-    expect(await aiMessages(v.conversationId)).toHaveLength(1);
-    expect(model.calls).toHaveLength(1);
   });
 
   test("UNKNOWN without a question falls back to the customer's message, cut to 300 characters", async () => {
@@ -216,7 +309,7 @@ describe("runAgentTurn", () => {
     expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([fixedReply("ar", "guardBlocked")]);
     expect(fixedReply("ar", "guardBlocked")).not.toMatch(/\d/);
     const c = await conversationOf(v.conversationId);
-    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", true]);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_UNKNOWN", false]);
     expect((await prisma.unansweredQuestion.findFirstOrThrow()).question).toBe("كم الحشوة؟");
     expect(await runOf(v.messageId)).toMatchObject({ outcome: "GUARD_BLOCKED", sourceIds: [] });
   });
@@ -243,7 +336,7 @@ describe("runAgentTurn", () => {
       expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: fresh.id }, { model: fakeModel(respond) })).toBe("FAILED");
       expect((await aiMessages(v.conversationId)).at(-1)?.body).toBe(fixedReply("ar", "failed"));
       const c = await conversationOf(v.conversationId);
-      expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_ERROR", true]);
+      expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "AGENT_ERROR", false]);
     }
     expect(await prisma.unansweredQuestion.count()).toBe(0);
   });
@@ -480,7 +573,7 @@ describe("runAgentTurn on WhatsApp", () => {
     expect(pendingAfter()).toBe(1);
   });
 
-  test("second caption-less non-text in a row → nonTextHandoff, needsHuman NON_TEXT, paused, considerAlert alerts", async () => {
+  test("second caption-less non-text in a row → nonTextHandoff, needsHuman NON_TEXT, considerAlert alerts", async () => {
     const b = await business();
     const wa = await onWhatsApp(b.workspaceId);
     const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
@@ -492,7 +585,7 @@ describe("runAgentTurn on WhatsApp", () => {
     expect(model.calls).toHaveLength(0);
     expect((await aiMessages(second.conversationId)).map((r) => r.body)).toEqual([fixedReply("ar", "askToWrite"), fixedReply("ar", "nonTextHandoff")]);
     const c = await conversationOf(second.conversationId);
-    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "NON_TEXT", true]);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused]).toEqual([true, "NON_TEXT", false]);
     expect(await prisma.unansweredQuestion.count()).toBe(0);
     expect(await considerAlert({ workspaceId: b.workspaceId, triggerMessageId: second.messageId })).toBe("sent");
   });
@@ -679,7 +772,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     paused: boolean;
     question: boolean;
   }> = [
-    { name: "HANDOFF / CUSTOMER_REQUEST", model: () => fakeModel(() => handoff("بيكلمك أحد الحين", "CUSTOMER_REQUEST")), outcome: "HANDOFF", kind: "handoff", reason: "CUSTOMER_REQUEST", paused: true, question: false },
+    { name: "HANDOFF / CUSTOMER_REQUEST", model: () => fakeModel(() => handoff("بيكلمك أحد الحين", "CUSTOMER_REQUEST")), outcome: "HANDOFF", kind: "handoff", reason: "CUSTOMER_REQUEST", paused: false, question: false },
     { name: "HANDOFF / MEDICAL", model: () => fakeModel(() => handoff("بيساعدك أحد", "MEDICAL")), outcome: "HANDOFF", kind: "medical", reason: "MEDICAL", paused: true, question: false },
     { name: "HANDOFF / COMPLAINT", model: () => fakeModel(() => handoff("نعتذر", "COMPLAINT")), outcome: "HANDOFF", kind: "complaint", reason: "COMPLAINT", paused: true, question: false },
     { name: "UNKNOWN", model: () => fakeModel(() => unknown("خلني أتأكد", "هل عندكم مواقف؟")), outcome: "UNKNOWN", kind: "unknown", reason: "AGENT_UNKNOWN", paused: false, question: true },
@@ -716,7 +809,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     expect([c.needsHuman, c.needsHumanWhileClosed, c.closedNoticeUntil]).toEqual([false, false, null]);
   });
 
-  test("closed, wordless: first → askToWrite unchanged; second → closed handoff text, NON_TEXT, paused", async () => {
+  test("closed, wordless: first → askToWrite unchanged; second → closed handoff text, NON_TEXT", async () => {
     const b = await withHours();
     const wa = await onWhatsApp(b.workspaceId);
     const model = fakeModel(() => answer("لا يجب أن يُستدعى"));
@@ -726,10 +819,10 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     expect(await turn(b.workspaceId, second.messageId, WED_NIGHT, model)).toBe("HANDOFF");
     expect((await aiMessages(second.conversationId)).map((m) => m.body)).toEqual([fixedReply("ar", "askToWrite"), closed("handoff")]);
     const c = await conversationOf(second.conversationId);
-    expect([c.needsHumanReason, c.agentPaused, c.needsHumanWhileClosed]).toEqual(["NON_TEXT", true, true]);
+    expect([c.needsHumanReason, c.agentPaused, c.needsHumanWhileClosed]).toEqual(["NON_TEXT", false, true]);
   });
 
-  test("night UNKNOWN keeps the agent answering; once open, the same conversation is staff's", async () => {
+  test("night UNKNOWN keeps the agent answering, also once the business is open", async () => {
     const b = await withHours();
     const v = await visitor(b.scope, "عندكم مواقف؟");
     expect(await turn(b.workspaceId, v.messageId, WED_NIGHT, fakeModel(() => unknown("خلني أتأكد", "مواقف؟")))).toBe("UNKNOWN");
@@ -737,8 +830,8 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     expect(await turn(b.workspaceId, known.id, at("2026-12-16T23:05"), fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId])))).toBe("ANSWERED");
 
     const morning = await post(b.scope, v.token, "صباح الخير");
-    expect(await turn(b.workspaceId, morning.id, at("2026-12-17T09:05"), fakeModel(() => answer("أهلاً")))).toBe("SKIPPED");
-    expect(await runOf(morning.id)).toMatchObject({ skipReason: "paused" });
+    expect(await turn(b.workspaceId, morning.id, at("2026-12-17T09:05"), fakeModel(() => answer("أهلاً")))).toBe("ANSWERED");
+    expect((await conversationOf(v.conversationId)).needsHuman).toBe(true);
   });
 
   test("two UNKNOWN the same night → the second gets the short 'again' text", async () => {
@@ -750,6 +843,31 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     await turn(b.workspaceId, again.id, at("2026-12-16T23:30"), model);
     expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("unknown"), "سجّلت هذا السؤال للفريق أيضاً."]);
     expect(await prisma.unansweredQuestion.count()).toBe(2);
+  });
+
+  test("asking for a person twice the same night → one closed text; the agent still answers what it knows", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "ابغى أكلم موظف");
+    const person = fakeModel(() => handoff("بيكلمك أحد", "CUSTOMER_REQUEST"));
+    await turn(b.workspaceId, v.messageId, WED_NIGHT, person);
+    const again = await post(b.scope, v.token, "وين الموظف؟");
+    expect(await turn(b.workspaceId, again.id, at("2026-12-16T23:05"), person)).toBe("HANDOFF");
+    const known = await post(b.scope, v.token, "كم التبييض؟");
+    await turn(b.workspaceId, known.id, at("2026-12-16T23:10"), fakeModel(() => answer("التبييض بـ 800 ريال")));
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual([closed("handoff"), "التبييض بـ 800 ريال"]);
+  });
+
+  test("a daytime request asked again at night → the night text with the next opening, once", async () => {
+    const b = await withHours();
+    const v = await visitor(b.scope, "ابغى موظف");
+    const person = fakeModel(() => handoff("بيكلمك أحد", "CUSTOMER_REQUEST"));
+    await turn(b.workspaceId, v.messageId, at("2026-12-16T10:00"), person);
+    for (const minute of ["00", "05"]) {
+      const m = await post(b.scope, v.token, "ما أحد رد علي");
+      await turn(b.workspaceId, m.id, at(`2026-12-16T23:${minute}`), person);
+    }
+    expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual(["بيكلمك أحد", closed("handoff")]);
+    expect((await conversationOf(v.conversationId)).needsHumanWhileClosed).toBe(false); // it arrived during the day
   });
 
   test("two messages a second apart at night → one closed text", async () => {
@@ -807,7 +925,7 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     expect([c.needsHuman, c.needsHumanWhileClosed, c.closedNoticeUntil]).toEqual([true, false, null]);
   });
 
-  test("open, MEDICAL (clinic) → the model's reply plus the emergency line; COMPLAINT → paused like a request", async () => {
+  test("open, MEDICAL (clinic) → the model's reply plus the emergency line; COMPLAINT → paused", async () => {
     const b = await withHours("a", "CLINIC");
     const v = await visitor(b.scope, "عندي ألم في السن");
     await turn(b.workspaceId, v.messageId, at("2026-12-16T10:00"), fakeModel(() => handoff("بيساعدك أحد من الفريق", "MEDICAL")));
@@ -874,14 +992,14 @@ describe("runAgentTurn out of hours (Part 4c)", () => {
     expect(c.awaitingReply).toBe(true);
   });
 
-  test("a daytime handoff still pending: the night message gets closedAck; the agent stays paused", async () => {
+  test("a daytime complaint still pending: the night message gets closedAck; the agent stays paused", async () => {
     const b = await withHours();
-    const v = await visitor(b.scope, "ابغى موظف");
-    await turn(b.workspaceId, v.messageId, at("2026-12-16T10:00"), fakeModel(() => handoff("بيكلمك أحد", "CUSTOMER_REQUEST")));
+    const v = await visitor(b.scope, "خدمتكم سيئة");
+    await turn(b.workspaceId, v.messageId, at("2026-12-16T10:00"), fakeModel(() => handoff("بيكلمك أحد", "COMPLAINT")));
     const night = await post(b.scope, v.token, "ما أحد رد علي");
     expect(await turn(b.workspaceId, night.id, WED_NIGHT, fakeModel(() => answer("x")))).toBe("CLOSED_ACK");
     const c = await conversationOf(v.conversationId);
-    expect([c.agentPaused, c.needsHuman, c.needsHumanReason, c.needsHumanWhileClosed, c.awaitingReply]).toEqual([true, true, "CUSTOMER_REQUEST", false, true]);
+    expect([c.agentPaused, c.needsHuman, c.needsHumanReason, c.needsHumanWhileClosed, c.awaitingReply]).toEqual([true, true, "COMPLAINT", false, true]);
     expect((await aiMessages(v.conversationId)).map((m) => m.body)).toEqual(["بيكلمك أحد", closed("ack")]);
   });
 

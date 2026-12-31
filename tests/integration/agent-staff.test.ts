@@ -129,7 +129,8 @@ describe("staff controls", () => {
   test("resume clears both flags and writes agent.resumed; the agent answers the next customer message, not older ones", async () => {
     const b = await business();
     const v = await visitor(b.scope);
-    await unknownTurn(b, v);
+    const complaint = fakeModel(() => handoff("نعتذر لك", "COMPLAINT")); // a hand-off that stops the agent
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: complaint });
     const ignored = await post(b.scope, v.token, "طيب؟");
     const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
     expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: ignored.id }, { model })).toBe("SKIPPED");
@@ -178,7 +179,7 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false, handoffSummary: null });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: false, arrivedClosed: false, handoffSummary: null });
   });
 
   test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {

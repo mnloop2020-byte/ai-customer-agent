@@ -17,7 +17,7 @@ import { drainConversation, drainDue } from "./outbox";
 //   1. sends due PENDING messages (retries, and sends lost before their immediate attempt);
 //   2. lost turns: the customer's message is the latest in its conversation, 2–15 minutes old, the agent is
 //      on there and no agent_run exists for it → run the turn now, then considerAlert (as trigger.ts does).
-//      Never older: turning the agent on, or deploying, must not answer old messages. A paused or flagged
+//      Never older: turning the agent on, or deploying, must not answer old messages. A paused
 //      conversation is included only while its business is closed (Part 4c: the turn may send the night's
 //      acknowledgement); during opening hours it is left to staff, unless its staff pause is over
 //      (24 hours after their last message, agent/after-handoff.ts);
@@ -119,8 +119,8 @@ export async function runSweep(deps: SweepDeps = {}): Promise<SweepResult> {
       try {
         const db = scopedDb({ workspaceId: f.workspaceId });
         const state = { agentPaused: f.agentPaused === true, needsHuman: f.needsHuman === true };
-        const staffOnly = state.needsHuman || (await agentIsSilentInTx(db, f.conversationId, state, now));
-        if (staffOnly && !isClosedForCustomer(await loadScheduleInTx(db, f.workspaceId, now), now)) continue;
+        const silent = await agentIsSilentInTx(db, f.conversationId, state, now);
+        if (silent && !isClosedForCustomer(await loadScheduleInTx(db, f.workspaceId, now), now)) continue;
         await prepareConversationMedia(f.workspaceId, f.conversationId, mediaDeps);
         const outcome = await runAgentTurn({ workspaceId: f.workspaceId, triggerMessageId: f.messageId }, { model: deps.model, now: deps.now });
         if (outcome) result.recovered += 1;

@@ -310,7 +310,7 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
 
   const expectNotRecordedHandoff = async (conversationId: string, summary: string) => {
     const c = await conversationOf(conversationId);
-    expect([c.needsHuman, c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual([true, "CUSTOMER_REQUEST", true, summary]);
+    expect([c.needsHuman, c.needsHumanReason, c.agentPaused, c.handoffSummary]).toEqual([true, "CUSTOMER_REQUEST", false, summary]);
     expect((await lastAi(conversationId)).body).toBe(NOT_RECORDED);
     expect(c.appointmentDraft).toBeNull();
   };
@@ -342,12 +342,19 @@ describe("the turn records clinic appointment requests (draft → checked yes)",
     expectNoPii(activities, ["+966501234567", "تنظيف"]);
   });
 
-  test("a yes with no draft → the fixed 'couldn't record' reply, CUSTOMER_REQUEST + paused, code summary, run HANDOFF", async () => {
+  test("a yes with no draft → the fixed 'couldn't record' reply, CUSTOMER_REQUEST, code summary, run HANDOFF", async () => {
     const t = await clinicOnWhatsApp();
     const y = await t.say("إيه سجل لي", yes);
     expect(y.outcome).toBe("HANDOFF");
     await expectNotRecordedHandoff(y.conversationId, "طلب موعداً ولم يكتمل تسجيله.");
     expect(await requestsOf(y.contactId)).toEqual([]);
+  });
+
+  test("a yes that cannot be recorded is always answered, also in a conversation already handed off", async () => {
+    const t = await clinicOnWhatsApp();
+    await t.say("أبغى موظف", clinicReply(handoff("سيكمل معك أحد", "CUSTOMER_REQUEST"), {}));
+    const y = await t.say("إيه سجل لي", yes);
+    await expectNotRecordedHandoff(y.conversationId, "طلب موعداً ولم يكتمل تسجيله.");
   });
 
   test("a staff message between the read-back and the yes → not recorded", async () => {

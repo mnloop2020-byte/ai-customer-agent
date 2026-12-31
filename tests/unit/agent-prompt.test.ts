@@ -139,6 +139,15 @@ describe("buildPrompt", () => {
     expect(system(buildPrompt(input()))).not.toContain("voice-note transcript");
   });
 
+  test("the 'team already knows' rule appears only in a flagged conversation, and changes nothing else", () => {
+    const plain = system(buildPrompt(input()));
+    const flagged = system(buildPrompt(input({ teamNotified: true })));
+    const added = flagged.split("\n").filter((line) => !plain.split("\n").includes(line));
+    expect(plain).not.toContain("The team already knows");
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatch(/The team already knows.*latest message.*do not say again/);
+  });
+
   test("complaint rule (Part 4c)", () => {
     expect(system(buildPrompt(input()))).toContain(
       '- If the customer complains about the service, staff, waiting, or is clearly upset, set outcome "HANDOFF" with handoffReason "COMPLAINT" and apologise briefly.',

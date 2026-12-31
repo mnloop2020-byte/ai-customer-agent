@@ -25,6 +25,8 @@ export type PromptInput = {
   now: Date;
   /** The customer's known facts and (clinics) appointment requests; shown under "customer" only when given. */
   customer?: CustomerContext;
+  /** The conversation is already flagged for the team (after a hand-off the agent keeps answering what it knows). */
+  teamNotified?: true;
 };
 
 /** Messages of context sent with each turn. */
@@ -51,6 +53,11 @@ function rules(input: PromptInput): string {
   if (isClosedForCustomer(input.schedule, input.now)) {
     // Only while closed, so the prompt inside opening hours stays as before (Part 4c).
     lines.push('- When "openNow" is false, never invite the customer to come, call or expect a reply now.');
+  }
+  if (input.teamNotified) {
+    lines.push(
+      "- The team already knows about an earlier request in this conversation. Answer only the customer's latest message, and do not say again that you will check or that someone will contact them. If they only ask for news about it, set outcome \"HANDOFF\" with handoffReason \"CUSTOMER_REQUEST\".",
+    );
   }
   if (input.history.slice(-HISTORY_LIMIT).some((m) => m.attachment)) {
     // Only when there is one, so the prompt of a conversation without attachments stays exactly as before.

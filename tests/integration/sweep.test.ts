@@ -155,7 +155,7 @@ describe("runSweep: lost agent turns", () => {
     expect(await prisma.agentRun.count()).toBe(0);
   });
 
-  test("latest message is a staff/AI reply, agent off, paused or needsHuman → untouched", async () => {
+  test("latest message is a staff/AI reply, agent off or paused → untouched; flagged but not paused → answered", async () => {
     const replied = await business("a");
     const r = await webMessage(replied.scope);
     await sendStaffMessage(replied.owner, r.conversationId, { clientMessageId: randomUUID(), body: "أهلاً" });
@@ -180,9 +180,9 @@ describe("runSweep: lost agent turns", () => {
     await prisma.conversation.update({ where: { id: n.conversationId }, data: { needsHuman: true, needsHumanReason: "AGENT_UNKNOWN" } });
 
     const model = replyModel();
-    expect(await runSweep({ model, client: null, now: later(3 * MIN) })).toMatchObject({ recovered: 0 });
-    expect(model.calls).toHaveLength(0);
-    expect(await prisma.agentRun.count()).toBe(0);
+    expect(await runSweep({ model, client: null, now: later(3 * MIN) })).toMatchObject({ recovered: 1 });
+    expect(model.calls).toHaveLength(1);
+    expect((await prisma.agentRun.findMany()).map((r) => r.conversationId)).toEqual([n.conversationId]);
   });
 
   test("run with null outcome older than 5 min → considerAlert, no second reply", async () => {
