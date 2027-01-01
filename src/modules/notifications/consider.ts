@@ -73,3 +73,23 @@ export async function considerAlert(
     return null;
   }
 }
+
+/**
+ * The second alert of a hand-off nobody has acted on (agent/reassure.ts, which decides when and only once). It goes
+ * out even when the first alert is pending or was read: reading is not replying. Never throws.
+ */
+export async function remindTeam(input: { workspaceId: string; conversationId: string }, deps?: NotifyDeps): Promise<void> {
+  const { workspaceId, conversationId } = input;
+  try {
+    const db = scopedDb({ workspaceId });
+    const conversation = await db.conversation.findFirst({
+      where: { id: conversationId, needsHuman: true },
+      select: { contact: { select: { displayName: true } } },
+    });
+    if (!conversation) return;
+    await db.conversation.updateMany({ where: { id: conversationId }, data: { alertPendingSince: new Date() } });
+    await notify({ workspaceId, conversationId, contactName: conversation.contact.displayName, reason: "STILL_WAITING" }, deps);
+  } catch (error) {
+    logger.error({ workspaceId, conversationId, errName: error instanceof Error ? error.name : typeof error }, "team reminder failed");
+  }
+}

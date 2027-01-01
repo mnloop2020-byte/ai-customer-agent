@@ -76,7 +76,9 @@ describe("buildPrompt", () => {
     expect(content).toMatch(/automated/i);
     expect(content).toMatch(/UNKNOWN/);
     expect(content).toMatch(/HANDOFF/);
-    expect(content).toMatch(/Gulf/i);
+    // Customers come from every Arab country (Turkey market, owner 2026-12-27).
+    expect(content).toMatch(/simple, neutral Arabic/i);
+    expect(content).not.toMatch(/Gulf|Khaleeji/i);
   });
 
   test("history keeps the last 20, customer→user, staff/agent→assistant", () => {
@@ -135,6 +137,15 @@ describe("buildPrompt", () => {
     expect(system(prompt)).toContain("When you repeat a number that you only heard in a voice note, ask it back as a question");
     expect(system(prompt)).not.toContain("attachment you cannot see");
     expect(system(buildPrompt(input()))).not.toContain("voice-note transcript");
+  });
+
+  test("the 'team already knows' rule appears only in a flagged conversation, and changes nothing else", () => {
+    const plain = system(buildPrompt(input()));
+    const flagged = system(buildPrompt(input({ teamNotified: true })));
+    const added = flagged.split("\n").filter((line) => !plain.split("\n").includes(line));
+    expect(plain).not.toContain("The team already knows");
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatch(/The team already knows.*latest message.*do not say again/);
   });
 
   test("complaint rule (Part 4c)", () => {
@@ -244,6 +255,12 @@ describe("buildPrompt", () => {
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }))).toMatch(/include (the|that) number in the read-back/i);
       expect(rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: false } }))).not.toMatch(ask);
       expect(rulesOf(as("CLINIC"))).not.toMatch(ask);
+    });
+
+    test("CLINIC: the phone is asked with its country code, and no example number (the guard would block it)", () => {
+      const rules = rulesOf(as("CLINIC", { customer: { knownFacts: {}, appointments: [], needsPhone: true } }));
+      expect(rules).toMatch(/with its country code/i);
+      expect(rules).toMatch(/never write an example number/i);
     });
 
     test("REAL_ESTATE: at most one question about one missing fact, never repeated, never in HANDOFF/UNKNOWN", () => {

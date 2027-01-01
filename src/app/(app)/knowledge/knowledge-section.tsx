@@ -13,7 +13,15 @@ import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
 import { ItemForm } from "./item-form";
 
 /** One catalog section (services, branches, policies or FAQ): list, add, edit inline, archive. */
-export function KnowledgeSection({ kind, items }: { kind: KnowledgeKind; items: KnowledgeItemView[] }) {
+export function KnowledgeSection({
+  kind,
+  items,
+  defaultCurrency,
+}: {
+  kind: KnowledgeKind;
+  items: KnowledgeItemView[];
+  defaultCurrency: string;
+}) {
   const t = useTranslations("knowledge");
   const format = useFormatter();
   const { pending, run } = useCrmAction();
@@ -60,7 +68,7 @@ export function KnowledgeSection({ kind, items }: { kind: KnowledgeKind; items: 
 
       {open === "new" && (
         <div className="rounded-2xl border border-black/7 bg-white p-4">
-          <ItemForm kind={kind} onDone={() => setOpen(null)} />
+          <ItemForm kind={kind} defaultCurrency={defaultCurrency} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -74,7 +82,7 @@ export function KnowledgeSection({ kind, items }: { kind: KnowledgeKind; items: 
           {items.map((item) =>
             open === item.id ? (
               <li key={item.id} className="rounded-xl bg-canvas/60 p-3">
-                <ItemForm kind={kind} item={item} onDone={() => setOpen(null)} />
+                <ItemForm kind={kind} defaultCurrency={defaultCurrency} item={item} onDone={() => setOpen(null)} />
               </li>
             ) : (
               <li key={item.id} className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-canvas">

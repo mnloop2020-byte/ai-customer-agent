@@ -4,8 +4,8 @@ import { nationalDigits, normalizePhone } from "@/modules/crm/normalize";
 // Numbers the customer wrote or said (agent writes to the CRM). Code checks the facts the model records against
 // them: a budget must be an amount the customer gave, and a call-back phone a number the customer typed.
 
-/** A number (1,200,000 / 1.5 / 800), then optionally a multiplier word, with or without a space. */
-const AMOUNT = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(ألف|الف|آلاف|الاف|مليون|ملايين|million(?![a-z])|k(?![a-z])|m(?![a-z])))?/giu;
+/** A number (1,200,000 / 1.200.000 / 1.5 / 800), then optionally a multiplier word, with or without a space. */
+const AMOUNT = /(\d{1,3}(?:,\d{3})+|[1-9]\d{0,2}(?:\.\d{3})+(?!\d)|\d+(?:\.\d+)?)(?:\s*(ألف|الف|آلاف|الاف|مليون|ملايين|million(?![a-z])|k(?![a-z])|m(?![a-z])))?/giu;
 
 function multiplier(word: string | undefined): number {
   if (!word) return 1;
@@ -21,7 +21,10 @@ export function customerAmounts(texts: string[]): Set<number> {
   const amounts = new Set<number>();
   for (const text of texts) {
     for (const match of asciiDigits(text).matchAll(AMOUNT)) {
-      const value = Number(match[1].replace(/,/g, ""));
+      const number = match[1].replace(/,/g, "");
+      // "45.000 ليرة" is 45000 (Turkish thousands), but "1.250 مليون" is one and a quarter million.
+      const dotThousands = !match[2] && /^[1-9]\d{0,2}(?:\.\d{3})+$/.test(number);
+      const value = Number(dotThousands ? number.replaceAll(".", "") : number);
       if (!Number.isFinite(value)) continue;
       amounts.add(round2(value));
       if (match[2]) amounts.add(round2(value * multiplier(match[2])));

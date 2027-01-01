@@ -30,6 +30,17 @@ describe("customerAmounts", () => {
     expect(has("1,200,000", 1200000)).toBe(true);
   });
 
+  test("a dot before three digits is a thousands separator, as in Turkey", () => {
+    expect(customerAmounts(["ميزانيتي 45.000 ليرة"])).toEqual(new Set([45000]));
+    expect(has("1.250.000 TL", 1250000)).toBe(true);
+    expect(has("99.50", 99.5)).toBe(true);
+  });
+
+  test("before a multiplier word the dot is a decimal point", () => {
+    expect(has("1.250 مليون", 1250000)).toBe(true);
+    expect(has("1.250 مليون", 1250000000)).toBe(false);
+  });
+
   test("a Latin letter that starts a word is not a multiplier", () => {
     expect(has("3 meters", 3000000)).toBe(false);
     expect(has("800 kids", 800000)).toBe(false);

@@ -28,6 +28,14 @@ describe("numbersIn", () => {
     expect(numbersIn("1,500 و ١٬٥٠٠ و 800.00 و 12.50 و ١٢٫٥")).toEqual(["1500", "1500", "800", "12.5", "12.5"]);
   });
 
+  test("a dot before groups of exactly three digits is a thousands separator, as prices are written in Turkey", () => {
+    expect(numbersIn("45.000 و ٤٥.٠٠٠ و 1.250.000 و 1.250.")).toEqual(["45000", "45000", "1250000", "1250"]);
+  });
+
+  test("other dots stay decimal points", () => {
+    expect(numbersIn("1.25 و 0.125 و 1,250.500 و ١٢٫٥٠٠ و 1.2500 و 1234.500")).toEqual(["1.25", "0.125", "1250.5", "12.5", "1.25", "1234.5"]);
+  });
+
   test("keeps times together and drops a leading zero of the hour", () => {
     expect(numbersIn("من 09:00 إلى 21:30")).toEqual(["9:00", "21:30"]);
   });
@@ -35,6 +43,26 @@ describe("numbersIn", () => {
   test("a list marker is just a number; text without digits gives nothing", () => {
     expect(numbersIn("1. تبييض")).toEqual(["1"]);
     expect(numbersIn("بدون أرقام")).toEqual([]);
+  });
+});
+
+describe("checkReply: prices written the Turkish way", () => {
+  const check = (item: KnowledgeItemView, text: string) =>
+    checkReply({ outcome: "ANSWERED", reply: text, sourceIds: [] }, {
+      allowed: allowedNumbers({
+        items: [item], businessDescription: "", openingHours: EMPTY_HOURS, closures: [], timeZone: "Europe/Istanbul",
+        now: new Date("2027-01-12T08:00:00Z"), customerTexts: [], staffTexts: [],
+      }),
+      prices: priceNumbers({ items: [item], businessDescription: "", staffTexts: [] }),
+      activeIds: new Set([item.id]),
+    }).ok;
+  const inText: KnowledgeItemView = { ...service("r", "شقة", "1"), price: null, body: "الإيجار 45.000 ليرة" };
+
+  test("the right price passes however it is written, and one a thousand times smaller is blocked", () => {
+    for (const item of [inText, service("r", "شقة", "45000")]) {
+      for (const text of ["45.000 ليرة", "45,000 ليرة", "45000 TL"]) expect(check(item, text), text).toBe(true);
+      expect(check(item, "45 ليرة")).toBe(false);
+    }
   });
 });
 
@@ -116,6 +144,25 @@ describe("checkReply: number guard", () => {
   test("pricedNumbersIn finds numbers next to a currency word, before or after", () => {
     expect(pricedNumbersIn("بـ 800 ريال أو SAR 1,500 أو ٣٠٠ ر.س، والموعد 5")).toEqual(["800", "1500", "300"]);
     expect(pricedNumbersIn("الساعة 9 والفرع 2")).toEqual([]);
+  });
+
+  // Turkey (owner, 2026-12-27): clinics and offices price in dollars, euros and lira.
+  test.each([
+    "إيه، بـ 300 دولار", "300 دولاراً", "$300", "300$", "US$ 300", "300 USD", "300 dollars",
+    "€300", "300 يورو", "EUR 300", "300 euros",
+    "300 ليرة", "300 ليره تركية", "₺300", "300 TL", "TRY 300", "300 TRY", "300 liras",
+  ])("a price the customer suggested is blocked in every currency: %s", (text) => {
+    expect(checkReply(reply(text), ctx(["سمعت أنه 300، صح؟"]))).toEqual({ ok: false, outcome: "GUARD_BLOCKED", blockedNumber: "300" });
+  });
+
+  test("catalog prices pass in dollars, euros and lira", () => {
+    for (const text of ["التبييض 800 دولار", "$1,500", "€800", "800 TL"]) expect(checkReply(reply(text), ctx()).ok, text).toBe(true);
+  });
+
+  test("'try' the verb is not the lira's currency code", () => {
+    expect(pricedNumbersIn("You can try 2 branches")).toEqual([]);
+    expect(pricedNumbersIn("Try 2 sessions")).toEqual([]);
+    expect(pricedNumbersIn("TRY 2")).toEqual(["2"]);
   });
 
   test("blockedNumber names the first offending number", () => {

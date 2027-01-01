@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, SendHorizontal, TriangleAlert } from "lucide-react";
+import { Bot, Check, SendHorizontal, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -148,12 +148,14 @@ export function ConversationPane({
   const maxShownSeq = messages.reduce((max, m) => (m.pending || m.failed ? max : Math.max(max, m.seq)), 0);
   useMarkRead(conversationId, maxShownSeq, attended);
 
+  /** Clears "needs you" and any pause: "resume" when the agent is silent, "handled" when it is not. */
   function resumeAgent() {
+    const wasPaused = agent.agentPaused;
     resume.run(
       () => resumeAgentAction(conversationId),
       () => {
         setAgent({ needsHuman: false, needsHumanReason: null, agentPaused: false, arrivedClosed: false, handoffSummary: null });
-        toast.success(t("conversation.resumed"));
+        toast.success(t(wasPaused ? "conversation.resumed" : "conversation.handledDone"));
       },
     );
   }
@@ -204,14 +206,14 @@ export function ConversationPane({
                 )}
               </>
             )}
-            {agent.agentPaused && <p className="text-xs text-muted-foreground">{t("conversation.paused")}</p>}
+            <p className="text-xs text-muted-foreground">
+              {t(!agent.agentPaused ? "conversation.stillAnswers" : agent.needsHuman ? "conversation.paused" : "conversation.pausedByStaff")}
+            </p>
           </div>
-          {agent.agentPaused && (
-            <Button type="button" className="h-9 rounded-xl px-3.5 font-semibold bg-dawn text-dawn-ink hover:bg-dawn/85" disabled={resume.pending} onClick={resumeAgent}>
-              <Bot aria-hidden />
-              {t("conversation.resume")}
-            </Button>
-          )}
+          <Button type="button" className="h-9 rounded-xl px-3.5 font-semibold bg-dawn text-dawn-ink hover:bg-dawn/85" disabled={resume.pending} onClick={resumeAgent}>
+            {agent.agentPaused ? <Bot aria-hidden /> : <Check aria-hidden />}
+            {t(agent.agentPaused ? "conversation.resume" : "conversation.handled")}
+          </Button>
         </div>
       )}
       <div className={cn("overflow-y-auto rounded-2xl bg-[#f7f8fb] p-4", fill ? "min-h-0 flex-1" : "max-h-[420px] min-h-24")}>

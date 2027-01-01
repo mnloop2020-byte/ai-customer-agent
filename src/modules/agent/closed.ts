@@ -26,7 +26,7 @@ const fill = (template: string, values: Record<string, string>) =>
 const dayNumber = (c: { year: number; month: number; date: number }) => Date.UTC(c.year, c.month - 1, c.date) / DAY_MS;
 
 /**
- * "اليوم الساعة 4:00 مساءً" / "بكرة…" / "يوم السبت…" (within 6 days) / "يوم 3 أبريل…" — in the workspace's time
+ * "اليوم الساعة 4:00 مساءً" / "غداً…" / "يوم السبت…" (within 6 days) / "يوم 3 أبريل…" — in the workspace's time
  * zone. Gregorian month names and the 12-hour clock come from i18n; digits are always Latin.
  */
 export function formatWhen(at: Date, now: Date, timeZone: string, locale: Locale): string {

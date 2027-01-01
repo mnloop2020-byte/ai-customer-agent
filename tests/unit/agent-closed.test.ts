@@ -18,7 +18,7 @@ const CLOSING_WINDOW = at("2026-12-18T23:00"); // closes before the team is back
 
 const SAT_AR = "يوم السبت الساعة 9:00 صباحاً";
 const SAT_EN = "on Saturday at 9:00 AM";
-const EMERGENCY_AR = "إذا كانت حالة طارئة، توجّه لأقرب طوارئ فوراً.";
+const EMERGENCY_AR = "إذا كانت حالة طارئة، فتوجّه إلى أقرب طوارئ فوراً.";
 const EMERGENCY_EN = "If this is an emergency, go to the nearest emergency room right away.";
 
 function text(kind: ClosedKind, over: Partial<Parameters<typeof closedText>[0]> = {}) {
@@ -37,24 +37,24 @@ function text(kind: ClosedKind, over: Partial<Parameters<typeof closedText>[0]> 
 describe("closedText: every kind, Web Chat and WhatsApp", () => {
   const AR: Record<ClosedKind, { normal: string; expired: string }> = {
     handoff: {
-      normal: `وصل طلبك وسجّلناه للفريق. دوامنا انتهى الحين، ويرد عليك أحد من الفريق ${SAT_AR}.`,
-      expired: `دوامنا انتهى الحين. فضلاً راسلنا ${SAT_AR} ويخدمك الفريق.`,
+      normal: `وصل طلبك وسجّلناه للفريق. انتهى دوامنا الآن، وسيرد عليك أحد أعضاء الفريق ${SAT_AR}.`,
+      expired: `انتهى دوامنا الآن. من فضلك راسلنا ${SAT_AR} وسيخدمك الفريق.`,
     },
     medical: {
-      normal: `سجّلنا طلبك، ويرد عليك أحد من الفريق ${SAT_AR}. ${EMERGENCY_AR}`,
-      expired: `دوامنا انتهى الحين. فضلاً راسلنا ${SAT_AR} ويخدمك الفريق. ${EMERGENCY_AR}`,
+      normal: `سجّلنا طلبك، وسيرد عليك أحد أعضاء الفريق ${SAT_AR}. ${EMERGENCY_AR}`,
+      expired: `انتهى دوامنا الآن. من فضلك راسلنا ${SAT_AR} وسيخدمك الفريق. ${EMERGENCY_AR}`,
     },
     complaint: {
-      normal: `نعتذر لك عن اللي صار، وسجّلنا ملاحظتك للفريق. يرد عليك أحد من الفريق ${SAT_AR}.`,
-      expired: `نعتذر لك عن اللي صار. دوامنا انتهى الحين. فضلاً راسلنا ${SAT_AR} ويخدمك الفريق.`,
+      normal: `نعتذر لك عمّا حدث، وسجّلنا ملاحظتك للفريق. سيرد عليك أحد أعضاء الفريق ${SAT_AR}.`,
+      expired: `نعتذر لك عمّا حدث. انتهى دوامنا الآن. من فضلك راسلنا ${SAT_AR} وسيخدمك الفريق.`,
     },
     unknown: {
-      normal: `سجّلت سؤالك للفريق، ويردون عليك ${SAT_AR}. وإذا عندك سؤال ثاني تفضل.`,
-      expired: `ما عندي جواب هذا السؤال الحين. فضلاً راسلنا ${SAT_AR} ونخدمك.`,
+      normal: `سجّلت سؤالك للفريق، وسيردون عليك ${SAT_AR}. وإذا كان لديك سؤال آخر فتفضل.`,
+      expired: `ليس لدي جواب لهذا السؤال الآن. من فضلك راسلنا ${SAT_AR} وسنخدمك.`,
     },
     ack: {
-      normal: `وصلت رسالتك، ويرد عليك الفريق ${SAT_AR}.`,
-      expired: `وصلت رسالتك. دوامنا انتهى الحين، فضلاً راسلنا ${SAT_AR} ويخدمك الفريق.`,
+      normal: `وصلت رسالتك، وسيرد عليك الفريق ${SAT_AR}.`,
+      expired: `وصلت رسالتك. انتهى دوامنا الآن، من فضلك راسلنا ${SAT_AR} وسيخدمك الفريق.`,
     },
   };
 
@@ -86,8 +86,8 @@ describe("closedText: every kind, Web Chat and WhatsApp", () => {
 
 describe("closedText: once per closed stretch", () => {
   test("unknown again: a short line with no time (normal and expired)", () => {
-    expect(text("unknown", { noticeActive: true })).toBe("سجّلت هذا السؤال للفريق بعد.");
-    expect(text("unknown", { noticeActive: true, windowEndsAt: CLOSING_WINDOW })).toBe("ما عندي جواب هذا السؤال الحين.");
+    expect(text("unknown", { noticeActive: true })).toBe("سجّلت هذا السؤال للفريق أيضاً.");
+    expect(text("unknown", { noticeActive: true, windowEndsAt: CLOSING_WINDOW })).toBe("ليس لدي جواب لهذا السؤال الآن.");
   });
 
   test("ack while a notice is active → null (nothing is sent)", () => {
@@ -106,7 +106,7 @@ describe("closedText: once per closed stretch", () => {
     ] };
     const result = closedText({ kind: "handoff", schedule: never, now: NOW, locale: "ar", clinic: false, windowEndsAt: null, noticeActive: false })!;
     expect(result.noticeUntil).toEqual(new Date(NOW.getTime() + 24 * 3600_000));
-    expect(result.text).toContain("ويرد عليك أحد من الفريق عند عودتنا.");
+    expect(result.text).toContain("وسيرد عليك أحد أعضاء الفريق عند عودتنا.");
   });
 });
 
@@ -117,9 +117,9 @@ describe("closedText: holiday line and clinic emergency line", () => {
     const s = { ...SCHEDULE, closures: [eid] };
     expect(text("handoff", { schedule: s })).toBe(
       "نحن في إجازة عيد الفطر من 18 ديسمبر إلى 20 ديسمبر. كل عام وأنتم بخير 🌙 " +
-        "وصل طلبك وسجّلناه للفريق. دوامنا انتهى الحين، ويرد عليك أحد من الفريق يوم الاثنين الساعة 9:00 صباحاً.",
+        "وصل طلبك وسجّلناه للفريق. انتهى دوامنا الآن، وسيرد عليك أحد أعضاء الفريق يوم الاثنين الساعة 9:00 صباحاً.",
     );
-    expect(text("unknown", { schedule: s, noticeActive: true })).toBe("سجّلت هذا السؤال للفريق بعد.");
+    expect(text("unknown", { schedule: s, noticeActive: true })).toBe("سجّلت هذا السؤال للفريق أيضاً.");
     expect(text("ack", { schedule: s, locale: "en" })).toBe(
       "We're closed for إجازة عيد الفطر from December 18 to December 20. كل عام وأنتم بخير 🌙 We got your message; the team will reply on Monday at 9:00 AM.",
     );
@@ -128,7 +128,7 @@ describe("closedText: holiday line and clinic emergency line", () => {
   test("a one-day holiday names the day once; a note ending in a letter gets a full stop", () => {
     const day: Closure = { name: "عيد الأضحى", startDate: "2026-12-18", endDate: "2026-12-18", note: "عيد سعيد" };
     expect(text("ack", { schedule: { ...SCHEDULE, closures: [day] } })).toBe(
-      "نحن في عيد الأضحى يوم 18 ديسمبر. عيد سعيد. وصلت رسالتك، ويرد عليك الفريق يوم السبت الساعة 9:00 صباحاً.",
+      "نحن في عيد الأضحى يوم 18 ديسمبر. عيد سعيد. وصلت رسالتك، وسيرد عليك الفريق يوم السبت الساعة 9:00 صباحاً.",
     );
     expect(text("ack", { schedule: { ...SCHEDULE, closures: [{ ...day, name: "Eid", note: "Happy Eid!" }] }, locale: "en" })).toBe(
       "We're closed for Eid on December 18. Happy Eid! We got your message; the team will reply on Saturday at 9:00 AM.",
@@ -137,14 +137,14 @@ describe("closedText: holiday line and clinic emergency line", () => {
 
   test("a holiday after the next opening is not mentioned", () => {
     const later: Closure = { name: "اليوم الوطني", startDate: "2026-12-23", endDate: "2026-12-23", note: null };
-    expect(text("ack", { schedule: { ...SCHEDULE, closures: [later] } })).toBe(`وصلت رسالتك، ويرد عليك الفريق ${SAT_AR}.`);
+    expect(text("ack", { schedule: { ...SCHEDULE, closures: [later] } })).toBe(`وصلت رسالتك، وسيرد عليك الفريق ${SAT_AR}.`);
   });
 
   test("clinic: every closed text ends with the emergency line, the short ones too", () => {
     for (const kind of ["handoff", "complaint", "unknown", "ack"] as const) {
       expect(text(kind, { clinic: true })).toMatch(new RegExp(`${EMERGENCY_AR}$`));
     }
-    expect(text("unknown", { clinic: true, noticeActive: true })).toBe(`سجّلت هذا السؤال للفريق بعد. ${EMERGENCY_AR}`);
+    expect(text("unknown", { clinic: true, noticeActive: true })).toBe(`سجّلت هذا السؤال للفريق أيضاً. ${EMERGENCY_AR}`);
     // Never twice for medical.
     expect(text("medical", { clinic: true })!.split(EMERGENCY_AR)).toHaveLength(2);
   });
@@ -155,7 +155,7 @@ describe("formatWhen", () => {
 
   test("today / tomorrow / weekday within 6 days / date further away", () => {
     expect(f(at("2026-12-17T16:00"), at("2026-12-17T14:00"))).toBe("اليوم الساعة 4:00 مساءً");
-    expect(f(at("2026-12-18T09:30"), NOW)).toBe("بكرة الساعة 9:30 صباحاً");
+    expect(f(at("2026-12-18T09:30"), NOW)).toBe("غداً الساعة 9:30 صباحاً");
     expect(f(NEXT, NOW)).toBe(SAT_AR);
     expect(f(at("2026-12-23T09:00"), NOW)).toBe("يوم الأربعاء الساعة 9:00 صباحاً"); // 6 days
     expect(f(at("2026-12-24T09:00"), NOW)).toBe("يوم 24 ديسمبر الساعة 9:00 صباحاً"); // 7 days
@@ -198,26 +198,26 @@ describe("appointmentLine: the code-written confirmation line", () => {
 
   test("open now → the open line, never expired", () => {
     const open = at("2026-12-17T11:00");
-    expect(line({ now: open })).toEqual({ text: "والفريق بيتواصل معك لتأكيد الموعد.", windowExpired: false });
-    expect(line({ now: open, windowEndsAt: at("2026-12-17T11:30") })).toEqual({ text: "والفريق بيتواصل معك لتأكيد الموعد.", windowExpired: false });
+    expect(line({ now: open })).toEqual({ text: "وسيتواصل معك الفريق لتأكيد الموعد.", windowExpired: false });
+    expect(line({ now: open, windowEndsAt: at("2026-12-17T11:30") })).toEqual({ text: "وسيتواصل معك الفريق لتأكيد الموعد.", windowExpired: false });
   });
 
   test("closed: Saturday 23:00, opening Sunday 09:00 → tomorrow", () => {
     expect(line({ now: at("2026-12-19T23:00") })).toEqual({
-      text: "والفريق بيتواصل معك لتأكيد الموعد بكرة الساعة 9:00 صباحاً.",
+      text: "وسيتواصل معك الفريق لتأكيد الموعد غداً الساعة 9:00 صباحاً.",
       windowExpired: false,
     });
   });
 
   test("the last 30 minutes before closing count as closed", () => {
-    expect(line({ now: at("2026-12-17T18:45") }).text).toBe(`والفريق بيتواصل معك لتأكيد الموعد ${SAT_AR}.`);
-    expect(line({ now: at("2026-12-17T18:15") }).text).toBe("والفريق بيتواصل معك لتأكيد الموعد.");
+    expect(line({ now: at("2026-12-17T18:45") }).text).toBe(`وسيتواصل معك الفريق لتأكيد الموعد ${SAT_AR}.`);
+    expect(line({ now: at("2026-12-17T18:15") }).text).toBe("وسيتواصل معك الفريق لتأكيد الموعد.");
   });
 
   test("WhatsApp window closing before next opening + 1 h → expired", () => {
-    expect(line({ windowEndsAt: CLOSING_WINDOW })).toEqual({ text: `إذا ما وصلك تأكيد، راسلنا ${SAT_AR}.`, windowExpired: true });
+    expect(line({ windowEndsAt: CLOSING_WINDOW })).toEqual({ text: `إذا لم يصلك تأكيد، فراسلنا ${SAT_AR}.`, windowExpired: true });
     expect(line({ windowEndsAt: at("2026-12-19T09:59") }).windowExpired).toBe(true);
-    expect(line({ windowEndsAt: at("2026-12-19T10:00") })).toEqual({ text: `والفريق بيتواصل معك لتأكيد الموعد ${SAT_AR}.`, windowExpired: false });
+    expect(line({ windowEndsAt: at("2026-12-19T10:00") })).toEqual({ text: `وسيتواصل معك الفريق لتأكيد الموعد ${SAT_AR}.`, windowExpired: false });
   });
 
   test("Web Chat (no window) is never expired", () => {

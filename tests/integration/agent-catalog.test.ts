@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest"
 import { EMPTY_HOURS } from "@/modules/agent/hours";
 import {
   archiveKnowledgeItem,
+  catalogCurrency,
   createKnowledgeItem,
   listKnowledgeItems,
   updateKnowledgeItem,
@@ -166,6 +167,28 @@ describe("knowledge items", () => {
     });
     const half = await createKnowledgeItem(c.staff, { kind: "SERVICE", title: "فحص", price: { amount: "99.50" } });
     expect(half.price?.amount).toBe("99.5");
+  });
+
+  test("a new price without a currency uses the currency of the business's country", async () => {
+    const c = await clinic();
+    expect(await catalogCurrency(c.staff)).toBe("SAR");
+    await prisma.organization.update({ where: { id: c.workspaceId }, data: { country: "TR" } });
+    expect(await catalogCurrency(c.staff)).toBe("TRY");
+    const lira = await createKnowledgeItem(c.owner, { kind: "SERVICE", title: "تنظيف", price: { amount: "800" } });
+    expect(lira.price).toMatchObject({ amount: "800", currency: "TRY" });
+    const dollars = await createKnowledgeItem(c.owner, { kind: "SERVICE", title: "زراعة", price: { amount: "500", currency: "USD" } });
+    expect(dollars.price?.currency).toBe("USD");
+  });
+
+  test("editing a price without a currency keeps the item's own currency; a first price gets the country's", async () => {
+    const c = await clinic();
+    const riyal = await createKnowledgeItem(c.owner, { kind: "SERVICE", title: "تبييض", price: { amount: "800" } });
+    const unpriced = await createKnowledgeItem(c.owner, { kind: "SERVICE", title: "استشارة" });
+    await prisma.organization.update({ where: { id: c.workspaceId }, data: { country: "TR" } });
+    const edited = await updateKnowledgeItem(c.owner, riyal.id, { kind: "SERVICE", title: "تبييض", price: { amount: "900" } });
+    expect(edited.price).toMatchObject({ amount: "900", currency: "SAR" });
+    const priced = await updateKnowledgeItem(c.owner, unpriced.id, { kind: "SERVICE", title: "استشارة", price: { amount: "50" } });
+    expect(priced.price).toMatchObject({ amount: "50", currency: "TRY" });
   });
 
   test("invalid input → VALIDATION", async () => {

@@ -1,5 +1,6 @@
 import { Prisma, type AgentOutcome, type NeedsHumanReason } from "@/generated/prisma/client";
 import type { Tx } from "@/modules/crm/activity";
+import { agentIsSilentInTx, isHigher, reassureDueAt, stopsAgent } from "@/modules/agent/after-handoff";
 import { appointmentLine, closedKindOf, closedText, customerLocale, type ClosedKind } from "@/modules/agent/closed";
 import { composeReply, loadAgentContext, type ComposeResult } from "@/modules/agent/compose";
 import { loadCustomerContext } from "@/modules/agent/customer";
@@ -30,11 +31,18 @@ import { logger } from "@/shared/logging/logger";
 // image without text is not sent to the model: the first gets a fixed "please write" reply, a second one in a
 // row hands the conversation to the team (needsHuman NON_TEXT).
 //
+// After a hand-off (agent/after-handoff.ts) the conversation is flagged for the team, and the agent keeps answering
+// what it knows; only a medical or complaint hand-off pauses it. In a flagged conversation a further message it
+// cannot answer gets no second promise: nothing is sent and the message stays "awaiting reply", unless the new
+// reason is more serious than the flag.
+//
 // Out of hours (Part 4c): while the business is closed for the customer (agent/hours.ts), a reply that is not
-// ANSWERED is replaced by a fixed text that names the next opening (agent/closed.ts). A handoff (request,
-// medical, complaint, second wordless message) pauses the agent as always; UNKNOWN, GUARD_BLOCKED and FAILED
-// flag the conversation but do not pause it, so the agent keeps answering what it knows until opening time.
+// ANSWERED is replaced by a fixed text that names the next opening (agent/closed.ts). A repeated request for a
+// person is silent once this closed stretch had its notice; a repeated unknown question gets a short text.
 // Fixed texts follow the language of the customer's message.
+//
+// A staff reply pauses the agent; that pause ends 24 hours after the last staff message (agent/after-handoff.ts),
+// checked when the customer writes again.
 //
 // When the agent will not answer at night (paused conversation, daily limit), the customer still gets one
 // code-written acknowledgement per closed stretch with the next opening ("closedAck", no model call), unless
@@ -49,10 +57,6 @@ const NEEDS_HUMAN: Record<Exclude<ComposeResult["outcome"], "ANSWERED">, NeedsHu
   GUARD_BLOCKED: "AGENT_UNKNOWN",
   FAILED: "AGENT_ERROR",
 };
-
-/** A night flag with one of these reasons, followed by one of the serious ones, alerts again (spec §5.4). */
-const MILD_REASONS: ReadonlySet<NeedsHumanReason> = new Set(["AGENT_UNKNOWN", "AGENT_ERROR"]);
-const SERIOUS_REASONS: ReadonlySet<NeedsHumanReason> = new Set(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT", "NON_TEXT"]);
 
 const QUESTION_MAX = 300;
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join("");
@@ -212,8 +216,6 @@ export async function runAgentTurn(
       where: { id: trigger.conversationId },
       select: { agentPaused: true, needsHuman: true, channel: true, lastInboundAt: true, contactId: true },
     });
-    // A flagged conversation is staff's once the business is open; at night the agent keeps answering it
-    // unless it was paused (a handoff). Re-checked under the lock below.
     const closedNow = isClosedForCustomer(await loadScheduleInTx(db, workspaceId, now), now);
     whatsapp = conversation.channel === "WHATSAPP";
     // A reply could not be delivered (e.g. Meta sent the message a day late): no model call; the alert
@@ -224,7 +226,8 @@ export async function runAgentTurn(
     const ackOrSkip = async (reason: "paused" | "daily_limit") =>
       (closedNow && model && windowOpen ? await closedAck() : null) ?? (await skip(reason));
 
-    if (conversation.agentPaused || (conversation.needsHuman && !closedNow)) return await ackOrSkip("paused");
+    // Re-checked under the lock below.
+    if (await agentIsSilentInTx(db, trigger.conversationId, conversation, now)) return await ackOrSkip("paused");
     if (!windowOpen) return await skip("window_closed");
     const wordless = isWordless(trigger);
     if (!model) return await skip("not_configured");
@@ -247,6 +250,7 @@ export async function runAgentTurn(
         timeZone: context.workspace.timeZone,
         now,
       });
+      if (conversation.needsHuman) context.teamNotified = true;
     }
     const result: ComposeResult | null = wordless
       ? null
@@ -280,13 +284,15 @@ export async function runAgentTurn(
           ? "staff_replied"
           : later.some((m) => m.direction === "INBOUND")
             ? "superseded"
-            : !locked || locked.agentPaused || (locked.needsHuman && !closed)
+            : !locked || (await agentIsSilentInTx(tx, trigger.conversationId, locked, now))
               ? "paused"
               : null;
       const usage = result
         ? { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, latencyMs: Date.now() - started }
         : { latencyMs: Date.now() - started };
       if (reason) return { outcome: await finish(tx, "SKIPPED", { skipReason: reason, ...usage }), skipReason: reason };
+      // Paused but not silent: the staff pause is over, the agent is back in this conversation.
+      if (locked.agentPaused) await tx.conversation.updateMany({ where: { id: trigger.conversationId }, data: { agentPaused: false } });
 
       const locale = customerLocale(transcriptOf(trigger) ?? trigger.body, context.workspace.defaultLocale);
       // WhatsApp: the reply must be possible before the window closes (5 minutes early, like every send).
@@ -308,26 +314,34 @@ export async function runAgentTurn(
           locale,
           clinic: context.workspace.template === "CLINIC",
           windowEndsAt,
-          noticeActive: locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now,
+          noticeActive,
         })!; // never null: only "ack" can be
+      /** The first flag, or a reason more serious than the one the conversation already has. */
+      const raises = (reason: NeedsHumanReason) => !locked.needsHuman || isHigher(reason, locked.needsHumanReason);
+      const noticeActive = locked.closedNoticeUntil !== null && locked.closedNoticeUntil > now;
+      /** The customer was already told that the team will reply, and this adds nothing: send no second promise. */
+      const alreadyPromised = (reason: NeedsHumanReason, kind: ClosedKind) =>
+        !raises(reason) && (!closed || (kind === "handoff" && noticeActive));
       /**
        * Flags the conversation for staff; `noticeUntil` is set only for a closed text, `handoffSummary` only for
-       * a model HANDOFF that wrote one.
+       * a model HANDOFF that wrote one. A lesser reason never replaces the one already there.
        */
-      const flag = (needsHumanReason: NeedsHumanReason, pause: boolean, noticeUntil: Date | null, handoffSummary?: string) =>
+      const flag = (needsHumanReason: NeedsHumanReason, noticeUntil: Date | null, handoffSummary?: string) =>
         tx.conversation.updateMany({
           where: { id: trigger.conversationId },
           data: {
             needsHuman: true,
-            needsHumanReason,
-            ...(pause ? { agentPaused: true } : {}),
-            ...(closed ? { needsHumanWhileClosed: true } : {}),
+            ...(raises(needsHumanReason)
+              ? {
+                  needsHumanReason,
+                  reassureAt: reassureDueAt(schedule, now), // a customer still waiting then hears from us once (reassure.ts)
+                  ...(closed ? { needsHumanWhileClosed: true } : {}),
+                  ...(locked.needsHuman ? { alertPendingSince: null } : {}), // more serious: alert again, with this reason
+                }
+              : {}),
+            ...(stopsAgent(needsHumanReason) ? { agentPaused: true } : {}),
             ...(noticeUntil ? { closedNoticeUntil: noticeUntil } : {}),
             ...(handoffSummary ? { handoffSummary } : {}),
-            // A more serious reason than the night's first flag: alert again, with this reason.
-            ...(locked.needsHuman && locked.needsHumanReason && MILD_REASONS.has(locked.needsHumanReason) && SERIOUS_REASONS.has(needsHumanReason)
-              ? { alertPendingSince: null }
-              : {}),
           },
         });
       const append = (body: string) =>
@@ -345,9 +359,10 @@ export async function runAgentTurn(
           const message = await append(fixedReply(locale, key));
           return { outcome: await finish(tx, "ASKED_TO_WRITE", { replyMessageId: message.id, ...usage }), skipReason: null };
         }
+        if (alreadyPromised("NON_TEXT", "handoff")) return { outcome: await finish(tx, "HANDOFF", usage), skipReason: null };
         const notice = closed ? closedReply("handoff") : null;
         const message = await append(notice ? notice.text : fixedReply(locale, key));
-        await flag("NON_TEXT", true, notice?.noticeUntil ?? null);
+        await flag("NON_TEXT", notice?.noticeUntil ?? null);
         return { outcome: await finish(tx, "HANDOFF", { replyMessageId: message.id, ...usage }), skipReason: null };
       }
 
@@ -402,11 +417,11 @@ export async function runAgentTurn(
         (decision.kind === "not_recorded" && !(result.outcome === "HANDOFF" && (result.handoffReason === "MEDICAL" || result.handoffReason === "COMPLAINT")));
 
       let outcome: AgentOutcome = result.outcome;
-      let message: { id: string };
+      let message: { id: string } | null; // null: nothing was sent (alreadyPromised)
       if (notRecorded) {
         const notice = closed ? closedReply("handoff") : null;
         message = await append(notice ? notice.text : appointmentCopy(locale).notRecorded);
-        await flag("CUSTOMER_REQUEST", true, notice?.noticeUntil ?? null, codeSummary);
+        await flag("CUSTOMER_REQUEST", notice?.noticeUntil ?? null, codeSummary);
         outcome = "HANDOFF";
       } else if (askPhone) {
         message = await append(appointmentCopy(locale).phoneUnclear);
@@ -416,16 +431,20 @@ export async function runAgentTurn(
       } else {
         const needsHumanReason = NEEDS_HUMAN[result.outcome] ?? result.handoffReason ?? "CUSTOMER_REQUEST";
         const summary = result.outcome === "HANDOFF" ? (codeSummary ?? result.extras.summary) : undefined;
-        if (closed) {
+        const kind = closedKindOf(result.outcome, result.handoffReason);
+        if (alreadyPromised(needsHumanReason, kind)) {
+          message = null;
+          await flag(needsHumanReason, null, summary);
+        } else if (closed) {
           // The code writes every promise and every time outside hours (spec §4, approach 1).
-          const notice = closedReply(closedKindOf(result.outcome, result.handoffReason));
+          const notice = closedReply(kind);
           message = await append(notice.text);
-          await flag(needsHumanReason, result.outcome === "HANDOFF", notice.noticeUntil, summary);
+          await flag(needsHumanReason, notice.noticeUntil, summary);
         } else {
           const text = result.reply ?? fixedReply(locale, result.outcome === "GUARD_BLOCKED" ? "guardBlocked" : "failed");
           const medical = result.outcome === "HANDOFF" && needsHumanReason === "MEDICAL";
           message = await append(medical ? `${text}\n\n${closedCopy(locale).emergency}` : text);
-          await flag(needsHumanReason, true, null, summary);
+          await flag(needsHumanReason, null, summary);
         }
       }
       // Facts from a reply the guard passed, or from a GUARD_BLOCKED one (facts only; FAILED has none).
@@ -443,13 +462,15 @@ export async function runAgentTurn(
       // A read-back stores its draft (with this reply's id); a recording keeps this reply's id as the marker that lets
       // only an immediate second yes pass; a phone asked again keeps { phoneAsks: 1 }; every other turn clears them.
       await setDraft(
-        decision.kind === "recorded"
-          ? { recordedMessageId: message.id }
-          : askPhone
-            ? { phoneAsks: 1 }
-            : checked
-              ? { ...checked, messageId: message.id }
-              : null,
+        !message
+          ? null
+          : decision.kind === "recorded"
+            ? { recordedMessageId: message.id }
+            : askPhone
+              ? { phoneAsks: 1 }
+              : checked
+                ? { ...checked, messageId: message.id }
+                : null,
       );
       if (outcome === "UNKNOWN" || outcome === "GUARD_BLOCKED") {
         const question = (result.outcome === "UNKNOWN" && result.question) || cut(transcriptOf(trigger) ?? trigger.body, QUESTION_MAX);
@@ -458,7 +479,7 @@ export async function runAgentTurn(
         });
       }
       return {
-        outcome: await finish(tx, outcome, { replyMessageId: message.id, sourceIds: result.sourceIds, ...usage }),
+        outcome: await finish(tx, outcome, { replyMessageId: message?.id ?? null, sourceIds: result.sourceIds, ...usage }),
         skipReason: null,
       };
     });

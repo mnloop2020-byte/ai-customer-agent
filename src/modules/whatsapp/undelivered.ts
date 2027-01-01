@@ -27,6 +27,7 @@ export async function flagUndeliveredAgentReplyInTx(
       needsHuman: true,
       needsHumanReason: "AGENT_ERROR",
       agentPaused: true,
+      reassureAt: null, // it would not arrive either
       ...(closed ? { needsHumanWhileClosed: true } : {}),
     },
   });

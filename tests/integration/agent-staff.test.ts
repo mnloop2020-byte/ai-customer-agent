@@ -8,6 +8,7 @@ import { fixedReply } from "@/modules/agent/replies";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { answerUnanswered, countOpenUnanswered, dismissUnanswered, listOpenUnanswered } from "@/modules/agent/unanswered";
 import { listContacts } from "@/modules/crm/contacts";
+import { markConversationRead } from "@/modules/inbox/read-state";
 import { getContactConversation, resumeAgent, sendStaffMessage, staffMessagesAfter } from "@/modules/messaging/staff";
 import { postVisitorMessage, resolvePublicChat, startVisitorChat, visitorMessages, type PublicChatScope } from "@/modules/messaging/visitor";
 import { requireWorkspaceContext } from "@/modules/workspaces/context";
@@ -129,7 +130,8 @@ describe("staff controls", () => {
   test("resume clears both flags and writes agent.resumed; the agent answers the next customer message, not older ones", async () => {
     const b = await business();
     const v = await visitor(b.scope);
-    await unknownTurn(b, v);
+    const complaint = fakeModel(() => handoff("نعتذر لك", "COMPLAINT")); // a hand-off that stops the agent
+    await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: v.messageId }, { model: complaint });
     const ignored = await post(b.scope, v.token, "طيب؟");
     const model = fakeModel(() => answer("التبييض بـ 800 ريال", [b.whiteningId]));
     expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: ignored.id }, { model })).toBe("SKIPPED");
@@ -147,6 +149,44 @@ describe("staff controls", () => {
     const next = await post(b.scope, v.token, "كم التبييض؟");
     expect(await runAgentTurn({ workspaceId: b.workspaceId, triggerMessageId: next.id }, { model })).toBe("ANSWERED");
     expect(model.calls).toHaveLength(1);
+  });
+
+  test("\"handled, no reply needed\" also takes the conversation out of \"awaiting reply\", but never a message the team has not seen", async () => {
+    const b = await business();
+    /** An unknown question, then another that gets no second promise: flagged, not paused, awaiting a reply. */
+    const waiting = async () => {
+      const v = await visitor(b.scope);
+      await unknownTurn(b, v);
+      const second = await post(b.scope, v.token, "هل تقبلون العملات الرقمية؟");
+      await unknownTurn(b, { ...v, messageId: second.id });
+      const c = await conversationOf(v.conversationId);
+      expect([c.needsHuman, c.agentPaused, c.awaitingReply]).toEqual([true, false, true]);
+      return { v, lastSeq: c.lastSeq };
+    };
+
+    const seen = await waiting();
+    await markConversationRead(b.staff, seen.v.conversationId, seen.lastSeq, { attended: true });
+    await resumeAgent(b.staff, seen.v.conversationId);
+    const handled = await conversationOf(seen.v.conversationId);
+    expect([handled.needsHuman, handled.awaitingReply]).toEqual([false, false]);
+
+    const unseen = await waiting();
+    await markConversationRead(b.staff, unseen.v.conversationId, unseen.lastSeq - 1, { attended: true });
+    await resumeAgent(b.staff, unseen.v.conversationId);
+    const kept = await conversationOf(unseen.v.conversationId);
+    expect([kept.needsHuman, kept.awaitingReply]).toEqual([false, true]);
+  });
+
+  test("resuming a paused agent keeps an unanswered message \"awaiting reply\": nobody has answered it", async () => {
+    const b = await business();
+    const v = await visitor(b.scope);
+    await reply(b.staff, v.conversationId);
+    await post(b.scope, v.token, "كم التبييض؟");
+    const { lastSeq } = await conversationOf(v.conversationId);
+    await markConversationRead(b.staff, v.conversationId, lastSeq, { attended: true });
+    await resumeAgent(b.staff, v.conversationId);
+    const c = await conversationOf(v.conversationId);
+    expect([c.agentPaused, c.awaitingReply]).toEqual([false, true]);
   });
 
   test("AI messages show their source titles to staff; the visitor sees the workspace name and no sources", async () => {
@@ -178,7 +218,7 @@ describe("staff controls", () => {
     const v = await visitor(b.scope);
     await unknownTurn(b, v);
     const conv = await getContactConversation(b.staff, v.contactId);
-    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: true, arrivedClosed: false, handoffSummary: null });
+    expect(conv!.agent).toEqual({ needsHuman: true, needsHumanReason: "AGENT_UNKNOWN", agentPaused: false, arrivedClosed: false, handoffSummary: null });
   });
 
   test("a question left while closed shows as 'arrived after hours' until staff reply (Part 4c)", async () => {
@@ -348,7 +388,7 @@ describe("tryAgent (playground)", () => {
     });
     expect(result).toEqual({
       outcome: "HANDOFF",
-      reply: "وصل طلبك وسجّلناه للفريق. دوامنا انتهى الحين، ويرد عليك أحد من الفريق بكرة الساعة 9:00 صباحاً.",
+      reply: "وصل طلبك وسجّلناه للفريق. انتهى دوامنا الآن، وسيرد عليك أحد أعضاء الفريق غداً الساعة 9:00 صباحاً.",
       sources: [],
       closedNow: true,
     });

@@ -507,6 +507,7 @@ model Conversation {
   closedNoticeUntil     DateTime? // the next opening already announced to this customer: one closed notice per closed stretch (Part 4c)
   handoffSummary        String? // the agent's two-line summary for staff when it hands off; cleared with needsHuman (agent writes CRM)
   appointmentDraft      Json? // the appointment read back to the customer, awaiting their yes (shape: AppointmentDraft)
+  reassureAt            DateTime? // when a customer waiting after a hand-off is reassured, once; null = nothing to send (agent/reassure.ts)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @default(now()) @updatedAt // any change; the inbox polls "changed since"
 
@@ -522,6 +523,7 @@ model Conversation {
   @@index([workspaceId, needsHuman])
   @@index([workspaceId, lastMessageAt])
   @@index([workspaceId, updatedAt])
+  @@index([reassureAt]) // global: the sweep finds due reassurances of every workspace
   @@index([awaitingReply, lastMessageAt]) // global: the sweep finds lost turns and late messages of every workspace
   @@map("conversation")
 }

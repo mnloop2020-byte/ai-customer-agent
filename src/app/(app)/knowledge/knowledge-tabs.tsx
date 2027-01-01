@@ -10,7 +10,7 @@ import { KnowledgeSection } from "./knowledge-section";
 const KINDS: KnowledgeKind[] = ["SERVICE", "FAQ", "BRANCH", "POLICY"];
 
 /** The four catalog sections as tabs (arrow keys move between them), each with its item count. */
-export function KnowledgeTabs({ items }: { items: KnowledgeItemView[] }) {
+export function KnowledgeTabs({ items, defaultCurrency }: { items: KnowledgeItemView[]; defaultCurrency: string }) {
   const t = useTranslations("knowledge");
   const format = useFormatter();
   const [active, setActive] = useState<KnowledgeKind>("SERVICE");
@@ -67,7 +67,7 @@ export function KnowledgeTabs({ items }: { items: KnowledgeItemView[] }) {
 
       {KINDS.map((kind) => (
         <div key={kind} role="tabpanel" id={`panel-${kind}`} aria-labelledby={`tab-${kind}`} hidden={kind !== active}>
-          <KnowledgeSection kind={kind} items={items.filter((i) => i.kind === kind)} />
+          <KnowledgeSection kind={kind} items={items.filter((i) => i.kind === kind)} defaultCurrency={defaultCurrency} />
         </div>
       ))}
     </div>
