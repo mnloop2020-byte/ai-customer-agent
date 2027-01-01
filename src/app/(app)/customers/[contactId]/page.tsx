@@ -63,6 +63,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ conta
         assigneeMemberId={contact.assignee?.memberId ?? null}
         members={memberOptions}
         consent={contact.consent.status}
+        isOwner={ctx.role === "owner"}
+        timeZone={profile.timeZone}
         now={now}
       />
       <NextStepBar contactId={contact.id} nextStep={contact.nextStep} dueBefore={startOfNextDayIn(profile.timeZone, now)} timeZone={profile.timeZone} />

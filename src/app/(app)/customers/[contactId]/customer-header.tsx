@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/components/
 import { CustomerAvatar } from "@/shared/ui/crm/customer-avatar";
 import { cn } from "@/shared/ui/cn";
 import { useCrmAction } from "@/shared/ui/crm/use-crm-action";
+import { DeleteCustomer } from "./delete-customer";
 
 type Props = {
   contact: { id: string; displayName: string; primaryPhone: string | null; email: string | null; createdAt: Date; webVisitor: boolean };
@@ -20,6 +21,8 @@ type Props = {
   assigneeMemberId: string | null;
   members: Array<{ memberId: string; name: string }>;
   consent: "GRANTED" | "REVOKED" | "NONE";
+  isOwner: boolean;
+  timeZone: string;
   now: Date;
 };
 
@@ -29,9 +32,8 @@ const CONSENT_TONE = {
   NONE: "bg-black/5 text-ink-2",
 } as const;
 
-export function CustomerHeader({ contact, hasConversation, assigneeMemberId, members, consent, now }: Props) {
+export function CustomerHeader({ contact, hasConversation, assigneeMemberId, members, consent, isOwner, timeZone, now }: Props) {
   const t = useTranslations("customer");
-  const tCommon = useTranslations("common");
   const format = useFormatter();
   const { pending, run } = useCrmAction();
   const [editing, setEditing] = useState(false);
@@ -157,28 +159,53 @@ export function CustomerHeader({ contact, hasConversation, assigneeMemberId, mem
       </div>
 
       {editing && (
-        <form onSubmit={onSave} className="grid gap-3 rounded-[14px] border border-black/7 bg-white p-4 sm:grid-cols-3" aria-label={t("editTitle")}>
-          <div className="grid gap-1.5">
-            <Label htmlFor="edit-name">{tCommon("name")}</Label>
-            <Input id="edit-name" name="displayName" defaultValue={contact.displayName} required maxLength={120} className="h-9 bg-white" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="edit-phone">{t("phone")}</Label>
-            <Input id="edit-phone" name="phone" type="tel" dir="ltr" defaultValue={contact.primaryPhone ?? ""} className="h-9 bg-white" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="edit-email">{t("email")}</Label>
-            <Input id="edit-email" name="email" type="email" dir="ltr" defaultValue={contact.email ?? ""} className="h-9 bg-white" />
-          </div>
-          <div className="flex gap-2 sm:col-span-3">
-            <Button type="submit" className="h-9 px-4" disabled={pending}>
-              {t("save")}
-            </Button>
-            <Button type="button" variant="ghost" className="h-9" onClick={() => setEditing(false)}>
-              {t("cancel")}
-            </Button>
-          </div>
-        </form>
+        <CustomerEditPanel contact={contact} isOwner={isOwner} timeZone={timeZone} pending={pending} onSave={onSave} onClose={() => setEditing(false)} />
+      )}
+    </div>
+  );
+}
+
+/** The fields staff can change and, apart from them, the owner's "Delete customer". */
+export function CustomerEditPanel(props: {
+  contact: Pick<Props["contact"], "id" | "displayName" | "primaryPhone" | "email">;
+  isOwner: boolean;
+  timeZone: string;
+  pending: boolean;
+  onSave: (event: React.FormEvent<HTMLFormElement>) => void;
+  onClose: () => void;
+}) {
+  const { contact, pending } = props;
+  const t = useTranslations("customer");
+  const tCommon = useTranslations("common");
+  return (
+    <div className="grid gap-4 rounded-[14px] border border-black/7 bg-white p-4">
+      <form onSubmit={props.onSave} className="grid gap-3 sm:grid-cols-3" aria-label={t("editTitle")}>
+        <div className="grid gap-1.5">
+          <Label htmlFor="edit-name">{tCommon("name")}</Label>
+          <Input id="edit-name" name="displayName" defaultValue={contact.displayName} required maxLength={120} className="h-9 bg-white" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="edit-phone">{t("phone")}</Label>
+          <Input id="edit-phone" name="phone" type="tel" dir="ltr" defaultValue={contact.primaryPhone ?? ""} className="h-9 bg-white" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="edit-email">{t("email")}</Label>
+          <Input id="edit-email" name="email" type="email" dir="ltr" defaultValue={contact.email ?? ""} className="h-9 bg-white" />
+        </div>
+        <div className="flex gap-2 sm:col-span-3">
+          <Button type="submit" className="h-9 px-4" disabled={pending}>
+            {t("save")}
+          </Button>
+          <Button type="button" variant="ghost" className="h-9" onClick={props.onClose}>
+            {t("cancel")}
+          </Button>
+        </div>
+      </form>
+      {/* Outside the form: React events of the dialog's own form would reach this one too. */}
+      {props.isOwner && (
+        <div className="border-t border-black/7 pt-3">
+          <DeleteCustomer contactId={contact.id} name={contact.displayName} timeZone={props.timeZone} />
+        </div>
       )}
     </div>
   );

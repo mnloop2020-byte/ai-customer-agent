@@ -1,5 +1,4 @@
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { runAgentTurn } from "@/modules/agent/turn";
 import { confirmAppointment, createAppointmentRequest } from "@/modules/crm/appointments";
