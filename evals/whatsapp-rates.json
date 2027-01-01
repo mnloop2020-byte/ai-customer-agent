@@ -1,0 +1,15 @@
+{
+  "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing",
+  "sourceNote": "Meta's own rate card in USD (list rates, Service column), effective 2027-01-01",
+  "readOn": "2027-01-02",
+  "verified": true,
+  "freePerNumberPerMonth": 1000,
+  "usdPerServiceMessage": {
+    "TR": 0.0009,
+    "IQ": 0.0079,
+    "SA": 0.0107,
+    "AE": 0.0157,
+    "GB": 0.022,
+    "KW": 0.044
+  }
+}

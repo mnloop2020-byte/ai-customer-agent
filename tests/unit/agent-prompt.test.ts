@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { checkReply } from "@/modules/agent/guard";
 import { EMPTY_HOURS } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 import { buildPrompt, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
@@ -99,6 +100,21 @@ describe("buildPrompt", () => {
     expect(content).toMatch(/"mon"/);
     expect(content).toContain("09:00");
     expect(content).toContain("Asia/Riyadh");
+  });
+
+  test("the language reminder after the data: only when the customer wrote in Latin letters and never in Arabic", () => {
+    const last = (...bodies: string[]) => system(buildPrompt(input({ history: bodies.map((body) => ({ role: "customer" as const, body })) }))).split("</business>")[1];
+    expect(last("Is there a female dentist?")).toMatch(/If it is in English, "reply" must be in English/);
+    expect(last("كم سعر التبييض؟")).toBe("");
+    expect(last("كم سعر التبييض؟", "ok")).toBe(""); // one Latin word does not change the conversation's language
+    expect(last("2+1")).toBe("");
+  });
+
+  test("every field of the data block may be named as a source without failing the reply", () => {
+    const data = JSON.parse(system(buildPrompt(input({ customer: { knownFacts: {} } }))).split("<business>")[1].split("</business>")[0]);
+    const fields = Object.keys(data).filter((key) => key !== "items");
+    const result = checkReply({ outcome: "ANSWERED", reply: "نعم", sourceIds: fields }, { allowed: new Set(), prices: new Set(), activeIds: new Set() });
+    expect(result).toMatchObject({ ok: true, reply: { sourceIds: [] } });
   });
 
   test("the workspace language is named for customers writing in other languages", () => {

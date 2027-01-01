@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit --incremental false",
     "whatsapp:link": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs scripts/whatsapp-link.ts",
     "sweep:loop": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs scripts/sweep-loop.ts",
-    "eval": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs evals/src/run.ts"
+    "eval": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs evals/src/run.ts",
+    "eval:report": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs evals/src/report.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",

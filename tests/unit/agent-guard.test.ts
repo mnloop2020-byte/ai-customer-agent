@@ -199,8 +199,25 @@ describe("checkReply: shape", () => {
     expect(result).toEqual({ ok: true, reply: { outcome: "ANSWERED", reply: "التبييض بـ 800 ريال", sourceIds: ["i1"] } });
   });
 
+  test("'ألف سلامة' and the like are wishes, not a thousand; a real thousand is still blocked", () => {
+    const check = (text: string) => checkReply(reply(text, { sourceIds: [] }), ctx());
+    for (const text of ["ألف مبروك! سيساعدك أحد أفراد الفريق.", "الف سلامه عليك", "ألف سلامةٍ عليك", "ألف ألف مبروك", "وألف شكر لك", "ألف تحية", "وأنت بألف خير", "ألف مبارك"]) {
+      expect(check(text), text).toMatchObject({ ok: true });
+    }
+    for (const text of ["السعر ألف ريال", "السعر ألف، مبروك عليك", "ألف سلامة، والسعر ألف ريال", "ألفين مبروك", "مئة سلامة", "ألف سلامات"]) {
+      expect(check(text), text).toMatchObject({ ok: false, outcome: "GUARD_BLOCKED" });
+    }
+  });
+
   test("an invented sourceId → FAILED", () => {
     expect(checkReply(reply("التبييض بـ 800", { sourceIds: ["not-in-prompt"] }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
+  });
+
+  test("a field of the data block named as a source (DeepSeek: 'openingHours') is dropped, not a failure", () => {
+    for (const id of ["openingHours", "business.openingHours", "description", "closures", "customer.knownFacts"]) {
+      expect(checkReply(reply("نفتح السبت", { sourceIds: [id, "i1"] }), ctx())).toMatchObject({ ok: true, reply: { sourceIds: ["i1"] } });
+    }
+    expect(checkReply(reply("نفتح السبت", { sourceIds: ["openingHours", "not-in-prompt"] }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
   });
 
   test("missing, empty or 1001-char reply → FAILED", () => {

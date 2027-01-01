@@ -47,4 +47,18 @@ describe("meteredFetch", () => {
     await meter.fetchFn(URL);
     expect(await meter.take()).toEqual({ statuses: [200], costUsd: 0 });
   });
+
+  it("does not count a reply that stalls or is cut off: nobody answered", async () => {
+    const cut = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"choices":['));
+        controller.error(new Error("connection lost"));
+      },
+    });
+    const meter = meterFor(new Response(cut), Response.json({ usage: { cost: 0.1 } }));
+    const response = await meter.fetchFn(URL);
+    await expect(response.text()).rejects.toThrow("connection lost");
+    await meter.fetchFn(URL);
+    expect(await meter.take()).toEqual({ statuses: [200], costUsd: 0.1 });
+  });
 });

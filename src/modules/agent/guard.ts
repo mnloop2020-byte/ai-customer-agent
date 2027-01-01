@@ -146,9 +146,12 @@ function arabicCandidates(word: string): string[] {
   return [...out];
 }
 
+/** "ألف سلامة", "ألف مبروك", "بألف خير": a wish, not a thousand. The two words must stand directly next to each other. */
+const THOUSAND_WISHES = /(?<![\p{L}\p{M}])[وب]?(?:[أا]لف\s+)+(?:سلام[ةه]|مبروك|مبارك|شكر|تحي[ةه]|خير)(?![\p{L}])/gu;
+
 /** Number words in `text` (Arabic and English, 20 and above), as written. */
 export function numberWordsIn(text: string): string[] {
-  const words = text.split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+  const words = text.replace(THOUSAND_WISHES, " ").split(/[^\p{L}\p{M}]+/u).filter(Boolean);
   return words.filter((word) => {
     if (/^[a-z]+$/i.test(word)) return EN_NUMBER_WORDS.has(word.toLowerCase());
     return arabicCandidates(normalizeArabic(word)).some((w) => AR_NUMBER_WORDS.has(w));
@@ -254,6 +257,12 @@ function unaskedTranscriptNumber(text: string, transcriptOnly: Set<string> | und
   return undefined;
 }
 
+/** The parts of the prompt's data block that have no id (dataBlock in prompt.ts; agent-prompt.test.ts compares them). */
+const DATA_FIELDS = new Set(["business", "description", "timeZone", "now", "openNow", "openingHours", "closures", "customer"]);
+
+/** Some models name such a part as their source ("openingHours", "business.openingHours"): true, but not an item to show. */
+const isDataField = (id: string): boolean => DATA_FIELDS.has(id.split(".")[0]);
+
 /**
  * Validates a model reply: shape (else FAILED), sourceIds limited to the items sent in this prompt (else
  * FAILED), every number in the reply text allowed, every price from the catalog or staff, and no number
@@ -269,6 +278,7 @@ export function checkReply(
   const parsed = agentReplySchema.safeParse(raw);
   if (!parsed.success) return { ok: false, outcome: "FAILED" };
   const reply = parsed.data as AgentReply;
+  reply.sourceIds = reply.sourceIds.filter((id) => ctx.activeIds.has(id) || !isDataField(id));
   if (!reply.sourceIds.every((id) => ctx.activeIds.has(id))) return { ok: false, outcome: "FAILED" };
 
   const blocked =

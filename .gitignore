@@ -54,3 +54,6 @@ next-env.d.ts
 
 # media files (Part 3d, STORAGE_DRIVER=local)
 /storage
+
+# eval report (npm run eval:report)
+/evals/report.html
