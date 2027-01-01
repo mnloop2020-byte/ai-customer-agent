@@ -1,4 +1,5 @@
 import type { MessageContentType, WorkspaceTemplate } from "@/generated/prisma/client";
+import { customerLocale } from "@/modules/agent/closed";
 import { closuresUntil, isClosedForCustomer, wallClock, type OpeningHours, type Schedule } from "@/modules/agent/hours";
 import type { KnowledgeItemView } from "@/modules/agent/knowledge";
 import type { CustomerContext } from "@/modules/agent/customer";
@@ -156,11 +157,22 @@ const withAttachment = (m: PromptMessage) =>
     ? `[${m.attachment.toLowerCase()} attached — not visible to you] ${m.body}`.trimEnd()
     : m.body;
 
+/**
+ * Said again after the data, which is mostly Arabic: without it DeepSeek answered a third of the English messages in
+ * Arabic (eval, 2027-01-02). Empty for a customer who wrote any Arabic, so their prompt is unchanged.
+ */
+function languageReminder(history: PromptMessage[]): string {
+  const texts = history.filter((m) => m.role === "customer").map((m) => m.body).join("\n");
+  if (customerLocale(texts, "ar") === "ar") return "";
+  return '\n\nThe customer does not write in Arabic. If it is in English, "reply" must be in English, including what you take from data written in another language.';
+}
+
 /** The full prompt: system (rules + data), then the last 20 messages (customer → user; staff/agent → assistant). */
 export function buildPrompt(input: PromptInput): ChatMessage[] {
-  const history = input.history.slice(-HISTORY_LIMIT).map<ChatMessage>((m) => ({
+  const sent = input.history.slice(-HISTORY_LIMIT);
+  const history = sent.map<ChatMessage>((m) => ({
     role: m.role === "customer" ? "user" : "assistant",
     content: withAttachment(m),
   }));
-  return [{ role: "system", content: `${rules(input)}\n\n${dataBlock(input)}` }, ...history];
+  return [{ role: "system", content: `${rules(input)}\n\n${dataBlock(input)}${languageReminder(sent)}` }, ...history];
 }
