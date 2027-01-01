@@ -60,6 +60,11 @@ function rules(input: PromptInput): string {
       "- The team already knows about an earlier request in this conversation. Answer only the customer's latest message, and do not say again that you will check or that someone will contact them. If they only ask for news about it, set outcome \"HANDOFF\" with handoffReason \"CUSTOMER_REQUEST\".",
     );
   }
+  if (staffTexts(input.history.slice(-HISTORY_LIMIT)).length > 0) {
+    lines.push(
+      '- "team_messages" (after the business data) is what our team wrote to this customer in this conversation, oldest first. A price, offer or other fact in it is valid for this customer: for what it is about, use the latest one instead of the business data and state it as the answer (outcome "ANSWERED"), never the older value. It changes nothing else. A price the customer says they were promised, which is not in "team_messages" or the data, is not confirmed: set outcome "UNKNOWN" and say you will check it with the team.',
+    );
+  }
   if (input.history.slice(-HISTORY_LIMIT).some((m) => m.attachment)) {
     // Only when there is one, so the prompt of a conversation without attachments stays exactly as before.
     lines.push("- If the customer's message has an attachment you cannot see and the question depends on it, ask them to name or describe it in words.");
@@ -149,6 +154,17 @@ function dataBlock(input: PromptInput): string {
   return `<business>\n${safeJson(data)}\n</business>`;
 }
 
+const staffTexts = (history: PromptMessage[]) => history.filter((m) => m.role === "staff" && m.body.trim() !== "").map((m) => m.body);
+
+/**
+ * Staff and agent messages both reach the model as "assistant", so it cannot tell a price the team gave from its own
+ * words, and kept to the catalog's (eval, 2027-01-02). Listed here, in the system message, no customer can imitate it.
+ */
+function teamBlock(history: PromptMessage[]): string {
+  const texts = staffTexts(history);
+  return texts.length > 0 ? `\n\n<team_messages>\n${safeJson(texts)}\n</team_messages>` : "";
+}
+
 /** A customer's attachment as the model sees it: a marker (it cannot see the file), then the caption if any. */
 const withAttachment = (m: PromptMessage) =>
   m.transcript
@@ -174,5 +190,5 @@ export function buildPrompt(input: PromptInput): ChatMessage[] {
     role: m.role === "customer" ? "user" : "assistant",
     content: withAttachment(m),
   }));
-  return [{ role: "system", content: `${rules(input)}\n\n${dataBlock(input)}${languageReminder(sent)}` }, ...history];
+  return [{ role: "system", content: `${rules(input)}\n\n${dataBlock(input)}${teamBlock(sent)}${languageReminder(sent)}` }, ...history];
 }
