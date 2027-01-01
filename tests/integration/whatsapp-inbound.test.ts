@@ -8,6 +8,7 @@ import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { clearAfter, flushAfter, pendingAfter } from "../helpers/after-queue";
 import { expectNoPii } from "../helpers/crm";
+import { vanishingContact } from "../helpers/vanish";
 import { audio, image, messageItem, sign, signed, signedText, TEST_APP_SECRET, text, wamid, webhookBody, type Sender } from "../helpers/whatsapp";
 
 const deps = { appSecret: TEST_APP_SECRET };
@@ -324,5 +325,57 @@ describe("receiving WhatsApp messages", () => {
       await post(...signed(webhookBody("9999", { senders: [ahmad], messages: [messageItem(ahmad, audio("media-secret-id"))] })));
       expectNoPii(logs.map((args) => ({ data: args })), ["media-secret-id", "تعليق سري", "sha-img"]);
     });
+  });
+});
+
+describe("a customer who was deleted", () => {
+  const contactOf = (workspaceId: string) => prisma.contact.findFirstOrThrow({ where: { workspaceId } });
+
+  test("writes again → a new customer with only the new message", async () => {
+    const a = await workspaceWithNumber("a", "1001");
+    await post(...signedText("1001", ahmad, "رسالة قديمة"));
+    const old = await contactOf(a.workspaceId);
+    await prisma.contact.delete({ where: { id: old.id } });
+
+    expect(await post(...signedText("1001", ahmad, "مرحباً"))).toEqual({ status: 200 });
+    expect((await contactOf(a.workspaceId)).id).not.toBe(old.id);
+    expect((await messagesOf(a.workspaceId)).map((m) => [m.seq, m.body])).toEqual([[1, "مرحباً"]]);
+  });
+
+  test.each([
+    ["with a phone", ahmad],
+    ["with a hidden phone", { ...ahmad, phone: undefined } as unknown as Sender],
+  ])("a message that arrives during the deletion is stored once, under a new customer (%s)", async (_label, sender) => {
+    const a = await workspaceWithNumber("a", "1001");
+    await post(...signedText("1001", sender, "رسالة قديمة"));
+    const old = await contactOf(a.workspaceId);
+
+    const { done } = await vanishingContact(old.id);
+    expect(await post(...signedText("1001", sender, "مرحباً"))).toEqual({ status: 200 });
+    await done;
+
+    expect(await prisma.contact.count({ where: { workspaceId: a.workspaceId } })).toBe(1);
+    expect((await contactOf(a.workspaceId)).id).not.toBe(old.id);
+    expect((await messagesOf(a.workspaceId)).map((m) => [m.seq, m.body])).toEqual([[1, "مرحباً"]]);
+  });
+
+  test("messages and deletions started together: the webhook never fails", async () => {
+    const a = await workspaceWithNumber("a", "1001");
+    for (let i = 0; i < 12; i++) {
+      await post(...signedText("1001", ahmad, "رسالة قديمة"));
+      const { id } = await contactOf(a.workspaceId);
+      const incoming = post(...signedText("1001", ahmad, "مرحباً"));
+      await new Promise((resolve) => setTimeout(resolve, i * 3));
+      // The order deleteContact uses: conversations, then the customer. Either side may be cancelled by the database.
+      const deletion = prisma
+        .$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "conversation" WHERE "contactId" = ${id} FOR UPDATE`;
+          await tx.contact.deleteMany({ where: { id } });
+        })
+        .catch(() => undefined);
+      expect(await incoming).toEqual({ status: 200 });
+      await deletion;
+      await prisma.contact.deleteMany({ where: { workspaceId: a.workspaceId } });
+    }
   });
 });

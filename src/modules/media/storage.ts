@@ -7,8 +7,8 @@ import { env } from "@/shared/config/env";
 
 // Where media files live (spec §4.1, approach C): one small interface, the driver chosen by STORAGE_DRIVER.
 // "local" now (a git-ignored folder); an S3-compatible driver when hosting is chosen. Callers never build
-// paths: keys come only from mediaKey(). There is no delete flow in the app yet — any future delete of a
-// contact, conversation or workspace must delete its files too (PDPL erasure).
+// paths: keys come only from mediaKey(). Deleting a customer deletes their files (crm/erase.ts); any future
+// delete of a message, conversation or workspace must do the same.
 
 export type ByteRange = { start: number; end?: number };
 export type StoredFile = { stream: ReadableStream<Uint8Array>; size: number; range?: { start: number; end: number } };

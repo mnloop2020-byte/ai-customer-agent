@@ -1,9 +1,10 @@
-import { Prisma } from "@/generated/prisma/client";
 import { recordActivity, type Tx } from "@/modules/crm/activity";
 import { normalizePhone, toSearchText } from "@/modules/crm/normalize";
 import { visitorName } from "@/modules/messaging/body";
 import { appendMessageInTx, openConversationInTx } from "@/modules/messaging/conversations";
+import { isDeadlock, isMissingParent, isUniqueViolation } from "@/shared/db/errors";
 import { scopedDb } from "@/shared/db/scoped";
+import { AppError } from "@/shared/errors/app-error";
 import { DEFAULT_LOCALE, isLocale } from "@/shared/i18n/config";
 import ar from "@/shared/i18n/messages/ar.json";
 import en from "@/shared/i18n/messages/en.json";
@@ -13,11 +14,14 @@ import type { InboundEvent, UserIdChangeEvent } from "./payload";
 
 const FALLBACK_NAME = { ar: ar.whatsapp.customerFallbackName, en: en.whatsapp.customerFallbackName } as const;
 
-/** Two writers raced on a unique key (identity or wamid); the loser starts over and finds the winner's rows. */
 const MAX_ATTEMPTS = 3;
 
-const isUniqueViolation = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+/**
+ * Worth starting over: two writers raced on a unique key (identity or wamid) and the next attempt finds the winner's
+ * rows; or the customer was deleted meanwhile (crm/erase.ts) and the next attempt stores them as a new one.
+ */
+const canStartOver = (error: unknown) =>
+  isUniqueViolation(error) || isMissingParent(error) || isDeadlock(error) || (error instanceof AppError && error.code === "NOT_FOUND");
 
 /**
  * Stores one inbound WhatsApp message: finds or creates the customer, opens their WhatsApp conversation
@@ -80,7 +84,7 @@ export async function receiveMessage(
       });
       return { messageId, duplicate: false };
     } catch (error) {
-      if (!isUniqueViolation(error) || attempt >= MAX_ATTEMPTS) throw error;
+      if (!canStartOver(error) || attempt >= MAX_ATTEMPTS) throw error;
     }
   }
 }

@@ -19,6 +19,7 @@ import { logger } from "@/shared/logging/logger";
 import { redis } from "@/shared/redis/client";
 import { resetDatabase, resetRedis } from "../setup/db";
 import { expectNoPii } from "../helpers/crm";
+import { vanishingContact } from "../helpers/vanish";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -343,5 +344,35 @@ describe("web chat visitor", () => {
     for (let i = 0; i < 20; i++) await start(a, { ip: "unknown" });
     await expectAppError(start(a, { ip: "unknown" }), "RATE_LIMITED");
     expect((await start(b, { ip: "unknown" })).created).toBe(true);
+  });
+});
+
+describe("a visitor whose customer was deleted", () => {
+  const idOf = async (scope: PublicChatScope) => (await prisma.contact.findFirstOrThrow({ where: { workspaceId: scope.workspaceId } })).id;
+
+  test("the old cookie opens nothing; starting again makes a new customer with only the new message", async () => {
+    const scope = await scopeOf("a");
+    const { token } = await start(scope);
+    const old = await idOf(scope);
+    await prisma.contact.delete({ where: { id: old } });
+
+    expect(await hasVisitorChat(scope, token)).toBe(false);
+    await expectAppError(visitorMessages(scope, token, 0), "NOT_FOUND");
+    await expectAppError(postVisitorMessage(scope, token, { clientMessageId: randomUUID(), body: "مرحباً" }), "NOT_FOUND");
+
+    const again = await start(scope, { token, body: "عدت من جديد" });
+    expect(again.created).toBe(true);
+    expect(again.token).not.toBe(token);
+    expect(await idOf(scope)).not.toBe(old);
+    expect((await visitorLatestMessages(scope, again.token)).messages.map((m) => m.body)).toEqual(["عدت من جديد"]);
+  });
+
+  test("a message sent during the deletion → NOT_FOUND, nothing stored", async () => {
+    const scope = await scopeOf("a");
+    const { token } = await start(scope);
+    const { done } = await vanishingContact(await idOf(scope));
+    await expectAppError(postVisitorMessage(scope, token, { clientMessageId: randomUUID(), body: "مرحباً" }), "NOT_FOUND");
+    await done;
+    expect(await prisma.message.count({ where: { workspaceId: scope.workspaceId } })).toBe(0);
   });
 });

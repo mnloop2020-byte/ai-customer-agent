@@ -158,7 +158,12 @@ export async function prepareOne(workspaceId: string, mediaId: string, deps: Pre
     const row = await db.messageMedia.findFirst({ where: { id: mediaId } });
     if (!row) return;
     const data = await work(row, d);
-    await db.messageMedia.updateMany({ where: { id: mediaId }, data });
+    const { count } = await db.messageMedia.updateMany({ where: { id: mediaId }, data });
+    if (count === 0) {
+      // The customer was deleted while we worked (crm/erase.ts): the file must not outlive them.
+      await d.storage.delete(mediaKey(workspaceId, row.messageId));
+      return;
+    }
     logger.info(
       { workspaceId, mediaRowId: mediaId, kind: row.kind, attempt: row.attempts, status: data.status ?? row.status, transcriptStatus: data.transcriptStatus ?? row.transcriptStatus, failureCode: data.failureCode ?? null },
       "media prepared",

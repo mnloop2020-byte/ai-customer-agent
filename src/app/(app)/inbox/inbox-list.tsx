@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InboxCounts, InboxItem } from "@/modules/inbox/list";
-import { mergeInboxItems, reviveInboxItem } from "@/modules/inbox/merge";
+import { listShrank, mergeInboxItems, reviveInboxItem } from "@/modules/inbox/merge";
 import { nextPollDelay } from "@/shared/ui/chat/polling";
 import { cn } from "@/shared/ui/cn";
 import { InboxRow } from "./inbox-row";
@@ -79,9 +79,11 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
   const lastChangeAt = useRef(0); // set when polling starts
   const itemsRef = useRef(items);
   const hasMoreRef = useRef(hasMore);
+  const totalRef = useRef(counts.all);
   useEffect(() => {
     itemsRef.current = items;
     hasMoreRef.current = hasMore;
+    totalRef.current = counts.all;
   });
 
   // A new filter or search: start over from the first page.
@@ -121,8 +123,8 @@ export function InboxList({ initial, openId }: { initial: InboxPage; openId: str
         const changes = await fetchJson<{ items: InboxItem[]; counts: InboxCounts; syncedAt: string; truncated: boolean }>(
           apiUrl(f, q, { since: syncedAt.current }),
         );
-        if (changes.truncated && gen === generation.current && !stopped) {
-          // Over 100 changes (the tab was hidden for long): older ones are missing, so start over from page 1.
+        if ((changes.truncated || listShrank(totalRef.current, changes.counts.all)) && gen === generation.current && !stopped) {
+          // Over 100 changes (the tab was hidden for long), or a deleted customer: start over from page 1.
           const page = await fetchJson<InboxPage>(apiUrl(f, q, {}));
           if (gen === generation.current && !stopped) {
             lastChangeAt.current = Date.now();

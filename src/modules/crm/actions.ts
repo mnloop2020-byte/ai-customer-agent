@@ -18,6 +18,7 @@ import {
   updateContact,
   type ContactList,
 } from "@/modules/crm/contacts";
+import { contactDeletionSummary, deleteContact, type DeletionSummary } from "@/modules/crm/erase";
 import { openLead, setLeadStatus, updateLead, updateLeadDetails } from "@/modules/crm/leads";
 import { addNote, deleteNote, editNote } from "@/modules/crm/notes";
 import { workspaceInstant } from "@/modules/crm/workspace-template";
@@ -65,6 +66,19 @@ export async function updateContactAction(
   const result = await run(async () => updateContact(await headers(), contactId, input));
   refreshCustomers();
   return result;
+}
+
+/** What the confirmation dialog shows (owner only). */
+export async function contactDeletionSummaryAction(contactId: string): Promise<ActionValueResult<DeletionSummary>> {
+  return runAction(async () => contactDeletionSummary(await headers(), contactId));
+}
+
+/**
+ * Permanent (owner only). Nothing is revalidated here: that would re-render the page of the deleted customer as
+ * "not found" under the dialog. The dialog leaves the page and refreshes every other one.
+ */
+export async function deleteContactAction(contactId: string, typedName: string): Promise<ActionResult> {
+  return run(async () => deleteContact(await headers(), contactId, typedName));
 }
 
 export async function setAssigneeAction(contactId: string, memberId: string | null): Promise<ActionResult> {
