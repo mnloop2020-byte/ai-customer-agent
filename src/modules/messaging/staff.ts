@@ -315,12 +315,18 @@ export async function sendStaffMessage(
 /**
  * Lets the agent answer this conversation again and clears "needs human" (and the night's notice mark). Messages already in the
  * conversation stay unanswered: the agent starts with the customer's next message.
+ * When the agent was not silent, the button says "Handled, no reply needed": the conversation then also stops awaiting
+ * a reply, unless a customer message came in that the team has not seen yet.
  */
 export async function resumeAgent(headers: Headers, conversationId: string): Promise<void> {
   requireId(conversationId);
   const ctx = await requireWorkspaceContext(headers);
   await scopedDb(ctx).$transaction(async (tx) => {
     await requireConversation(tx, conversationId);
+    await tx.conversation.updateMany({
+      where: { id: conversationId, needsHuman: true, agentPaused: false, unreadCount: 0 },
+      data: { awaitingReply: false },
+    });
     await tx.conversation.updateMany({
       where: { id: conversationId },
       // closedNoticeUntil too: a staff reply at night set it, but the customer was never told when the team replies.
