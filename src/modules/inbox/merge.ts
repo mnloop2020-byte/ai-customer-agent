@@ -29,6 +29,12 @@ export function mergeInboxItems(current: InboxItem[], incoming: InboxItem[], opt
   return boundary ? merged.filter((row) => compare(row, boundary) <= 0) : merged;
 }
 
+/**
+ * Whether conversations disappeared since the last poll (their customer was deleted): a poll brings changed rows,
+ * never missing ones, so the list must start over from page 1. `all` counts the whole workspace, not the filter.
+ */
+export const listShrank = (previousAll: number, nextAll: number): boolean => nextAll < previousAll;
+
 /** An item from JSON (dates arrive as strings). */
 export function reviveInboxItem(json: InboxItem): InboxItem {
   return {

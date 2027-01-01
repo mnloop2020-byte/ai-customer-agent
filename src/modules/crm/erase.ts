@@ -3,6 +3,7 @@ import { requireId } from "@/modules/crm/ids";
 import { nameMatches } from "@/modules/crm/name-match";
 import { defaultStorage, mediaKey, type MediaStorage } from "@/modules/media/storage";
 import { requireWorkspaceContext, type WorkspaceContext } from "@/modules/workspaces/context";
+import { isDeadlock } from "@/shared/db/errors";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
 import { logger } from "@/shared/logging/logger";
@@ -46,15 +47,6 @@ export async function contactDeletionSummary(headers: Headers, contactId: string
     db.conversation.count({ where: { contactId, awaitingReply: true } }),
   ]);
   return { messages, images, voiceNotes, upcomingAppointment: next?.confirmedFor ?? null, pendingAppointment: pending > 0, awaitingReply: waiting > 0 };
-}
-
-/**
- * PostgreSQL cancelled this transaction to end a deadlock. Prisma reports it as P2034 or, from inside an interactive
- * transaction, as the driver adapter's error with PostgreSQL's own code (40P01) on its cause.
- */
-function isDeadlock(error: unknown): boolean {
-  const e = error as { code?: unknown; cause?: { originalCode?: unknown } } | null;
-  return e?.code === "P2034" || e?.cause?.originalCode === "40P01";
 }
 
 /**

@@ -14,6 +14,7 @@ import {
 } from "@/modules/messaging/conversations";
 import { env } from "@/shared/config/env";
 import { prisma } from "@/shared/db/client";
+import { isMissingParent } from "@/shared/db/errors";
 import { scopedDb } from "@/shared/db/scoped";
 import { AppError } from "@/shared/errors/app-error";
 import { logger } from "@/shared/logging/logger";
@@ -223,7 +224,12 @@ async function postAs(
   input: { clientMessageId: string; body: string },
 ): Promise<MessageView> {
   await enforce(scope, "sendPerVisitor", `webchat:send:${visitor.identityId}`);
-  const message = await scopedDb(scope).$transaction((tx) => appendInbound(tx, visitor.contactId, input));
+  const message = await scopedDb(scope)
+    .$transaction((tx) => appendInbound(tx, visitor.contactId, input))
+    .catch((error: unknown) => {
+      // The customer was deleted after the token was checked (crm/erase.ts): the same answer as an unknown token.
+      throw isMissingParent(error) ? new AppError("NOT_FOUND") : error;
+    });
   // After commit. A retried send returns the stored message and schedules again; one run per message holds.
   scheduleAgentTurn(scope.workspaceId, message.id);
   return message;
