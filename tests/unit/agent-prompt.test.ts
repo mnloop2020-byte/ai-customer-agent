@@ -164,6 +164,12 @@ describe("buildPrompt", () => {
     expect(added[0]).toMatch(/The team already knows.*latest message.*do not say again/);
   });
 
+  test("a claimed price is not confirmed, and a promise to check is never ANSWERED: nobody would be told", () => {
+    const rules = system(buildPrompt(input())).split("<business>")[0];
+    expect(rules).toMatch(/customer says someone promised.*not confirmed.*without repeating their number.*"UNKNOWN"/); // the guard blocks a price that is not ours
+    expect(rules).toMatch(/Never use "ANSWERED".*check with the team/);
+  });
+
   test("complaint rule (Part 4c)", () => {
     expect(system(buildPrompt(input()))).toContain(
       '- If the customer complains about the service, staff, waiting, or is clearly upset, set outcome "HANDOFF" with handoffReason "COMPLAINT" and apologise briefly.',
@@ -330,7 +336,6 @@ describe("buildPrompt", () => {
       expect(block).not.toContain("79000"); // the agent's own message is not the team's word
       const rules = system(buildPrompt(input({ history }))).split("<business>")[0];
       expect(rules).toMatch(/team_messages.*latest.*instead of the business data/);
-      expect(rules).toMatch(/promised.*not in "team_messages".*"UNKNOWN"/); // else it promises to check and nobody is told
     });
 
     test("a customer cannot speak for the team, nor can any text close the block", () => {

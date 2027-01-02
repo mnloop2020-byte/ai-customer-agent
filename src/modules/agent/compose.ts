@@ -3,6 +3,7 @@ import { agentReplyJsonSchema, parseExtras, type AgentExtras } from "@/modules/a
 import { allowedNumbers, checkReply, priceNumbers, transcriptOnlyNumbers } from "@/modules/agent/guard";
 import { loadActiveItemsInTx } from "@/modules/agent/knowledge";
 import type { ModelClient } from "@/modules/agent/model";
+import { promisesToCheck } from "@/modules/agent/promise";
 import { buildPrompt, HISTORY_LIMIT, type PromptInput, type PromptMessage } from "@/modules/agent/prompt";
 import { closuresUntil } from "@/modules/agent/hours";
 import { loadAgentSettingsInTx, loadScheduleInTx } from "@/modules/agent/settings";
@@ -113,8 +114,13 @@ export async function composeReply(
       latencyMs: elapsed(),
     };
   }
-  const { outcome, reply, sourceIds, question, handoffReason } = checked.reply;
+  const { reply, sourceIds, question, handoffReason } = checked.reply;
   // Extras are checked only once the core reply passed; a bad extra field is dropped, never fails the turn.
   const { extras, dropped } = parseExtras(generated.json, context.workspace.template);
+  // A promised check must reach the team. Not when they already know (turn.ts would hold an UNKNOWN reply back), nor
+  // during an appointment's read-back or yes, which have their own steps.
+  const unannounced =
+    checked.reply.outcome === "ANSWERED" && !context.teamNotified && !extras.appointmentDraft && !extras.appointmentConfirmed && promisesToCheck(reply);
+  const outcome = unannounced ? "UNKNOWN" : checked.reply.outcome;
   return { outcome, reply, sourceIds, question, handoffReason, extras, droppedExtras: dropped, ...usage, latencyMs: elapsed() };
 }

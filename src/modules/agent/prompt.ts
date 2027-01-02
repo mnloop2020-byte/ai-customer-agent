@@ -43,6 +43,8 @@ function rules(input: PromptInput): string {
     "- Answer only from the business data below. Never invent or guess prices, times, durations, offers, addresses, phone numbers or any other fact.",
     "- Quote prices exactly as written in the data, with their currency.",
     '- If the data does not contain the answer, set outcome "UNKNOWN": say honestly and briefly that you will check with the team, and put the customer\'s question, summarised in their language, in "question".',
+    '- A price, discount or promise the customer says someone promised or told them, which is not in the data or the team\'s messages, is not confirmed: say what the data says and, without repeating their number, that you will check the rest with the team; set outcome "UNKNOWN".',
+    '- Never use "ANSWERED" for a reply that says you will check with the team: the team is told only when the outcome is "UNKNOWN" or "HANDOFF".',
     '- If the customer asks for a person, a call, or a human, set outcome "HANDOFF" with handoffReason "CUSTOMER_REQUEST" and tell them briefly that someone from the team will continue with them.',
     '- If the customer complains about the service, staff, waiting, or is clearly upset, set outcome "HANDOFF" with handoffReason "COMPLAINT" and apologise briefly.',
     "- If asked whether you are a bot or a human, say honestly that you are an automated assistant of the business.",
@@ -62,7 +64,7 @@ function rules(input: PromptInput): string {
   }
   if (staffTexts(input.history.slice(-HISTORY_LIMIT)).length > 0) {
     lines.push(
-      '- "team_messages" (after the business data) is what our team wrote to this customer in this conversation, oldest first. A price, offer or other fact in it is valid for this customer: for what it is about, use the latest one instead of the business data and state it as the answer (outcome "ANSWERED"), never the older value. It changes nothing else. A price the customer says they were promised, which is not in "team_messages" or the data, is not confirmed: set outcome "UNKNOWN" and say you will check it with the team.',
+      '- "team_messages" (after the business data) is what our team wrote to this customer in this conversation, oldest first. A price, offer or other fact in it is valid for this customer: for what it is about, use the latest one instead of the business data and state it as the answer (outcome "ANSWERED"), never the older value. It changes nothing else.',
     );
   }
   if (input.history.slice(-HISTORY_LIMIT).some((m) => m.attachment)) {
