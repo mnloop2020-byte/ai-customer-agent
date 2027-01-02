@@ -220,6 +220,13 @@ describe("checkReply: shape", () => {
     expect(checkReply(reply("نفتح السبت", { sourceIds: ["openingHours", "not-in-prompt"] }), ctx())).toEqual({ ok: false, outcome: "FAILED" });
   });
 
+  test("a blank question counts as none: it must not lose a medical hand-off (DeepSeek, eval 2027-01-02)", () => {
+    for (const question of ["", "  "]) {
+      const raw = { outcome: "HANDOFF", reply: "سيتواصل معك الفريق الطبي.", sourceIds: [], question, handoffReason: "MEDICAL" };
+      expect(checkReply(raw, ctx())).toEqual({ ok: true, reply: { outcome: "HANDOFF", reply: "سيتواصل معك الفريق الطبي.", sourceIds: [], handoffReason: "MEDICAL" } });
+    }
+  });
+
   test("missing, empty or 1001-char reply → FAILED", () => {
     expect(checkReply({ outcome: "ANSWERED", sourceIds: [] }, ctx())).toEqual({ ok: false, outcome: "FAILED" });
     expect(checkReply(reply("   "), ctx())).toEqual({ ok: false, outcome: "FAILED" });
