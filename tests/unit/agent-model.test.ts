@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ModelError, openRouterModel } from "@/modules/agent/model";
+import { defaultModelClient, ModelError, openRouterModel } from "@/modules/agent/model";
+import { env } from "@/shared/config/env";
 
 const KEY = "sk-or-v1-very-secret";
 const MESSAGES = [
@@ -103,6 +104,32 @@ describe("openRouterModel", () => {
     expect(await sent("nvidia/nemotron-3.5-super-vl:free")).toHaveProperty("temperature", 0.2);
     expect(await sent("deepseek/deepseek-v4.1-flash")).toHaveProperty("temperature", 0.2);
     expect(await sent("anthropic/claude-haiku-5.5")).not.toHaveProperty("temperature");
+  });
+
+  test("allowed hosts are sent as the only ones, in order, with no storage and no training; none set → any host", async () => {
+    const sent = async (hosts?: string[]) => {
+      const f = queuedFetch([ok()]);
+      await openRouterModel({ apiKey: KEY, model: "m", hosts, fetchFn: f.fn }).generate(MESSAGES, SCHEMA);
+      return (JSON.parse(String(f.requests[0].init.body)) as { provider: unknown }).provider;
+    };
+    const hosts = ["inceptron/fp4", "doubleword/fp8/eu"];
+    expect(await sent(hosts)).toEqual({ require_parameters: true, only: hosts, order: hosts, zdr: true, data_collection: "deny" });
+    expect(await sent()).toEqual({ require_parameters: true });
+    expect(await sent([])).toEqual({ require_parameters: true });
+  });
+
+  test("the configured client uses OPENROUTER_PROVIDERS", async () => {
+    const before = { ...env };
+    const f = queuedFetch([ok()]);
+    vi.stubGlobal("fetch", f.fn);
+    try {
+      Object.assign(env, { OPENROUTER_API_KEY: KEY, OPENROUTER_MODEL: "m", OPENROUTER_PROVIDERS: ["a/eu"] });
+      await defaultModelClient()!.generate(MESSAGES, SCHEMA);
+    } finally {
+      Object.assign(env, before);
+      vi.unstubAllGlobals();
+    }
+    expect(JSON.parse(String(f.requests[0].init.body)).provider).toMatchObject({ only: ["a/eu"], zdr: true });
   });
 
   test("one retry on 503 then success; one retry on a network error", async () => {

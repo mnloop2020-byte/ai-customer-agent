@@ -1,5 +1,6 @@
 // Asks a model every question of the eval, through the production composeReply, and stores the checked replies.
-// Usage: npm run eval -- --model <openrouter id> [--sector clinic|real-estate] [--runs 1] [--only <id,id>] [--max-usd 1]
+// Usage: npm run eval -- --model <openrouter id> [--sector clinic|real-estate] [--runs 1] [--only <id,id>] [--max-usd 1] [--hosts <slug,slug>]
+// Hosts: OPENROUTER_PROVIDERS of .env unless --hosts is given (--hosts any = no limit). Each choice has its own results file.
 // Run the same command again to continue after a stop: answered cases are skipped.
 // Prints ids, outcomes and counts; never the key.
 import path from "node:path";
@@ -116,6 +117,36 @@ const modelsSchema = z.object({
   ),
 });
 
+/** A model limited to some hosts is measured apart: "x/y@host/a,host/b". */
+export const labelOf = (id: string, hosts: string[]): string => (hosts.length ? `${id}@${hosts.join(",")}` : id);
+export function parseLabel(label: string): { id: string; hosts: string[] } {
+  const [id, hosts] = label.split("@");
+  return { id, hosts: hosts ? hosts.split(",") : [] };
+}
+
+const endpointsSchema = z.object({
+  data: z.object({
+    endpoints: z.array(z.object({ tag: z.string(), pricing: z.object({ prompt: z.coerce.number(), completion: z.coerce.number() }) })),
+  }),
+});
+
+/** The dearest of the allowed hosts: any of them may answer. Throws when one does not run the model now. */
+export function hostPrice(payload: unknown, hosts: string[]): Price {
+  const { endpoints } = endpointsSchema.parse(payload).data;
+  const prices = hosts.map((slug) => {
+    const host = endpoints.find((e) => e.tag === slug);
+    if (!host) throw new Error(`"${slug}" does not run this model now. Copy the slug from the model's page on openrouter.ai.`);
+    return host.pricing;
+  });
+  return { input: Math.max(...prices.map((p) => p.prompt)), output: Math.max(...prices.map((p) => p.completion)) };
+}
+
+export async function fetchHostPrice(id: string, hosts: string[]): Promise<Price> {
+  const response = await fetch(`https://openrouter.ai/api/v1/models/${id}/endpoints`, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`OpenRouter's host list answered ${response.status}.`);
+  return hostPrice(await response.json(), hosts);
+}
+
 /** What openRouterModel sends besides the schema; it only accepts providers that support all of it. */
 const sentParameters = (id: string) => ["response_format", "max_tokens", ...(acceptsTemperature(id) ? ["temperature"] : [])];
 
@@ -137,6 +168,7 @@ export function parseCommand(argv: string[]) {
       sector: { type: "string" },
       runs: { type: "string", default: "1" },
       only: { type: "string" },
+      hosts: { type: "string" },
       "max-usd": { type: "string", default: "1" },
     },
   });
@@ -147,8 +179,10 @@ export function parseCommand(argv: string[]) {
   if (values.sector !== undefined && !sector) throw new Error(`--sector must be one of: ${SECTORS.join(", ")}.`);
   if (!Number.isInteger(runs) || runs < 1 || runs > 10) throw new Error("--runs must be a whole number from 1 to 10.");
   if (!(maxUsd > 0 && Number.isFinite(maxUsd))) throw new Error("--max-usd must be a number above 0.");
-  const only = values.only?.split(",").map((id) => id.trim()).filter(Boolean) ?? null;
-  return { model: values.model, sectors: sector ? [sector] : [...SECTORS], runs, only, maxUsd };
+  const list = (text?: string) => text?.split(",").map((part) => part.trim()).filter(Boolean) ?? null;
+  const only = list(values.only);
+  const hosts = values.hosts === "any" ? [] : list(values.hosts); // null → as in .env
+  return { model: values.model, sectors: sector ? [sector] : [...SECTORS], runs, only, hosts, maxUsd };
 }
 
 const STOPPED: Record<StopReason, string> = {
@@ -161,13 +195,16 @@ const STOPPED: Record<StopReason, string> = {
 
 async function main(): Promise<void> {
   const command = parseCommand(process.argv.slice(2));
-  const { model: modelId, runs, only, maxUsd } = command;
+  const { model: id, runs, only, maxUsd } = command;
+  const hosts = command.hosts ?? env.OPENROUTER_PROVIDERS;
+  const modelId = labelOf(id, hosts);
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("Set OPENROUTER_API_KEY in .env first.");
 
   const response = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error(`OpenRouter's model list answered ${response.status}.`);
-  const { price, unsupported } = pickModel(await response.json(), modelId);
+  const { price: listPrice, unsupported } = pickModel(await response.json(), id);
+  const price = hosts.length ? await fetchHostPrice(id, hosts) : listPrice;
   if (unsupported.length) console.warn(`Warning: "${modelId}" does not list ${unsupported.join(", ")}, which the agent sends; OpenRouter may refuse every call.`);
 
   const files = command.sectors.map(loadQuestions);
@@ -194,7 +231,7 @@ async function main(): Promise<void> {
     todo,
     contextFor: ({ c, sector }) => buildContext(fixtures.get(sector)!, c),
     modelId,
-    model: openRouterModel({ apiKey, model: modelId, fetchFn: meter.fetchFn }),
+    model: openRouterModel({ apiKey, model: id, hosts, fetchFn: meter.fetchFn }),
     meter,
     append: (line) => {
       appendResult(resultsFile, line);

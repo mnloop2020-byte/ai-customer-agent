@@ -8,6 +8,13 @@ const booleanString = z
   .default("false")
   .transform((v) => v === "true");
 
+/** OpenRouter host slugs ("inceptron/fp4, doubleword/fp8/eu") → a list; not set → []. */
+const hostList = z
+  .string()
+  .default("")
+  .transform((v) => (v === "" ? [] : v.split(",").map((slug) => slug.trim())))
+  .pipe(z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/)));
+
 const STT_KEYS = ["STT_BASE_URL", "STT_API_KEY", "STT_MODEL"] as const;
 
 const WHATSAPP_KEYS = ["WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_GRAPH_VERSION"] as const;
@@ -29,6 +36,8 @@ const envSchema = z.object({
   // AI provider (Part 5a). Without a key the agent cannot be turned on; the model is then required.
   OPENROUTER_API_KEY: optionalString,
   OPENROUTER_MODEL: optionalString,
+  // The only companies allowed to run the model, first choice first. Empty → any host may receive customer messages.
+  OPENROUTER_PROVIDERS: hostList,
   // Web Push (Part 4b): all three or none. None → Push is unavailable; email and in-app alerts still work.
   // Generate with `npx web-push generate-vapid-keys`. The subject is a mailto: or https: contact for push services.
   VAPID_PUBLIC_KEY: optionalString,
@@ -90,7 +99,7 @@ export type Env = z.infer<typeof envSchema>;
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);
   if (!result.success) {
-    const keys = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+    const keys = [...new Set(result.error.issues.map((issue) => issue.path.filter((part) => typeof part === "string").join(".")))];
     throw new Error(`Invalid environment configuration: ${keys.join(", ")}`);
   }
   return result.data;

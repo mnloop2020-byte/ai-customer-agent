@@ -30,6 +30,15 @@ const DEFAULT_TIMEOUT_MS = 20_000;
  */
 export const acceptsTemperature = (model: string): boolean => !model.startsWith("anthropic/");
 
+/**
+ * Who may run the model. Always a host that honours the JSON schema. With `hosts` (OpenRouter slugs, first choice
+ * first): only those, and only while they neither keep the messages (`zdr`) nor train on them (`data_collection`).
+ */
+const routing = (hosts: string[] = []) => ({
+  require_parameters: true,
+  ...(hosts.length ? { only: hosts, order: hosts, zdr: true, data_collection: "deny" } : {}),
+});
+
 type Attempt = { ok: true; result: ModelResult } | { ok: false; error: ModelError; retryable: boolean };
 
 function parseJson(text: string): unknown {
@@ -62,7 +71,7 @@ function parseCompletion(payload: unknown, fallbackModel: string): ModelResult {
  * OpenRouter client. Each attempt times out after `timeoutMs` (default 20 s). One retry, only for
  * temporary failures: 429, 5xx, a network error or a timeout (also in the middle of the reply). Other 4xx and unreadable replies fail at once.
  */
-export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?: typeof fetch; timeoutMs?: number }): ModelClient {
+export function openRouterModel(opts: { apiKey: string; model: string; hosts?: string[]; fetchFn?: typeof fetch; timeoutMs?: number }): ModelClient {
   const fetchFn = opts.fetchFn ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -81,7 +90,7 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
           model: opts.model,
           messages,
           response_format: { type: "json_schema", json_schema: { name: "agent_reply", strict: true, schema } },
-          provider: { require_parameters: true }, // route only to providers that honour the JSON schema
+          provider: routing(opts.hosts),
           ...(acceptsTemperature(opts.model) ? { temperature: 0.2 } : {}),
           // A cap, not a cost: reasoning models (e.g. free Nemotron) spent 280–490 tokens thinking before the JSON
           // reply, so 600 cut some replies off (invalid_json). Non-reasoning models write ~100–200 tokens.
@@ -122,5 +131,5 @@ export function openRouterModel(opts: { apiKey: string; model: string; fetchFn?:
 /** The configured client, or null when OPENROUTER_API_KEY is not set (the agent is then "not configured"). */
 export function defaultModelClient(): ModelClient | null {
   if (!env.OPENROUTER_API_KEY || !env.OPENROUTER_MODEL) return null;
-  return openRouterModel({ apiKey: env.OPENROUTER_API_KEY, model: env.OPENROUTER_MODEL });
+  return openRouterModel({ apiKey: env.OPENROUTER_API_KEY, model: env.OPENROUTER_MODEL, hosts: env.OPENROUTER_PROVIDERS });
 }
