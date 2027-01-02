@@ -8,7 +8,7 @@ import { redis } from "@/shared/redis/client";
 import { bigCatalogCostPerReply, loadWhatsAppRates, monthlyCost, type WhatsAppRates } from "./costs";
 import { loadFixture, loadQuestions } from "./context";
 import { computeMetrics, isWrongLanguage, latestLines, type Metrics } from "./metrics";
-import { pickModel, type Price } from "./run";
+import { fetchHostPrice, parseLabel, pickModel, type Price } from "./run";
 import { readResults, type ResultLine } from "./store";
 import { SECTORS, type EvalCase, type Fixture, type Sector } from "./types";
 
@@ -236,9 +236,10 @@ async function main(): Promise<void> {
   const dir = path.join(process.cwd(), "evals", "results");
   const results = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).map((f) => readResults(path.join(dir, f))).filter((lines) => lines.length > 0);
   const list = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(20_000) }).then((r) => r.json()).catch(() => null);
-  const priceOf = (id: string): Price | null => {
+  const priceOf = async (label: string): Promise<Price | null> => {
+    const { id, hosts } = parseLabel(label);
     try {
-      return pickModel(list, id).price;
+      return hosts.length ? await fetchHostPrice(id, hosts) : pickModel(list, id).price;
     } catch {
       return null;
     }
@@ -248,7 +249,7 @@ async function main(): Promise<void> {
     messages,
     rates: loadWhatsAppRates(),
     sets: SECTORS.map((sector) => ({ ...loadQuestions(sector), fixture: loadFixture(sector) })),
-    models: results.map((lines) => ({ id: lines[0].model, price: priceOf(lines[0].model), lines })),
+    models: await Promise.all(results.map(async (lines) => ({ id: lines[0].model, price: await priceOf(lines[0].model), lines }))),
   });
   const file = path.join(process.cwd(), "evals", "report.html");
   writeFileSync(file, html);

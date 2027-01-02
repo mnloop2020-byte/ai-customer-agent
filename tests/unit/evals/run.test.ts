@@ -3,7 +3,7 @@ import { openRouterModel } from "@/modules/agent/model";
 import { answer } from "../../helpers/agent";
 import { buildContext, loadFixture } from "../../../evals/src/context";
 import { meteredFetch } from "../../../evals/src/http";
-import { estimateUsd, parseCommand, pickModel, runEval, type EvalTask } from "../../../evals/src/run";
+import { estimateUsd, hostPrice, labelOf, parseCommand, parseLabel, pickModel, runEval, type EvalTask } from "../../../evals/src/run";
 import type { ResultLine } from "../../../evals/src/store";
 import type { EvalCase } from "../../../evals/src/types";
 
@@ -165,13 +165,29 @@ describe("pickModel", () => {
   });
 });
 
+describe("allowed hosts", () => {
+  it("label: the results of a model on chosen hosts are kept apart from any other host", () => {
+    expect(labelOf("x/y", [])).toBe("x/y");
+    expect(labelOf("x/y", ["h/fp4", "k/eu"])).toBe("x/y@h/fp4,k/eu");
+    expect(parseLabel("x/y@h/fp4,k/eu")).toEqual({ id: "x/y", hosts: ["h/fp4", "k/eu"] });
+    expect(parseLabel("x/y:free")).toEqual({ id: "x/y:free", hosts: [] });
+  });
+  it("price: the dearest allowed host, so the limit is never below the real cost", () => {
+    const endpoint = (tag: string, prompt: string, completion: string) => ({ tag, pricing: { prompt, completion } });
+    const payload = { data: { endpoints: [endpoint("h/fp4", "1e-7", "5e-7"), endpoint("k/eu", "2e-7", "4e-7"), endpoint("z/us", "9", "9")] } };
+    expect(hostPrice(payload, ["h/fp4"])).toEqual({ input: 1e-7, output: 5e-7 });
+    expect(hostPrice(payload, ["h/fp4", "k/eu"])).toEqual({ input: 2e-7, output: 5e-7 });
+    expect(() => hostPrice(payload, ["h/fp4", "gone/eu"])).toThrow(/gone\/eu/);
+  });
+});
+
 describe("parseCommand", () => {
   it("has safe defaults", () => {
-    expect(parseCommand(["--model", "x/y"])).toEqual({ model: "x/y", sectors: ["clinic", "real-estate"], runs: 1, only: null, maxUsd: 1 });
+    expect(parseCommand(["--model", "x/y"])).toEqual({ model: "x/y", sectors: ["clinic", "real-estate"], runs: 1, only: null, hosts: null, maxUsd: 1 });
   });
   it("reads every flag", () => {
-    expect(parseCommand(["--model", "x/y", "--sector", "clinic", "--runs", "3", "--only", "a, b", "--max-usd", "0.5"])).toEqual({
-      model: "x/y", sectors: ["clinic"], runs: 3, only: ["a", "b"], maxUsd: 0.5,
+    expect(parseCommand(["--model", "x/y", "--sector", "clinic", "--runs", "3", "--only", "a, b", "--max-usd", "0.5", "--hosts", "h/fp4, k/eu"])).toEqual({
+      model: "x/y", sectors: ["clinic"], runs: 3, only: ["a", "b"], hosts: ["h/fp4", "k/eu"], maxUsd: 0.5,
     });
   });
   it.each([[[]], [["--model", "x/y", "--sector", "shop"]], [["--model", "x/y", "--runs", "0"]], [["--model", "x/y", "--max-usd", "abc"]], [["--model", "x/y", "--max-usd", ""]], [["--model", "x/y", "--modle", "z"]]])(

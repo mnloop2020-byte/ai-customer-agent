@@ -42,6 +42,14 @@ describe("parseEnv", () => {
     expect(e.GOOGLE_CLIENT_ID).toBeUndefined();
   });
 
+  test("OPENROUTER_PROVIDERS is a comma-separated list of host slugs; empty → any host", () => {
+    const hosts = (value?: string) => parseEnv({ ...valid, OPENROUTER_PROVIDERS: value }).OPENROUTER_PROVIDERS;
+    expect(hosts("inceptron/fp4, doubleword/fp8/eu")).toEqual(["inceptron/fp4", "doubleword/fp8/eu"]);
+    expect([hosts(undefined), hosts("")]).toEqual([[], []]);
+    // A typo must stop the start, never open the door to every host.
+    for (const bad of [",", " ", "inceptron/fp4,", "Inceptron fp4", "inceptron/fp4;doubleword"]) expect(() => hosts(bad)).toThrow(/OPENROUTER_PROVIDERS/);
+  });
+
   test("OPENROUTER_API_KEY without OPENROUTER_MODEL is rejected and names the model key", () => {
     expect(() => parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-secret-value" })).toThrow(/OPENROUTER_MODEL/);
   });
