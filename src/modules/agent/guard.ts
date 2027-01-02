@@ -19,7 +19,7 @@ export const agentReplySchema = z.object({
   outcome: z.enum(["ANSWERED", "UNKNOWN", "HANDOFF"]),
   reply: z.string().trim().min(1).max(1000),
   sourceIds: z.array(z.string().min(1).max(64)).max(50),
-  question: nullable(z.string().trim().min(1).max(300)),
+  question: nullable(z.string().trim().max(300)).transform((q) => q || undefined), // some replies say "" for none
   handoffReason: nullable(z.enum(["CUSTOMER_REQUEST", "MEDICAL", "COMPLAINT"])),
 });
 
